@@ -5,16 +5,18 @@
 # app's signature. An ad-hoc signature is tied to that exact build, so every rebuild asks for permission again.
 # Signed with a real certificate (any "Apple Development" one from Xcode works, free account included), the
 # permission belongs to the app and survives rebuilds. Set HEARTH_SIGN_IDENTITY to pick a certificate yourself.
+# HEARTH_VERSION sets the version shown in Finder (the release workflow passes the tag's).
 set -euo pipefail
 
 RID="${1:-osx-arm64}"
+VERSION="${HEARTH_VERSION:-1.0.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/dist/Hearth.app"
 PUB="$(mktemp -d)"
 trap 'rm -rf "$PUB"' EXIT
 
 echo "Building Hearth for $RID…"
-dotnet publish "$ROOT/src/Hearth.Desktop" -c Release -r "$RID" --self-contained -o "$PUB" -v q
+dotnet publish "$ROOT/src/Hearth.Desktop" -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o "$PUB" -v q
 
 # Quit a running copy first, or it keeps the old files open.
 pkill -f "Hearth.app/Contents/Resources/app/Hearth" 2>/dev/null || true
@@ -54,6 +56,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
 
 # Icon, from the web app's 512px icon.
 ICONSET="$PUB/Hearth.iconset"

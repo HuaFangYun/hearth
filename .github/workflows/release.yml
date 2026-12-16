@@ -1,0 +1,78 @@
+name: Release
+
+# Push a version tag (for example v1.0.0) to build the desktop app for Windows, Linux and macOS and publish a GitHub
+# release. The release text is docs/release-notes/<tag>.md. Nothing is published unless every build succeeds.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Set the version and check the release notes exist
+        run: |
+          echo "HEARTH_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          test -s "docs/release-notes/$GITHUB_REF_NAME.md"
+      - name: Build (Windows, Linux)
+        if: runner.os != 'macOS'
+        run: |
+          dotnet publish src/Hearth.Desktop -c Release -r "$RID" --self-contained -p:Version="$HEARTH_VERSION" \
+            -p:DebugType=None -p:DebugSymbols=false -o dist/Hearth
+          cp THIRD-PARTY-NOTICES.md dist/Hearth/
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          bash scripts/build-mac-app.sh "$RID"
+      - name: Package
+        run: |
+          mkdir packages
+          name="Hearth-$HEARTH_VERSION-$RID"
+          cd dist
+          case "$RID" in
+            win-*)   7z a -bso0 "../packages/$name.zip" Hearth ;;
+            linux-*) tar -czf "../packages/$name.tar.gz" Hearth ;;
+            osx-*)   ditto -c -k --keepParent Hearth.app "../packages/$name.zip" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: packages/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd packages && sha256sum Hearth-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "Hearth ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/release-notes/$GITHUB_REF_NAME.md"

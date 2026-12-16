@@ -34,6 +34,12 @@ powershell -ExecutionPolicy Bypass -File setup.ps1    # Windows   (-Yes, -DryRun
 Run it again any time to update after pulling new code or to change how Hearth runs. The manual steps are under
 [Run a model server](#1-run-a-model-server) and [Run the app](#2-run-the-app).
 
+**Just want the desktop app?** Download it for Windows, macOS or Linux from
+[Releases](https://github.com/finepointcgi/hearth/releases/latest). It needs no .NET install.
+
+Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push the tag `vX.Y.Z`
+(`.github/workflows/release.yml` builds and publishes it).
+
 ## Features
 - Streaming replies with tokens/sec stats, stop (Esc), regenerate, edit-and-resend; earlier answers and edits are
   kept as versions (‹ 1 / 2 ›)

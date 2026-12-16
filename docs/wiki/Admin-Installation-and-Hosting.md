@@ -20,7 +20,8 @@ app and the API. Most installs should use it, as a service or in Docker.
 
 ## Requirements
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) (not needed for Docker).
+- [.NET 10 SDK](https://dotnet.microsoft.com/download) (not needed for Docker or the
+  [downloaded desktop app](https://github.com/finepointcgi/hearth/releases/latest)).
 - A model server, local or cloud. See [Model servers](Admin-Model-Servers.md).
 - Optional: Docker Desktop (sandboxes, voice, Signal, ntfy), Node.js (`npx`-based MCP servers), Python 3 (the Python
   tool).

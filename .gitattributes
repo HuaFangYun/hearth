@@ -1,0 +1,2 @@
+# Bundled libraries stay byte for byte as downloaded, so they match the hashes in vendor/README.md.
+src/Hearth.UI/wwwroot/vendor/** -text
