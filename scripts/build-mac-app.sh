@@ -15,7 +15,7 @@ APP="$ROOT/dist/Hearth.app"
 PUB="$(mktemp -d)"
 trap 'rm -rf "$PUB"' EXIT
 
-echo "Building Hearth for $RID…"
+echo "Building Hearth for ${RID}…"
 dotnet publish "$ROOT/src/Hearth.Desktop" -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o "$PUB" -v q
 
 # Quit a running copy first, or it keeps the old files open.
