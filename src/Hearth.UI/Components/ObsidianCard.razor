@@ -25,10 +25,10 @@
             else { <span class="ok-text small">✓ @ObsidianVaults.Describe(_vault.Trim().Trim('"'))</span> }
         }
         <div class="seg" role="radiogroup" aria-label="Who can use the team vault">
-            <button class="@(_everyBot ? "on" : "")" role="radio" aria-checked="@_everyBot" @onclick="() => _everyBot = true">
+            <button class="@(_everyBot ? "on" : "")" role="radio" aria-checked="@((_everyBot) ? "true" : "false")" @onclick="() => _everyBot = true">
                 <b>The whole team</b><span class="muted small">Every bot, and plain chats, can use it</span>
             </button>
-            <button class="@(!_everyBot ? "on" : "")" role="radio" aria-checked="@(!_everyBot)" @onclick="() => _everyBot = false">
+            <button class="@(!_everyBot ? "on" : "")" role="radio" aria-checked="@((!_everyBot) ? "true" : "false")" @onclick="() => _everyBot = false">
                 <b>Only bots I choose</b><span class="muted small">Switch on Obsidian in a bot's Abilities; a bot can also have a vault of its own there</span>
             </button>
         </div>

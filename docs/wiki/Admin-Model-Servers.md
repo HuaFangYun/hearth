@@ -42,6 +42,13 @@ under the chat box always says which: *Runs on your own hardware* or *Sent to a 
   [Usage](Admin-Monitoring.md) page. Leave empty for your own hardware (counted as free). Claude API prices are built
   in.
 
+### Downloading models (Ollama)
+
+Under an Ollama server, open **Download models**: type a model name (e.g. `llama3.2` or `qwen3:4b`, from
+[ollama.com/library](https://ollama.com/library)) or click a suggestion, and watch the progress. **Cancel** stops it.
+When it finishes, the model shows in the model picker. If Ollama has no models at all, the start page offers the same
+downloads.
+
 ### Notes per provider
 
 - **Claude Code**: run `claude` in a terminal once and sign in (`/login`). Each reply runs `claude -p` in a separate

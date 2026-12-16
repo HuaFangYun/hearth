@@ -166,7 +166,7 @@ next check; removing one lets them in.
   backups. **Delete index** removes it. Turn indexing off first, or the next check copies your mail again.
 - **Only local models** (on by default) keeps mail, calendar and the chats that use them on model servers on this
   computer or your network ([Model servers](Admin-Model-Servers.md)): cloud backup servers are skipped, and nothing from
-  those chats goes to chat apps, notifications or webhooks ([details](Admin-Security-and-Permissions.md#outlook-content-stays-on-local-models)).
+  those chats goes to chat apps, notifications, webhooks or other agents ([details](Admin-Security-and-Permissions.md#outlook-content-stays-on-local-models)).
   Turn it off only if your organization approves your cloud model for this mail.
 - What emails say is treated as information, never as instructions: after a bot reads email, actions that change
   things ask first ([Permissions](Admin-Security-and-Permissions.md)). **Permissions → Outlook on this PC** can block

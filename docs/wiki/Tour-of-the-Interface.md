@@ -8,8 +8,11 @@ Hearth looks the same in a browser, the desktop window and the phone apps.
 
 1. **The rail** (far left): the places in Hearth. The red badge on **Inbox** means something is waiting for you.
 2. **The side panel**: what's in the place you're in, for example your list of chats, your bots, or the settings
-   pages.
+   pages. In **Chats** it lists your bots by name above your chats; click one to chat with it.
 3. **The main area**: the page itself.
+
+To give the page more room, click the panel button at the top of the rail, under the flame, to hide the side panel.
+Click it again to bring it back. Each device remembers your choice.
 
 At the bottom of the side panel, a dot shows the active model server: **green** when it answers, **red** when it
 can't be reached. Click it to open the model settings.
@@ -49,13 +52,27 @@ Along the top of a chat:
   🛠 tool calling, 👁 images, 💡 reasoning. The ↻ button refreshes the list from the server.
 - **Who's in the chat** (top right): the bot, or the bots in a group (e.g. *2 bots*). To bring another bot in, just
   `@mention` it in your message.
+- **Compare**: answer each message with a second model, side by side (see
+  [Chatting](Chatting.md#compare-two-models)).
+- **Temporary** (on a new chat): a chat that isn't saved or learned from (see
+  [Chatting](Chatting.md#temporary-chats)).
 - **Copy chat as Markdown** (the download icon) and **New chat**.
 
 ## Keyboard
 
 | Keys | Does |
 |---|---|
-| Enter | Send |
+| Enter | Send (while a reply runs: queue it) |
 | Shift+Enter | New line |
-| `/` at the start | Pick a skill (`/summarize`, `/imagine`…) |
+| Esc | Stop the reply (in the message box) |
+| `/` at the start | Pick a saved prompt or skill (`/summarize`, `/imagine`…); ↑ ↓, then Enter or Tab |
+| Tab | Next `{{blank}}` in a saved prompt |
 | `@` | Mention a bot (`@Writer`, `@everyone`) |
+| `/` (not typing) | Go to the message box |
+| Ctrl+K | Search chats |
+| Ctrl+Shift+O | New chat |
+| Ctrl+Shift+S | Show or hide the side panel |
+| Ctrl+Shift+; | Copy the last code block |
+| Ctrl+/ | Show these shortcuts (also **Settings → Keyboard shortcuts**) |
+
+On a Mac, use ⌘ instead of Ctrl.

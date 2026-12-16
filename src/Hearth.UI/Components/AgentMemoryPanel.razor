@@ -2,9 +2,12 @@
 @inject AgentCare Care
 @inject AgentHub Hub
 
-@* What an agent remembers and whether it has Hearth's skills, on this computer or another one, per profile. *@
+@* What an agent remembers and whether it has Hearth's skills, on this computer or another one, per profile.
+   Agents with neither a memory file nor a skills folder get no panel. *@
+@if (Def.MemoryFiles.Length > 0 || Def.Skills != SkillLink.None)
+{
 <details class="advanced" @ontoggle="Opened">
-    <summary>What it remembers@(Def.Skills != SkillLink.None ? " and its skills" : "")</summary>
+    <summary>@(Def.MemoryFiles.Length == 0 ? "Its skills" : "What it remembers" + (Def.Skills != SkillLink.None ? " and its skills" : ""))</summary>
     <div class="sub">
         @if (!_loaded)
         {
@@ -35,10 +38,13 @@
                     </div>
                 }
             }
-            <div class="row">
-                <span class="grow small">Copy what Hearth knows about you into @Def.MemoryFiles[0] (a marked section; doing it again replaces it).</span>
-                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="ShareMemories" Disabled="@_busy">Share what Hearth knows</MudButton>
-            </div>
+            @if (Def.MemoryFiles.Length > 0)
+            {
+                <div class="row">
+                    <span class="grow small">Copy what Hearth knows about you into @Def.MemoryFiles[0] (a marked section; doing it again replaces it).</span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="ShareMemories" Disabled="@_busy">Share what Hearth knows</MudButton>
+                </div>
+            }
             @if (Def.Skills != SkillLink.None)
             {
                 <MudSwitch T="bool" Color="Color.Primary" Value="@(_shared)" Disabled="@_busy" ValueChanged="(bool v) => ShareSkills(v)" Class="check">Share Hearth's skills with it
@@ -48,6 +54,7 @@
         }
     </div>
 </details>
+}
 
 @code {
     [Parameter, EditorRequired] public AgentDef Def { get; set; } = default!;

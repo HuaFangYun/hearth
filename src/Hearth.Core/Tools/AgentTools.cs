@@ -113,6 +113,9 @@ public sealed class HandOffToAgentTool(AgentHub hub, LinkedFolders folders, IRea
     public async Task<ToolResult> ExecuteAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
     {
         var agent = args.Str("agent") ?? "";
+        // Outlook content stays on local models, and an agent's own models can't be held to them.
+        if (Hearth.Core.Services.Mail.OutlookPrivacy.Active)
+            return ToolResult.Error(Hearth.Core.Services.Mail.OutlookPrivacy.AgentBlocked(AgentCatalog.Find(agent)?.Name ?? "another agent"));
         var computer = args.Str("computer") is { Length: > 0 } c && !c.Equals("this computer", StringComparison.OrdinalIgnoreCase) ? c : null;
         AgentRun run;
         if (computer is not null)
@@ -183,6 +186,8 @@ public sealed class FollowUpAgentTool(AgentHub hub) : ITool, IPermissionInfo
         {
             if (args.Str("message") is { Length: > 0 } message)
             {
+                if (Hearth.Core.Services.Mail.OutlookPrivacy.Active)
+                    return ToolResult.Error(Hearth.Core.Services.Mail.OutlookPrivacy.AgentBlocked(run.AgentName));
                 if (run.Active) return ToolResult.Error($"{run.AgentName} is still working on it. Check back with an empty message once it's done.");
                 await hub.SendAsync(id, message);
             }

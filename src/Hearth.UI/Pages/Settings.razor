@@ -101,6 +101,13 @@
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="provider.DefaultModel" Placeholder="Default model (optional)" />
                     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => Test(provider)">Test connection</MudButton>
                 </div>
+                @if (provider.Kind == ProviderKind.Ollama)
+                {
+                    <details class="advanced">
+                        <summary>Download models</summary>
+                        <ModelDownloader Server="provider" />
+                    </details>
+                }
                 <label class="small">Context window (tokens)
                     <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="provider.ContextTokens" Style="width:9rem" Placeholder="@ContextWindow.WindowFor(new ProviderProfile { Kind = provider.Kind }, _s).ToString()" />
                     <span class="muted">How much the model can read at once. Longer chats are summarised to fit. Leave empty for the default.</span>

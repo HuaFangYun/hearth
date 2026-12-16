@@ -126,7 +126,7 @@
                     {
                         var ev = e;
                         var open = _open == ev.Id;
-                        <button type="button" class="cal-event @Flags(ev)" aria-expanded="@open" @onclick="() => _open = open ? null : ev.Id">
+                        <button type="button" class="cal-event @Flags(ev)" aria-expanded="@((open) ? "true" : "false")" @onclick="() => _open = open ? null : ev.Id">
                             <span class="cal-time">@(ev.AllDay ? "All day" : ev.Start.ToString("h:mm tt"))</span>
                             <span class="cal-subject">@(ev.Subject.Length == 0 ? "(no subject)" : ev.Subject)</span>
                             <span class="cal-badges">

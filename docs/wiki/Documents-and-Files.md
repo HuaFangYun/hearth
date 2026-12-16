@@ -16,6 +16,12 @@ Hearth; only the passages a model reads are sent to it.
 Changing the model means re-adding documents. If no embedding model answers, documents are still searched by keyword.
 Claude can't make embeddings: while a Claude server is active, Hearth uses your first local server for them.
 
+### How search works
+
+Each search looks two ways at once: by meaning (with the embedding model, so *holiday* finds a passage about
+*vacation*) and by the words themselves (so names, part numbers and exact terms are found even when meaning search
+misses them). The two rankings are merged, and passages near the top of both come first.
+
 ### Adding documents
 
 - **+ Add documents** — upload files one at a time. They show under **Library**.
@@ -32,7 +38,9 @@ folders there.
 
 **Recent changes by bots** lists files bots changed in linked folders.
 
-To let a bot search documents, turn on its **Documents** ability.
+To let a bot search documents, turn on its **Documents** ability. By default it searches your whole library; under
+**Documents** in the bot's Abilities you can pick only certain documents and linked folders instead (for example, an HR
+bot that searches only HR files).
 
 ## Files
 

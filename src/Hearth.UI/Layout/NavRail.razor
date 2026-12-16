@@ -5,9 +5,17 @@
 @inject Hearth.Core.Services.Meetings.MeetingRecorder Recorder
 @inject Hearth.Core.Services.Meetings.MeetingStore Meetings
 @inject Hearth.Core.Services.Mail.OutlookMailIndex Outlook
+@inject IJSRuntime JS
+@inject AppState State
 
 <nav class="rail" aria-label="Sections">
     <a class="rail-logo" href="" title="Hearth" aria-label="Hearth home"><img src="_content/Hearth.UI/hearth-flame.png" alt="" /></a>
+    @* Wider screens: hide or show the side panel, like Open WebUI and Grok. Hidden on phones, where it's a drawer. *@
+    <button type="button" class="rail-toggle" title="@(_panelHidden ? "Show the side panel" : "Hide the side panel")"
+            aria-label="@(_panelHidden ? "Show the side panel" : "Hide the side panel")" aria-controls="side-panel"
+            aria-expanded="@(_panelHidden ? "false" : "true")" @onclick="TogglePanel">
+        <Icon Name="@(_panelHidden ? "panel-left-open" : "panel-left-close")" Size="18" />
+    </button>
     @foreach (var s in ShellSections.All.Where(s => s.Id != "settings" && (s.Id != "code" || Code.Available) && (s.Id != "meetings" || _showMeetings) && (s.Id != "calendar" || Outlook.Problem() is null)))
     {
         @Item(s)
@@ -40,6 +48,53 @@
     /// <summary>Meetings shows where this computer can record, or once there are meetings to look back on.</summary>
     private bool _showMeetings;
 
+    /// <summary>Whether the side panel is hidden (kept on this device by hearth.js, which applies it before first paint).</summary>
+    private bool _panelHidden;
+
+    private DotNetObjectReference<NavRail>? _ref;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            if (await JS.InvokeAsync<bool>("hearth.sidebarHidden")) { _panelHidden = true; StateHasChanged(); }
+            _ref = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("hearth.attachShortcuts", _ref);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { /* prerendering */ }
+    }
+
+    private async Task TogglePanel()
+    {
+        try { _panelHidden = await JS.InvokeAsync<bool>("hearth.toggleSidebar"); }
+        catch (JSDisconnectedException) { }
+    }
+
+    /// <summary>Keyboard shortcuts that need the app (hearth.js handles the rest): new chat, the side panel, search.</summary>
+    [JSInvokable]
+    public async Task Shortcut(string action, bool phone)
+    {
+        switch (action)
+        {
+            case "new-chat":
+                Nav.NavigateTo("");
+                break;
+            case "panel":
+                if (phone) { State.SidebarOpen = !State.SidebarOpen; State.NotifyChanged(); }
+                else await TogglePanel();
+                break;
+            case "search":
+                // The chat list's search box: on the Chats (or Code) page, with the side panel showing.
+                if (ShellSections.Current(Nav) is not ("chats" or "code")) Nav.NavigateTo("");
+                if (phone) { State.SidebarOpen = true; State.NotifyChanged(); }
+                else if (_panelHidden) await TogglePanel();
+                break;
+        }
+        StateHasChanged();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnChange;
@@ -50,6 +105,12 @@
         _showMeetings = Recorder.Problem() is null || (await Meetings.ListAsync()).Count > 0;
     }
 
+    private async Task DetachAsync(DotNetObjectReference<NavRail> r)
+    {
+        try { await JS.InvokeVoidAsync("hearth.detachShortcuts", r); } catch { /* the page is gone */ }
+        r.Dispose();
+    }
+
     private void OnChange(object? s, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
     private void OnApproval(PendingApproval _) => InvokeAsync(StateHasChanged);
     private void OnResolved(PendingApproval _, bool __) => InvokeAsync(StateHasChanged);
@@ -57,6 +118,10 @@
 
     public void Dispose()
     {
+        if (_ref is not null)
+        {
+            _ = DetachAsync(_ref);
+        }
         Nav.LocationChanged -= OnChange;
         Approvals.Requested -= OnApproval;
         Approvals.Resolved -= OnResolved;

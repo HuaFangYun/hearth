@@ -127,6 +127,8 @@ public sealed class AgentCare(SettingsStore settingsStore, SkillPorter porter, S
     public async Task<int> ShareMemoriesAsync(AgentPlace place)
     {
         CheckAllowed();
+        if (place.Def.MemoryFiles.Length == 0)
+            throw new InvalidOperationException($"{place.Def.Name} has no memory file of its own for Hearth to write to.");
         var facts = (await memories.ListAsync()).Where(m => !m.Archived).OrderByDescending(m => m.CreatedAt).Select(m => m.Text.Trim()).ToList();
         var body = new StringBuilder();
         var n = 0;

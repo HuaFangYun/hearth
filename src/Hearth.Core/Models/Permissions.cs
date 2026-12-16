@@ -46,7 +46,7 @@ public static class PermissionCatalog
         new("images", "🎨", "Images", null, "Generate images"),
         new("inbox", "📮", "Bot inbox", null, "Reply to email sent to the bot"),
         new("hiring", "🧑‍💼", "New bots", null, "Add a bot to your team"),
-        new("routines", "⏰", "Routines", null, "Set up a bot's scheduled routines"),
+        new("routines", "⏰", "Routines", null, "Set up routines and draft workflows"),
         new("phone", "📞", "Phone calls", null, "Call someone for you"),
         new("projects", "🛠️", "Project folders", null, "Change files in folders you made editable"),
         new("agents", "🤝", "Other AI agents", null, "Hand work to Hermes, Claude Code and other agents"),

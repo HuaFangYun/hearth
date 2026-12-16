@@ -729,9 +729,16 @@ public sealed class ChannelHub : IDisposable
         try
         {
             var bot = await _bots.GetAsync(p.BotId ?? "");
-            var args = p.ArgumentsJson.Length > 600 ? p.ArgumentsJson[..600] + "…" : p.ArgumentsJson;
-            var text = $"🔐 {bot?.Name ?? "Hearth"} wants to run {p.ToolName}\n{args}\n\n(from \"{p.ConversationTitle}\")" +
-                       (p.Reason is null ? "" : $"\n⚠ {p.Reason}");
+            // A chat with Outlook content: the details (which may quote mail) stay in Hearth.
+            var keepHere = (await _settings.GetAsync()).OutlookMail.LocalModelsOnly
+                           && (await _conversations.GetAsync(p.ConversationId))?.HasOutlookContent == true;
+            var args = keepHere ? "🔒 The details use your Outlook mail or calendar, so they stay in Hearth. Open Hearth to read them."
+                : p.ArgumentsJson.Length > 600 ? p.ArgumentsJson[..600] + "…" : p.ArgumentsJson;
+            var text = p.ToolName == Workflows.WorkflowRunner.ApprovalTool && Workflows.WorkflowRunner.ReadApproval(p.ArgumentsJson) is { } ask
+                ? $"✋ Workflow \"{ask.Workflow}\" asks you (step \"{ask.Step}\"):\n" +
+                  (keepHere ? args : ask.Question.Length > 1500 ? ask.Question[..1500] + "…" : ask.Question)
+                : $"🔐 {bot?.Name ?? "Hearth"} wants to run {p.ToolName}\n{args}\n\n(from \"{p.ConversationTitle}\")" +
+                  (p.Reason is null ? "" : $"\n⚠ {p.Reason}");
             // Approvals from a Telegram/Discord conversation go to that chat; others go to chats that opted in.
             if (_convToChat.TryGetValue(p.ConversationId, out var origin))
             {
@@ -889,7 +896,25 @@ public sealed class ChannelHub : IDisposable
         }
     }
 
-    private const string OutlookKeptHere =
+    /// <summary>
+    /// Sends text to every linked chat that gets routine messages (a workflow's Send step). Chats in their quiet hours
+    /// are skipped. Returns how many got it, and how many were quiet.
+    /// </summary>
+    public async Task<(int sent, int quiet)> BroadcastAsync(string text)
+    {
+        var now = DateTimeOffset.Now;
+        int sent = 0, quiet = 0;
+        foreach (var l in (await _store.GetAsync()).Links.Where(l => l.NotifyRoutines))
+        {
+            if (!l.Wants(ChannelLink.Kind.Routine, now)) { quiet++; continue; }
+            if (!_adapters.TryGetValue(l.Channel, out var a) || !a.Running) continue;
+            await a.SendTextAsync(l.ChatId, text);
+            sent++;
+        }
+        return (sent, quiet);
+    }
+
+    public const string OutlookKeptHere =
         "🔒 This answer uses your Outlook mail or calendar, so it stays in Hearth on your PC. Open Hearth to read it.";
 
     private async void OnRoutineFinished(string conversationId)
@@ -898,12 +923,15 @@ public sealed class ChannelHub : IDisposable
         {
             var conv = await _conversations.GetAsync(conversationId);
             var reply = conv?.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant);
-            var trigger = conv?.Messages.LastOrDefault(m => m.Role == ChatRole.User)?.RoutineName;
+            var started = conv?.Messages.LastOrDefault(m => m.Role == ChatRole.User);
+            var trigger = started?.RoutineName;
             if (conv is null || reply is null || trigger is null) return;
             var bot = await _bots.GetAsync(conv.BotIds.FirstOrDefault() ?? "");
             var keepHere = conv.HasOutlookContent && (await _settings.GetAsync()).OutlookMail.LocalModelsOnly;
-            // Each routine can keep its results in Hearth (Bots → bot → Routines → "Send results to chat apps").
-            var routine = bot?.Routines.FirstOrDefault(r => r.Name == trigger);
+            // Each routine can keep its results in Hearth (Bots → bot → Routines → "Send results to chat apps"). A result
+            // handed on to another bot follows the routine of the bot that handed it on.
+            var owner = started!.FromBotId is { } from ? await _bots.GetAsync(from) : bot;
+            var routine = owner?.Routines.FirstOrDefault(r => r.Name == trigger);
             if (routine is { NotifyChannels: false }) return;
             var content = Sendable(reply.Content);
             // Nothing worth a message: empty, or only calls that never ran.

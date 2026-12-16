@@ -1,0 +1,40 @@
+@* The keyboard shortcuts list. Opens with Ctrl+/ (⌘/ on a Mac) or from Settings → Keyboard shortcuts (hearth.js).
+   A native dialog: Esc or a click outside closes it. *@
+<dialog id="shortcuts" class="shortcuts" aria-labelledby="shortcuts-title" closedby="any">
+    <form method="dialog">
+        <div class="shortcuts-head">
+            <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+            <button class="icon-btn" title="Close" aria-label="Close"><Icon Name="x" Size="18" /></button>
+        </div>
+        <dl>
+            @foreach (var (keys, what) in Keys)
+            {
+                <div class="shortcut">
+                    <dt>
+                        @foreach (var k in keys)
+                        {
+                            <kbd>@k</kbd>
+                        }
+                    </dt>
+                    <dd>@what</dd>
+                </div>
+            }
+        </dl>
+        <p class="muted small">On a Mac, use ⌘ instead of Ctrl.</p>
+    </form>
+</dialog>
+
+@code {
+    private static readonly (string[] keys, string what)[] Keys =
+    [
+        (["Ctrl", "K"], "Search chats"),
+        (["Ctrl", "Shift", "O"], "New chat"),
+        (["Ctrl", "Shift", "S"], "Show or hide the side panel"),
+        (["/"], "Type a message (when you're not typing somewhere else)"),
+        (["Enter"], "Send (Shift+Enter: new line)"),
+        (["Esc"], "Stop the reply (in the message box)"),
+        (["Tab"], "Next blank in a saved prompt"),
+        (["Ctrl", "Shift", ";"], "Copy the last code block"),
+        (["Ctrl", "/"], "Show these shortcuts"),
+    ];
+}

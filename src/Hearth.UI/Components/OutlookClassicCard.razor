@@ -28,11 +28,11 @@
         @if (_o.Enabled)
         {
             <div class="seg" role="radiogroup" aria-label="Which folders to index">
-                <button class="@(_o.Folders == OutlookMailScope.InboxAndSent ? "on" : "")" role="radio" aria-checked="@(_o.Folders == OutlookMailScope.InboxAndSent)"
+                <button class="@(_o.Folders == OutlookMailScope.InboxAndSent ? "on" : "")" role="radio" aria-checked="@((_o.Folders == OutlookMailScope.InboxAndSent) ? "true" : "false")"
                         @onclick="() => _o.Folders = OutlookMailScope.InboxAndSent">
                     <b>Inbox and Sent Items</b><span class="muted small">Including folders inside the Inbox</span>
                 </button>
-                <button class="@(_o.Folders == OutlookMailScope.AllMail ? "on" : "")" role="radio" aria-checked="@(_o.Folders == OutlookMailScope.AllMail)"
+                <button class="@(_o.Folders == OutlookMailScope.AllMail ? "on" : "")" role="radio" aria-checked="@((_o.Folders == OutlookMailScope.AllMail) ? "true" : "false")"
                         @onclick="() => _o.Folders = OutlookMailScope.AllMail">
                     <b>All mail folders</b><span class="muted small">Your whole mailbox, except Deleted Items, Junk, Drafts and Outbox</span>
                 </button>

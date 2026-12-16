@@ -25,6 +25,7 @@ public sealed class ProactiveToolProvider(IServiceProvider services) : IToolProv
             new ProposeBotTool(services.GetRequiredService<BotStore>()),
             new AddRoutineTool(services.GetRequiredService<BotStore>(), services.GetService<PlatformInfo>(),
                 services.GetService<Services.Mail.OutlookMailIndex>(), services.GetService<Services.Google.GoogleAuth>()),
+            new DraftWorkflowTool(services),
             new RenameChatTool(services.GetRequiredService<ConversationStore>()),
         ]);
     }
@@ -262,17 +263,14 @@ public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null,
         "each Outlook meeting (outlook_event), new Gmail (new_gmail), before each Google Calendar event (calendar_event), a " +
         "new item in an RSS/Atom feed (feed_item), a web page changing (page_change), a Google Sheet changing (sheet_change), " +
         "a file arriving in a folder (file_in_folder), or a webhook. The user approves it. It runs unattended, with what " +
-        "triggered it attached, so put every preference and constraint in the prompt.";
-    public JsonObject Parameters => new()
+        "triggered it attached, so put every preference and constraint in the prompt. Options: stay quiet when there's " +
+        "nothing new (for watches and checks), ask the user and wait when a step needs their OK, and hand the result to " +
+        "another bot to carry on (e.g. one researches, another writes it up).";
+    /// <summary>What a trigger needs (schedule, search, url…), for any tool that sets one up.</summary>
+    public static void AddTriggerProperties(JsonObject properties)
     {
-        ["type"] = "object",
-        ["properties"] = new JsonObject
+        var extra = new JsonObject
         {
-            ["bot"] = new JsonObject { ["type"] = "string", ["description"] = "Bot name (default: you)" },
-            ["name"] = new JsonObject { ["type"] = "string" },
-            ["prompt"] = new JsonObject { ["type"] = "string", ["description"] = "What to do each time it runs" },
-            ["trigger"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. Triggers.Keys.Select(k => (JsonNode?)k)]),
-                ["description"] = "What starts it (default: schedule)" },
             ["schedule"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("daily", "weekdays", "weekly", "every_minutes"),
                 ["description"] = "trigger schedule: how often" },
             ["time"] = new JsonObject { ["type"] = "string", ["description"] = "schedule: HH:mm" },
@@ -286,6 +284,40 @@ public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null,
             ["folder"] = new JsonObject { ["type"] = "string", ["description"] = "file_in_folder: full path of the folder to watch" },
             ["pattern"] = new JsonObject { ["type"] = "string", ["description"] = "file_in_folder: file pattern, e.g. *.pdf (default: all files)" },
             ["check_every_minutes"] = new JsonObject { ["type"] = "integer", ["description"] = "Mail, events, feeds, pages and sheets: how often to check (default 15)" },
+        };
+        foreach (var (key, value) in extra.ToList())
+        {
+            extra.Remove(key);
+            properties[key] = value;
+        }
+    }
+
+    public JsonObject Parameters
+    {
+        get
+        {
+            var p = Base;
+            AddTriggerProperties((JsonObject)p["properties"]!);
+            return p;
+        }
+    }
+
+    private static JsonObject Base => new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["bot"] = new JsonObject { ["type"] = "string", ["description"] = "Bot name (default: you)" },
+            ["name"] = new JsonObject { ["type"] = "string" },
+            ["prompt"] = new JsonObject { ["type"] = "string", ["description"] = "What to do each time it runs" },
+            ["trigger"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. Triggers.Keys.Select(k => (JsonNode?)k)]),
+                ["description"] = "What starts it (default: schedule)" },
+            ["quiet_if_nothing_new"] = new JsonObject { ["type"] = "boolean", ["description"] =
+                "Post nothing when a run finds nothing new or worth telling (default false)" },
+            ["wait_for_approval_hours"] = new JsonObject { ["type"] = "integer", ["description"] =
+                "When a step needs the user's OK (sending, editing, posting): ask them and wait up to this many hours, 1–24. 0 (default): skip such steps" },
+            ["then_hand_to"] = new JsonObject { ["type"] = "string", ["description"] = "Another bot's name: it gets the result and carries on" },
+            ["hand_off_instructions"] = new JsonObject { ["type"] = "string", ["description"] = "then_hand_to: what that bot should do with the result" },
         },
         ["required"] = new JsonArray("name", "prompt"),
     };
@@ -316,6 +348,17 @@ public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null,
 
         var routine = new Routine { Name = name.Length > 60 ? name[..60] : name, Prompt = prompt, Trigger = trigger };
         if (await SetUpTriggerAsync(routine, args, bot, ctx.Settings) is { } problem) return ToolResult.Error(problem);
+        routine.QuietWhenNothingNew = args.Bool("quiet_if_nothing_new");
+        routine.ApprovalWaitHours = (int)Math.Clamp(args.Num("wait_for_approval_hours") ?? 0, 0, 24);
+        Bot? next = null;
+        if (args.Str("then_hand_to")?.Trim().TrimStart('@') is { Length: > 0 } nextName)
+        {
+            next = team.FirstOrDefault(b => b.Name.Equals(nextName, StringComparison.OrdinalIgnoreCase));
+            if (next is null) return ToolResult.Error($"No bot named '{nextName}' to hand to. Bots: {string.Join(", ", team.Select(b => b.Name))}.");
+            if (next.Id == bot.Id) return ToolResult.Error("then_hand_to is another bot, not the one that runs the routine.");
+            routine.HandOffBotId = next.Id;
+            routine.HandOffPrompt = args.Str("hand_off_instructions")?.Trim() ?? "";
+        }
         bot.Routines.Add(routine);
         await bots.SaveAsync(bot);
         var after = trigger switch
@@ -327,12 +370,21 @@ public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null,
             TriggerKind.Webhook => ". Its web address and secret are under Bots → " + bot.Name + " → Routines (they aren't shown here)",
             _ => "",
         };
+        var extras = new List<string>();
+        if (routine.QuietWhenNothingNew) extras.Add("it posts nothing when there's nothing new");
+        if (routine.ApprovalWait is { } wait) extras.Add($"steps that need an OK ask the user and wait up to {wait.TotalHours:0} hour(s)");
+        if (next is not null) extras.Add($"{next.Name} gets each result and carries on in its own chat");
         return new ToolResult($"Routine \"{routine.Name}\" added to {bot.Name}: runs {routine.Describe()}{after}. " +
-            $"Results appear in {bot.Name}'s own chat. The user can change or turn it off under Bots → {bot.Name} → Routines.");
+            (extras.Count > 0 ? $"Also: {string.Join("; ", extras)}. " : "") +
+            $"Results appear in {(next is null ? $"{bot.Name}'s own chat" : $"{bot.Name}'s chat, and {next.Name}'s answer in {next.Name}'s")}. " +
+            $"The user can change or turn it off under Bots → {bot.Name} → Routines.");
     }
 
-    /// <summary>Fills in what starts the routine from the arguments; a message for the model when it can't be set up here.</summary>
-    private async Task<string?> SetUpTriggerAsync(Routine r, JsonObject args, Bot bot, AppSettings settings)
+    /// <summary>
+    /// Fills in what starts the routine from the arguments; a message for the model when it can't be set up here.
+    /// <paramref name="bot"/> runs it (null for a workflow).
+    /// </summary>
+    internal async Task<string?> SetUpTriggerAsync(Routine r, JsonObject args, Bot? bot, AppSettings settings)
     {
         int Minutes(string key, int fallback, int min, int max) => (int)Math.Clamp(args.Num(key) ?? fallback, min, max);
         string? Text(string key) => args.Str(key)?.Trim() is { Length: > 0 } v ? v : null;
@@ -344,7 +396,8 @@ public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null,
             if (outlook is null) return "Outlook (classic) isn't available here.";
             if (!settings.OutlookMail.Enabled) return "Outlook on this PC is off. Ask the user to turn it on under Connections → Microsoft first.";
             if (calendar && !settings.OutlookMail.Calendar) return "The Outlook calendar isn't indexed. Ask the user to turn on Include my calendar under Connections → Microsoft.";
-            return Services.Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(bot)) ? null
+            // No bot (a workflow): its steps are checked when it's turned on.
+            return bot is null || Services.Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(bot)) ? null
                 : $"{bot.Name} runs on a cloud model and Outlook content stays on local models, so it can't run this. Pick a bot on a local model, or give {bot.Name} one.";
         }
         static bool IsWebAddress(string? url) =>

@@ -22,7 +22,8 @@ public sealed partial class ChatHistoryIndex
         _store = store;
         _provider = provider;
         _settings = settings;
-        store.Saved += c => { if (c.HandoffFrom is null) _ = IndexAsync(c); }; // hand-offs show in the chat they were pulled into
+        // Hand-offs show in the chat they were pulled into; temporary chats are never searchable.
+        store.Saved += c => { if (c.HandoffFrom is null && !c.Temporary) _ = IndexAsync(c); };
         store.Changed += () => _synced = false; // deletions: re-check on next search
     }
 

@@ -1,0 +1,83 @@
+@* Downloads models into an Ollama server from inside Hearth (Settings → Model servers, and the start page when there
+   are none yet). *@
+@implements IDisposable
+@inject ModelDownloads Downloads
+@inject AppState State
+
+<div class="model-dl">
+    <div class="row">
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="_name" Immediate="true" OnKeyDown="Key"
+                      Placeholder="Model name, e.g. llama3.2 or qwen3:4b" aria-label="Model to download" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Start(_name)" Disabled="@string.IsNullOrWhiteSpace(_name)">Download</MudButton>
+    </div>
+    <div class="model-dl-picks">
+        @foreach (var (model, size, about) in ModelDownloads.Suggestions)
+        {
+            var m = model;
+            var installed = State.Models.Any(x => x.Id == m || x.Id.StartsWith(m + ":", StringComparison.Ordinal));
+            <button type="button" class="chip" disabled="@installed" title="@about" @onclick="() => Start(m)">
+                @if (installed) { <Icon Name="check" Size="14" /> } else { <Icon Name="download" Size="14" /> }
+                @m <span class="muted small">@(installed ? "installed" : size)</span>
+            </button>
+        }
+    </div>
+    <span class="muted small">Ollama downloads it from <a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">ollama.com/library</a>. Models are large, so this can take a while.</span>
+    @if (_error is not null) { <div class="tiny-error">@_error</div> }
+    @foreach (var d in Downloads.For(Server))
+    {
+        var dl = d;
+        <div class="model-dl-row @(dl.Error is not null ? "failed" : "")">
+            <b>@dl.Model</b>
+            @if (!dl.Finished)
+            {
+                <progress max="1" value="@(dl.Share ?? 0)" aria-label="@($"Downloading {dl.Model}")"></progress>
+                <span class="muted small">@Progress(dl)</span>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Downloads.Cancel(dl)">Cancel</MudButton>
+            }
+            else if (dl.Succeeded)
+            {
+                <span class="ok-text small">Downloaded. Pick it in the model list.</span>
+            }
+            else
+            {
+                <span class="tiny-error">@dl.Error</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProviderProfile Server { get; set; } = default!;
+
+    private string _name = "";
+    private string? _error;
+    private readonly HashSet<string> _refreshedFor = [];
+
+    protected override void OnInitialized() => Downloads.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(async () =>
+    {
+        // A finished download: refresh the model list so it can be picked.
+        foreach (var d in Downloads.For(Server).Where(d => d.Succeeded && _refreshedFor.Add(d.Model)))
+            if (Server.Id == State.Settings.ActiveProvider.Id) await State.RefreshModelsAsync();
+        StateHasChanged();
+    });
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") { await Task.Yield(); Start(_name); }
+    }
+
+    private void Start(string model)
+    {
+        _error = Downloads.Start(Server, model);
+        if (_error is null) _name = "";
+    }
+
+    private static string Progress(ModelDownloads.Download d) =>
+        d.Total > 0 ? $"{d.Status} · {Gb(d.Completed)} of {Gb(d.Total)}" : d.Status + "…";
+
+    private static string Gb(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : $"{bytes / 1e6:0} MB";
+
+    public void Dispose() => Downloads.Changed -= OnChanged;
+}

@@ -3,6 +3,9 @@
 A **routine** is a prompt a bot runs on its own: every morning, when a webhook arrives, when a file appears, when a
 new email comes in… The result lands in that bot's chat, marked unread, with whatever triggered it attached.
 
+For a job with several stages (sum up, check, ask you, then send), use a [workflow](Workflows.md): it uses the same
+triggers.
+
 ![A new routine in the bot editor](images/bot-editor-routines.png)
 
 ## Making a routine
@@ -29,8 +32,28 @@ Or set it up yourself:
    summarize the top 5*. A prompt can also be just a skill: `/daily-briefing`.
 6. **Save** the bot. Then **▶ Test run** (or **Check now**) fires it once so you can see the result.
 
-Tools that need your approval are **skipped** when a routine runs, because nobody is there to say yes. Allow them on
-the [Permissions](Admin-Security-and-Permissions.md) page if a routine really needs them.
+Tools that need your approval are **skipped** when a routine runs, because nobody is there to say yes, unless you set
+the routine to ask you (below). Allow them on the [Permissions](Admin-Security-and-Permissions.md) page if a routine
+should always do them without asking.
+
+## Quiet runs, approvals and hand-offs
+
+Three options under each routine, below its prompt. You can also ask for them when a bot sets up a routine: *"…and
+only tell me if there's something new"*, *"…ask me before you send anything"*, *"…then have Mika write it up"*.
+
+- **Stay quiet when there's nothing new.** A run that finds nothing worth telling posts nothing: no chat message,
+  no chat-app message and no notification. Good for watches and checks that usually find nothing. **▶ Test run**
+  says *Nothing new, so nothing was posted* when that happens. Any tools it used still appear in the audit log.
+- **When a step needs your OK.** *Skip that step* (the default) works as before. *Ask me* sends the request to the
+  Inbox, your chat apps and your phone, like any approval, and the routine waits up to 1, 4, 12 or 24 hours. With
+  no answer in time, the step isn't run and the report says what still needs your OK. While one run waits, that
+  routine's next runs wait their turn; other routines run as usual.
+- **Then hand the result to.** Another bot gets the result and carries on in its own chat, with your instructions
+  (for example *Turn this into a short post for the team channel*). Its answer is the one you hear about; the first
+  bot's result stays in its chat. A hand-off is one step and is never handed on again, so routines can't loop.
+  Because the result may contain text from the web or an email, anything the next bot would send or change needs
+  your OK (or is skipped, per the setting above). A result from a chat with Outlook content is only handed to a bot
+  on a local model while [Outlook content stays on local models](Google-Microsoft-and-Email.md).
 
 ## Triggers
 

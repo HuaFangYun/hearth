@@ -23,8 +23,10 @@ public sealed class DocumentSearchTool(DocumentStore docs) : ITool
         var query = args.Str("query");
         if (string.IsNullOrWhiteSpace(query)) return ToolResult.Error("query is required");
         var k = (int)Math.Clamp(args.Num("top_k") ?? ctx.Settings.Documents.TopK, 1, 20);
-        var hits = await docs.SearchAsync(query, k, ct);
-        if (hits.Count == 0) return new ToolResult("No matching passages in the document library.");
+        // A bot limited to some documents (its page → Documents) searches only those.
+        var only = ctx.Bot?.Abilities.DocumentIds is { Count: > 0 } picked ? picked : null;
+        var hits = await docs.SearchAsync(query, k, ct, only);
+        if (hits.Count == 0) return new ToolResult(only is null ? "No matching passages in the document library." : "No matching passages in the documents you can search.");
         var sb = new StringBuilder();
         foreach (var h in hits)
             sb.AppendLine($"--- {h.DocumentName} (relevance {h.Score:0.00}) ---\n{h.Text}\n");

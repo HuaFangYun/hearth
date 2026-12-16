@@ -34,15 +34,31 @@ powershell -ExecutionPolicy Bypass -File setup.ps1    # Windows   (-Yes, -DryRun
 Run it again any time to update after pulling new code or to change how Hearth runs. The manual steps are under
 [Run a model server](#1-run-a-model-server) and [Run the app](#2-run-the-app).
 
+**Just want the desktop app?** Download it for Windows, macOS or Linux from
+[Releases](https://github.com/finepointcgi/hearth/releases/latest). It needs no .NET install.
+
+Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push the tag `vX.Y.Z`
+(`.github/workflows/release.yml` builds and publishes it).
+
 ## Features
-- Streaming replies with tokens/sec stats, stop, regenerate, edit-and-resend
+- Streaming replies with tokens/sec stats, stop (Esc), regenerate, edit-and-resend; earlier answers and edits are
+  kept as versions (‹ 1 / 2 ›)
+- Type while it answers: the next message waits and sends itself when the reply finishes
+- **Compare** two models side by side and keep the better answer
+- **Temporary chats**: not saved, not searchable, nothing learned
+- **Saved prompts** on `/` with `{{blanks}}` (Tab to the next) and `{{date}}`-style fill-ins; keyboard shortcuts
+  (Ctrl+/ lists them)
 - **Think** toggle: native Ollama `think` + `<think>` tag / `reasoning_content` parsing, collapsible thought process
 - **DeepSearch**: optional, via your own SearXNG instance, with cited source chips
 - **Personas**: Regular, Fun (sarcastic/irreverent), Concise, Coder, Tutor + custom instructions
 - Image attachments for vision models (llava, gemma3, qwen2.5vl, llama3.2-vision…), downscaled on device
-- Chat history saved as JSON on the device, search, pin, rename, auto-titles, copy chat as Markdown
+- Chat history saved as JSON on the device, search, pin, rename, folders (drag and drop), auto-titles, copy chat as
+  Markdown
+- Document search by meaning and by keyword together; each bot can be limited to the documents you pick
+- Download Ollama models from inside Hearth (Settings, or the start page when there are none)
 - Multiple server profiles (switch between your PC's Ollama, a GPU box's vLLM, etc.)
-- Markdown with tables and code blocks with copy buttons; model HTML and non-http links are blocked
+- Markdown with tables, math (KaTeX) and Mermaid diagrams, and code blocks with copy buttons; model HTML and
+  non-http links are blocked
 - Dark/light themes (default: the flame icon's orange on warm charcoal), built-in colour themes, your own theme
   (Settings → Appearance, with copy and paste to share it); mobile drawer layout, safe-area aware
 
@@ -75,7 +91,9 @@ PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up b
   can add, edit, search and clear a bot's memory in its editor; older memories beyond the prompt limit
   are found with the `recall_memory` tool.
 - **Routines & triggers**: prompts a bot runs on its own. Results land in its chat as unread, with the
-  triggering event attached. Tools needing approval are skipped when nobody is watching.
+  triggering event attached. Steps needing approval are skipped when nobody is watching, or the routine can ask you
+  and wait up to a day. A routine can stay quiet when there's nothing new, and hand its result to another bot to
+  carry on (one researches, another writes it up).
 
   | Trigger | Fires when | Where |
   |---|---|---|
@@ -89,6 +107,12 @@ PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up b
   Feeds and pages record a baseline on the first check, so you only hear about *new* things.
   **▶ Test run / Check now** fires one immediately. Triggers run while the app is open; the web host
   runs them whenever the server is up.
+- **Workflows** (their own place in the left bar, [guide](docs/wiki/Workflows.md)): steps that run in order, each able
+  to use earlier answers: ask a bot, ask the model, check (and end or skip ahead), ask you first, send (a bot's chat,
+  chat apps, your phone, a webhook), or hand a job to a coding agent. The editor shows the steps as a flow, with
+  branches drawn in. Start from a template, from scratch, or by describing it to a bot (`draft_workflow`); drafts are
+  saved turned off for you to check. Run one by hand or with any routine trigger. Each run is kept with every step's
+  input and answer, and can be retried from any step.
 
 **Parallel helpers**: a coordinator can message several bots in one turn; they work at the same time.
 
@@ -180,13 +204,15 @@ the token-protected `/hooks/…` webhooks stay open.
 ## Other AI agents (Bots → Other agents)
 
 Hearth drives the coding and personal agents already on your computer: **Claude Code**, **Hermes**, **OpenClaw**,
-**Gemini CLI** and **Codex** (through `codex-acp`). Hermes, OpenClaw, Gemini and Codex are run over the Agent
-Client Protocol (`hermes acp`, `gemini --acp`…); Claude Code through its headless `claude -p` stream.
+**Gemini CLI**, **Codex** (through `codex-acp`), **OpenCode**, **Cursor CLI**, **Cline**, **Devin**, **GitHub Copilot
+CLI**, **Mistral Vibe** and **Kimi Code**. All but Claude Code run over the Agent Client Protocol (`hermes acp`,
+`gemini --acp`, `copilot --acp`, `vibe-acp`…); Claude Code runs through its headless `claude -p` stream.
 - **Give one a job** in a folder from the Agents page and watch every step live; follow up in the same session.
 - **Bots hand work over** with `hand_off_to_agent` (in the chat's code folder or a linked folder) and continue it
   with `follow_up_agent`, so the coordinator can split work between your bots and these agents.
 - **Permissions**: per agent, choose what it may do without asking (look only, change files, anything, or read only).
-  Anything else becomes a normal Hearth approval, in the app, the dashboard or Telegram. Routines can't approve.
+  Anything else becomes a normal Hearth approval, in the app, the dashboard or Telegram. In a routine, an agent's own
+  permission requests are refused.
 - **Other computers**: add a machine you can SSH into (key login) under Agents → Other computers, and Hearth finds the
   agents installed there and runs them over SSH (ACP and Claude Code's stream pass straight through), with the same
   live steps, approvals and follow-ups. Bots pick a computer with the `computer` argument of `hand_off_to_agent`.
@@ -214,7 +240,8 @@ changing: **Allow** (no prompt), **Ask**, **Block** (the tool is hidden from bot
 text written to steer an AI ("prompt injection"). Hearth labels that content as information, not instructions, and once a
 run has read it, anything that changes things (sending, writing, running code or remote commands, saving memories or
 skills) asks you first, with the reason shown, even where it normally wouldn't. Areas you set to **Allow** still run;
-routines and tasks with no one to ask skip those actions and say so. Inbox emails and event-triggered routines start
+routines and tasks with no one to ask skip those actions and say so (a routine set to wait for your OK asks you
+instead). Inbox emails and event-triggered routines start
 out guarded.
 
 **Secrets at rest**: model-server API keys and MCP environment values/headers in `settings.json`, chat tokens and
@@ -327,7 +354,7 @@ your Outlook (classic) mail and calendar on this computer: no sign-in, app regis
   (never sends). Each bot has an **Outlook on this PC** switch (off by default). Routines can start when **new mail
   arrives in Outlook** (any `mailbox_search` filter) or **an Outlook event is coming up**.
 - **Only local models** (on by default): mail, calendar and chats that use them go only to models on this computer or
-  your network, not to cloud backup servers, chat apps, notifications or webhooks
+  your network, not to cloud backup servers, chat apps, notifications, webhooks or other agents
   ([details](docs/wiki/Admin-Security-and-Permissions.md#outlook-content-stays-on-local-models)).
 - Meeting notes recorded during an Outlook event take its subject and invitees, and the email assistant offers to
   draft the follow-up.

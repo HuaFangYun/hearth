@@ -67,6 +67,17 @@ public sealed class ChatMessage
     public bool Behind { get; set; }
     /// <summary>The lead's quick "on it" reply, sent before the team starts working.</summary>
     public bool Ack { get; set; }
+    /// <summary>
+    /// Earlier (or other) versions of this message, kept when it was regenerated or edited, flipped through with ‹ 2/3 ›.
+    /// Only the shown version is in the chat; see <see cref="Services.MessageVersions"/>.
+    /// </summary>
+    public List<ChatMessage>? Versions { get; set; }
+    /// <summary>This version's number among its versions (0 = never had another version, shown as 1).</summary>
+    public int Version { get; set; }
+    /// <summary>On a version that isn't shown: the messages that followed it (its branch of the chat).</summary>
+    public List<ChatMessage>? After { get; set; }
+    /// <summary>Answers from two models to compare, shown side by side until one is picked.</summary>
+    public bool Compare { get; set; }
 }
 
 public sealed record ImageAttachment(string FileName, string MimeType, string Base64)
@@ -156,6 +167,10 @@ public sealed class Conversation
     public string? HandoffFrom { get; set; }
     /// <summary>The bot's checklist for a long task in this chat (update_plan), shown above the chat.</summary>
     public List<CodeTodo> Plan { get; set; } = [];
+    /// <summary>The folder the user filed this chat in (shown above the other chats in the side panel).</summary>
+    public string? Folder { get; set; }
+    /// <summary>A temporary chat: kept in memory only, never saved, and nothing is learned from it.</summary>
+    [JsonIgnore] public bool Temporary { get; set; }
 }
 
 /// <summary>How a code session handles changes: ask for each one, apply file edits without asking, or only plan.</summary>
@@ -181,7 +196,8 @@ public sealed record CodeTodo(string Content, CodeTodoStatus Status);
 public sealed record PendingRun(string Model, bool Think, bool DeepSearch, bool UseTools, DateTimeOffset StartedAt, int Resumes = 0);
 
 public sealed record ConversationSummary(string Id, string Title, DateTimeOffset UpdatedAt, bool Pinned,
-    IReadOnlyList<string> BotIds, bool Unread, string? Topic = null, string? Project = null, DateTimeOffset? CreatedAt = null);
+    IReadOnlyList<string> BotIds, bool Unread, string? Topic = null, string? Project = null, DateTimeOffset? CreatedAt = null,
+    string? Folder = null);
 
 public sealed record ModelCapabilities(bool Tools, bool Vision, bool Thinking, bool Embedding);
 

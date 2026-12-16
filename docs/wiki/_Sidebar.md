@@ -6,6 +6,7 @@
 - [Chatting](Chatting.md)
 - [Bots and teams](Bots.md)
 - [Routines and triggers](Routines-and-Triggers.md)
+- [Workflows](Workflows.md)
 - [Inbox and tasks](Inbox-and-Tasks.md)
 - [Code sessions](Code-Sessions.md)
 - [Other agents](Other-Agents.md)

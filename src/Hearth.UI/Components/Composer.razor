@@ -5,6 +5,7 @@
 @inject IVoiceInput Voice
 @inject DocumentStore Documents
 @inject ContextReferences References
+@inject PromptStore Prompts
 
 <div class="composer-wrap">
     @if (_images.Count > 0 || _docs.Count > 0)
@@ -72,23 +73,28 @@
     @if (SlashMatches.Count > 0)
     {
         <div class="slash-menu">
-            @foreach (var (name, icon, desc) in SlashMatches)
+            @foreach (var (name, icon, desc, prompt) in SlashMatches)
             {
                 var n = name;
-                <button class="slash-item" @onclick="() => PickSlash(n)"><span>@icon</span> <b>/@name</b> <span class="muted small ellipsis">@desc</span></button>
+                var p = prompt;
+                <button class="slash-item" @onclick="() => PickSlash(n, p)">
+                    @if (p is not null) { <Icon Name="bookmark" Size="15" /> } else { <span>@icon</span> }
+                    <b>/@name</b> <span class="muted small ellipsis">@desc</span>
+                </button>
             }
+            <a class="slash-foot muted small" href="prompts">Saved prompts and skills: add your own</a>
         </div>
     }
     <div class="composer @(_listening ? "listening" : "")">
         <textarea @ref="_textarea" @bind="_text" @bind:event="oninput" @bind:after="SuggestFiles" rows="1"
                   placeholder="@Placeholder" disabled="@(State.SelectedModel is null && !State.CanImagine)"></textarea>
         <div class="composer-bar">
-            <label class="chip" title="Attach images or documents (PDF, text, code)">
-                <Icon Name="paperclip" Size="16" />
-                <InputFile OnChange="OnFiles" accept="image/*,audio/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.pdf,.txt,.md,.csv,.json,.html,.htm,.xml,.yaml,.yml,.cs,.js,.ts,.py,.java,.go,.rs,.cpp,.c,.h,.sql,.log" multiple class="hidden-file" />
+            <label class="chip add-files" title="Add images, documents or audio (PDF, text, code…)">
+                <Icon Name="plus" Size="18" />
+                <InputFile OnChange="OnFiles" aria-label="Add files" accept="image/*,audio/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.pdf,.txt,.md,.csv,.json,.html,.htm,.xml,.yaml,.yml,.cs,.js,.ts,.py,.java,.go,.rs,.cpp,.c,.h,.sql,.log" multiple class="hidden-file" />
             </label>
             <div class="options-wrap">
-                <button class="chip options-btn @(_optionsOpen ? "on" : "")" title="Options" aria-haspopup="menu" aria-expanded="@_optionsOpen" @onclick="() => _optionsOpen = !_optionsOpen">
+                <button class="chip options-btn @(_optionsOpen ? "on" : "")" title="Options" aria-haspopup="menu" aria-expanded="@((_optionsOpen) ? "true" : "false")" @onclick="() => _optionsOpen = !_optionsOpen">
                     <Icon Name="sliders-horizontal" Size="15" /><span class="lbl"> @OptionsSummary</span>
                 </button>
                 @if (_optionsOpen)
@@ -131,7 +137,11 @@
             }
             @if (Busy)
             {
-                <button class="send stop" title="Stop" aria-label="Stop" @onclick="OnStop"><Icon Name="square" Size="13" /></button>
+                @if (CanQueue && HasContent)
+                {
+                    <button class="send" title="Send when this reply finishes" disabled="@(!CanSend)" @onclick="Submit" aria-label="Send when this reply finishes"><Icon Name="arrow-up" Size="18" /></button>
+                }
+                <button class="send stop" title="Stop (Esc)" aria-label="Stop" @onclick="OnStop"><Icon Name="square" Size="13" /></button>
             }
             else
             {
@@ -143,6 +153,10 @@
 
 @code {
     [Parameter] public bool Busy { get; set; }
+    /// <summary>Messages sent while it's answering wait their turn (the chat page queues them).</summary>
+    [Parameter] public bool CanQueue { get; set; }
+    /// <summary>A temporary chat: long files go in the message (cut to fit), never into the document library.</summary>
+    [Parameter] public bool Temporary { get; set; }
     [Parameter] public EventCallback<ComposerInput> OnSend { get; set; }
     [Parameter] public EventCallback OnStop { get; set; }
     [Parameter] public EventCallback OnTalk { get; set; }
@@ -166,19 +180,31 @@
     /// <summary>Bots in this chat (empty for a plain chat).</summary>
     [Parameter] public IReadOnlyList<Bot> Members { get; set; } = [];
 
-    /// <summary>Skill (and /imagine) suggestions while typing a slash command.</summary>
-    private List<(string name, string icon, string desc)> SlashMatches
+    /// <summary>Saved prompts, skills and /imagine while typing a slash command.</summary>
+    private List<(string name, string icon, string desc, SavedPrompt? prompt)> SlashMatches
     {
         get
         {
             var t = _text.TrimStart();
             if (!t.StartsWith('/') || t.Contains(' ') || t.Contains('\n')) return [];
             var q = t[1..].ToLowerInvariant();
-            var list = State.Skills.Where(s => s.Name.StartsWith(q)).Select(s => (s.Name, s.Icon, s.Description)).ToList();
-            if (State.CanImagine && "imagine".StartsWith(q)) list.Add(("imagine", "🎨", "Generate an image"));
+            var list = _prompts.Where(p => p.Command.StartsWith(q)).Select(p => (p.Command, "", $"Prompt · {p.Title}", (SavedPrompt?)p)).ToList();
+            list.AddRange(State.Skills.Where(s => s.Name.StartsWith(q) && _prompts.All(p => p.Command != s.Name))
+                .Select(s => (s.Name, s.Icon, s.Description, (SavedPrompt?)null)));
+            if (State.CanImagine && "imagine".StartsWith(q)) list.Add(("imagine", "🎨", "Generate an image", null));
             return list.Take(8).ToList();
         }
     }
+
+    private List<SavedPrompt> _prompts = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Prompts.Changed += OnPromptsChanged;
+        try { _prompts = await Prompts.ListAsync(); } catch { /* the menu just shows skills */ }
+    }
+
+    private void OnPromptsChanged() => InvokeAsync(async () => { _prompts = await Prompts.ListAsync(); StateHasChanged(); });
 
     /// <summary>The "@que" being typed at the end of the text, if any.</summary>
     private string? MentionQuery
@@ -216,8 +242,16 @@
         await JS.InvokeVoidAsync("hearth.focus", _textarea);
     }
 
-    private async Task PickSlash(string name)
+    private async Task PickSlash(string name, SavedPrompt? prompt)
     {
+        if (prompt is not null)
+        {
+            // A saved prompt: its text goes in the box, with the first {{blank}} selected to type over (Tab: the next one).
+            var text = PromptStore.Fill(prompt.Text, DateTimeOffset.Now);
+            _text = text;
+            await JS.InvokeVoidAsync("hearth.setComposerText", _textarea, text);
+            return;
+        }
         _text = "/" + name + " ";
         await JS.InvokeVoidAsync("hearth.focus", _textarea);
     }
@@ -239,16 +273,19 @@
     private readonly List<AttachedDoc> _docs = [];
     private DotNetObjectReference<Composer>? _ref;
 
-    private string Placeholder => Members.Count > 1 && State.SelectedModel is not null
+    private string Placeholder => Busy && CanQueue ? "Type your next message. It sends when this reply finishes."
+        : Members.Count > 1 && State.SelectedModel is not null
         ? "Message the group · @name to ask or add a bot"
         : Members.Count == 1 && State.SelectedModel is not null ? $"Message {Members[0].Name} · @name to add a bot"
         : State.SelectedModel is null
         ? (State.CanImagine ? "/imagine a prompt… (connect a model in Settings to chat)" : "Connect a model in Settings to start…")
         : State.CanImagine ? "Ask anything · /imagine to draw" : "Ask anything";
 
-    private bool CanSend => !Busy && _status is null
+    private bool HasContent => _text.Trim().Length > 0 || _images.Count > 0 || _docs.Count > 0;
+
+    private bool CanSend => (!Busy || CanQueue) && _status is null
         && (State.SelectedModel is not null || (State.CanImagine && _text.TrimStart().StartsWith("/imagine")))
-        && (_text.Trim().Length > 0 || _images.Count > 0 || _docs.Count > 0);
+        && HasContent;
 
     private string ToolsTitle => State.Capabilities is { Tools: false }
         ? $"{State.SelectedModel} doesn't support tool calling — pick a model like qwen3 or llama3.1"
@@ -429,8 +466,14 @@
                     try { if (await Ocr.ScannedPdfTextAsync(bytes, text) is { Length: > 0 } scanned) text = scanned; }
                     catch { /* keep what the text layer had */ }
                 }
-                if (text.Length <= State.Settings.Documents.InlineLimit)
+                var limit = State.Settings.Documents.InlineLimit;
+                if (text.Length <= limit || Temporary)
                 {
+                    if (text.Length > limit)
+                    {
+                        text = text[..limit];
+                        _error = $"Only the start of {file.Name} was added: temporary chats don't add files to your Documents.";
+                    }
                     _docs.Add(new AttachedDoc(file.Name, text, Indexed: false));
                 }
                 else
@@ -461,6 +504,7 @@
 
     public override void Dispose()
     {
+        Prompts.Changed -= OnPromptsChanged;
         _ref?.Dispose();
         base.Dispose();
     }

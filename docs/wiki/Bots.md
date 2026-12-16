@@ -83,7 +83,7 @@ elsewhere; it links there.
 | Files | Read and write files in the workspace folder | — |
 | Code | Work in a folder on this computer and run commands and Python, in the sandbox or on this computer | Desktop or web host with local access |
 | Images | Generate pictures | An image server ([Voice and images](Voice-and-Images.md)) |
-| Documents | Search your document library | [Documents](Documents-and-Files.md) |
+| Documents | Search your document library, or only the documents and folders you pick | [Documents](Documents-and-Files.md) |
 | Skills | Use your saved skills | — |
 | Teamwork | Message other bots and hand off work | — |
 | Google Sheets / Gmail / Calendar / Google Docs & Drive / Contacts | Work with your Google account | [Google](Google-Microsoft-and-Email.md) |
@@ -110,6 +110,7 @@ Below the switches are extra settings for some abilities:
 To give a bot your computer, switch on **Computer use** (This computer) for the screen and **Code** with a folder and
 **On this computer** for files and commands; each bot is set on its own. What a bot sees on screen or reads from files
 goes to its model, so check that your model is approved for that content.
+- **Documents**: **Your whole library** or **Only the ones you pick** (tick documents and linked folders).
 - **Obsidian**: **The team vault** or **Its own vault** (a folder only this bot works in). See
   [Notes and meetings](Notes-and-Meetings.md).
 - **Meeting notes**: where notes are saved, the microphone and keeping the audio are set once for everyone in

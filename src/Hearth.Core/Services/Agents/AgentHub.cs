@@ -226,15 +226,21 @@ public sealed class AgentHub : IAsyncDisposable
             psi.Environment["PATH"] = AgentCatalog.ProcessPath();
             psi.Environment["NO_COLOR"] = "1";
             psi.Environment.Remove("CLAUDECODE"); // not a nested session of whoever started Hearth
+            foreach (var (name, value) in EnvFor(run)) psi.Environment[name] = value;
             return psi;
         }
         var host = await HostAsync(run.NodeId) ?? throw new InvalidOperationException("That computer was removed.");
         return NodeStarter(host, RemoteCommand(run, cli, args));
     }
 
+    /// <summary>The agent's own environment variables (from the catalog) for a run.</summary>
+    private static IReadOnlyDictionary<string, string> EnvFor(AgentRun run) =>
+        AgentCatalog.Find(run.AgentId)?.Env ?? new Dictionary<string, string>();
+
     /// <summary>The shell line run on the remote computer: into the folder, then the agent itself (stdin/stdout pass through SSH).</summary>
     public static string RemoteCommand(AgentRun run, string cli, IEnumerable<string> args) =>
-        RemotePath + "export NO_COLOR=1; unset CLAUDECODE; cd " + Tools.Ssh.QuotePath(run.Folder) +
+        RemotePath + "export NO_COLOR=1; unset CLAUDECODE; " +
+        string.Concat(EnvFor(run).Select(e => $"export {e.Key}={Tools.Ssh.Quote(e.Value)}; ")) + "cd " + Tools.Ssh.QuotePath(run.Folder) +
         " || { echo " + Tools.Ssh.Quote($"There's no folder {run.Folder} on {run.NodeName}.") + " >&2; exit 3; }; exec " +
         string.Join(" ", new[] { cli }.Concat(args).Select(Tools.Ssh.Quote));
 

@@ -83,6 +83,9 @@ public sealed class AppState : IDisposable
     public AppSettings Settings { get; private set; } = new();
     public IReadOnlyList<ModelInfo> Models { get; private set; } = [];
     public string? ModelError { get; private set; }
+
+    /// <summary>The model server answered but has no models installed (Ollama: offer to download one).</summary>
+    public bool NoModelsInstalled { get; private set; }
     public bool LoadingModels { get; private set; }
     public string? SelectedModel { get; set; }
     public bool Think { get; set; }
@@ -143,6 +146,7 @@ public sealed class AppState : IDisposable
     {
         LoadingModels = true;
         ModelError = null;
+        NoModelsInstalled = false;
         FallbackNotice = null;
         NotifyChanged();
         try
@@ -153,6 +157,7 @@ public sealed class AppState : IDisposable
                 SelectedModel = Models.FirstOrDefault(m => m.Id == provider.DefaultModel)?.Id
                     ?? Models.FirstOrDefault()?.Id;
             _ = SelectModelAsync(SelectedModel);
+            NoModelsInstalled = Models.Count == 0;
             if (Models.Count == 0)
                 ModelError = provider.Kind == ProviderKind.Ollama
                     ? "Connected, but no models are installed. Run: ollama pull llama3.2"

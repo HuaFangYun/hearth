@@ -101,10 +101,17 @@
     };
 
     /// <summary>Human label for a tool.</summary>
-    public static string LabelFor(string tool) => Known.TryGetValue(tool, out var k) ? k.label : tool.Replace('_', ' ');
+    /// <summary>A tool's friendly name; others read as their name in sentence case ("edit_file" → "Edit file").</summary>
+    public static string LabelFor(string tool)
+    {
+        if (Known.TryGetValue(tool, out var k)) return k.label;
+        var plain = tool.Replace('_', ' ').Trim();
+        return plain.Length == 0 ? tool : char.ToUpperInvariant(plain[0]) + plain[1..];
+    }
 
     private static readonly Dictionary<string, (string icon, string label)> Known = new()
     {
+        ["continue_workflow"] = ("⚡", "Continue a workflow"), ["draft_workflow"] = ("⚡", "Draft a workflow"),
         ["calculate"] = ("🧮", "Calculator"), ["get_current_datetime"] = ("🕒", "Date & time"),
         ["convert_units"] = ("📏", "Unit converter"), ["web_search"] = ("🔎", "Web search"),
         ["fetch_url"] = ("🌐", "Read page"), ["search_documents"] = ("📚", "Documents"),

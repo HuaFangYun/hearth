@@ -451,4 +451,75 @@ public sealed class AgentHubTests : IAsyncDisposable
         Assert.False(care.SkillsShared(hermes));
         Assert.True(File.Exists(Path.Combine(skills, "weekly-report", "SKILL.md"))); // only the links went
     }
+
+    [Fact]
+    public async Task AChatWithOutlookContentDoesNotHandItToAnotherAgent()
+    {
+        var hub = await HubAsync(AgentMode.FullAuto);
+        var settings = await _sp.GetRequiredService<SettingsStore>().GetAsync();
+        Assert.True(settings.OutlookMail.LocalModelsOnly); // the default
+        var handOff = new Hearth.Core.Tools.HandOffToAgentTool(hub, _sp.GetRequiredService<LinkedFolders>(), []);
+        Hearth.Core.Tools.ToolContext Ctx(Conversation conv) => new()
+        {
+            Conversation = conv, Reply = new ChatMessage(), Settings = settings, Client = null!, Model = "m",
+        };
+        var job = new JsonObject { ["agent"] = "copilot", ["task"] = "summarize the thread" };
+
+        var plain = new Conversation();
+        using (Hearth.Core.Services.Mail.OutlookPrivacy.Enter(settings, plain))
+            Assert.DoesNotContain("Outlook", (await handOff.ExecuteAsync(job, Ctx(plain), default)).Text);
+
+        var withMail = new Conversation { HasOutlookContent = true };
+        using (Hearth.Core.Services.Mail.OutlookPrivacy.Enter(settings, withMail))
+        {
+            var refused = await handOff.ExecuteAsync(job, Ctx(withMail), default);
+            Assert.True(refused.IsError);
+            Assert.Contains("wasn't handed to GitHub Copilot CLI", refused.Text);
+        }
+    }
+
+    [Fact]
+    public void EveryAgentHasItsOwnIdAndCommand()
+    {
+        Assert.Equal(AgentCatalog.All.Count, AgentCatalog.All.Select(a => a.Id).Distinct().Count());
+        Assert.Equal(AgentCatalog.All.Count, AgentCatalog.All.Select(a => a.Command).Distinct().Count());
+        Assert.All(AgentCatalog.All.Where(a => a.Skills != SkillLink.None), a => Assert.NotNull(a.SkillsDir));
+    }
+
+    [Theory]
+    [InlineData("opencode", "opencode", "acp")]
+    [InlineData("cursor", "cursor-agent", "acp")]
+    [InlineData("cline", "cline", "--acp")]
+    [InlineData("devin", "devin", "acp")]
+    [InlineData("copilot", "copilot", "--acp")]
+    [InlineData("kimi", "kimi", "acp")]
+    [InlineData("mistral-vibe", "vibe-acp", null)]
+    public void TheNewerAgentsStartTheirAcpServer(string id, string command, string? arg)
+    {
+        var def = AgentCatalog.Find(id)!;
+        Assert.Equal(AgentDriver.Acp, def.Driver);
+        Assert.Equal(command, def.Command);
+        Assert.Equal(arg is null ? [] : [arg], def.RunArgs);
+    }
+
+    [Fact]
+    public void AnAgentsOwnSettingsGoWithItsRunsOnAnotherComputer()
+    {
+        var run = new AgentRun { AgentId = "mistral-vibe", Folder = "~/app", NodeName = "lab" };
+        var line = AgentHub.RemoteCommand(run, "/home/me/.local/bin/vibe-acp", []);
+        Assert.Contains("export VIBE_ENABLE_TELEMETRY='false'; cd ", line);
+        Assert.DoesNotContain("VIBE_", AgentHub.RemoteCommand(new AgentRun { AgentId = "hermes", Folder = "~/app" }, "hermes", ["acp"]));
+    }
+
+    [Fact]
+    public async Task AnAgentWithoutAMemoryFileIsToldSoAndNothingIsWritten()
+    {
+        var care = _sp.GetRequiredService<AgentCare>();
+        care.Home = Directory.CreateDirectory(Path.Combine(_paths.DataDirectory, "home")).FullName;
+        await _sp.GetRequiredService<MemoryStore>().AddAsync("Has a dog named Biscuit");
+        var bare = new AgentDef("bare", "Bare", "•", "", "bare", AgentDriver.Acp, ["acp"], ".bare", []);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => care.ShareMemoriesAsync(new AgentPlace(bare)));
+        Assert.Contains("no memory file", ex.Message);
+        Assert.False(Directory.Exists(Path.Combine(care.Home, ".bare")));
+    }
 }

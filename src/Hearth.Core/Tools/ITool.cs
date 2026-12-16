@@ -29,8 +29,10 @@ public sealed class ToolContext
     public Bot? Bot { get; init; }
     /// <summary>Nesting depth of bot-to-bot calls (0 = answering the user).</summary>
     public int Depth { get; init; }
-    /// <summary>No one is watching (routines): tools that need approval are declined.</summary>
+    /// <summary>No one is watching (routines): tools that need approval are declined, unless <see cref="ApprovalWait"/> is set.</summary>
     public bool Unattended { get; init; }
+    /// <summary>Unattended, but the user can still say yes from the Inbox, a chat app or the phone: ask and wait this long.</summary>
+    public TimeSpan? ApprovalWait { get; init; }
     /// <summary>Set once this run has read untrusted content (web, email…); see <see cref="Models.ContentTrust"/>.</summary>
     public string? TaintedBy { get; set; }
     public bool Tainted => TaintedBy is not null;

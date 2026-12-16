@@ -1,0 +1,113 @@
+@page "/prompts"
+@inherits StatefulComponent
+@inject PromptStore Store
+
+<header class="topbar">
+    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+    <h2 class="topbar-title">Saved prompts</h2>
+    <span class="spacer"></span>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="New">＋ New prompt</MudButton>
+</header>
+
+<div class="settings">
+    <MudPaper Class="card" Elevation="0">
+        <p class="muted">
+            Text you use often. Type <code>/</code> and its command in the message box to put it there, then fill in the
+            <code>{{blanks}}</code> (Tab jumps to the next one) and send. <code>{{date}}</code>, <code>{{time}}</code> and
+            <code>{{weekday}}</code> fill themselves in. Want the bot to follow a method instead? Make it a
+            <a href="skills">skill</a>.
+        </p>
+    </MudPaper>
+
+    @if (_editing is not null)
+    {
+        <MudPaper Class="card" Elevation="0">
+            <h3>@(_isNew ? "New prompt" : "/" + _editing.Command)</h3>
+            <div class="row">
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_editing.Command" Placeholder="e.g. summarize" Label="Command (what you type after /)" Style="max-width:16rem" />
+                <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_editing.Title" Placeholder="e.g. Summarize a long email" Label="Name" />
+            </div>
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="7" @bind-Value="_editing.Text" Label="Text"
+                          Placeholder="e.g. Summarize this in {{how many}} bullet points: {{text}}" />
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
+            <div class="row end">
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => _editing = null">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save prompt</MudButton>
+            </div>
+        </MudPaper>
+    }
+
+    <MudPaper Class="card" Elevation="0">
+        <h3>Your prompts</h3>
+        @if (_prompts.Count == 0)
+        {
+            <p class="muted">None yet. Make one, or start with a few common ones you can change.</p>
+            <div class="row">
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="AddExamples">Add examples</MudButton>
+            </div>
+        }
+        else
+        {
+            <ul class="prompt-list">
+                @foreach (var p in _prompts)
+                {
+                    var prompt = p;
+                    <li class="prompt-row">
+                        <div class="grow-text">
+                            <b>/@prompt.Command</b> <span class="muted">@prompt.Title</span>
+                            <small class="ellipsis">@prompt.Text.ReplaceLineEndings(" ")</small>
+                        </div>
+                        <MudIconButton Size="Size.Small" title="@($"Edit /{prompt.Command}")" aria-label="@($"Edit /{prompt.Command}")" OnClick="() => Edit(prompt)"><Icon Name="pencil" Size="16" /></MudIconButton>
+                        <MudIconButton Size="Size.Small" title="@($"Delete /{prompt.Command}")" aria-label="@($"Delete /{prompt.Command}")" OnClick="() => Delete(prompt)"><Icon Name="trash-2" Size="16" /></MudIconButton>
+                    </li>
+                }
+            </ul>
+        }
+    </MudPaper>
+</div>
+
+@code {
+    private List<SavedPrompt> _prompts = [];
+    private SavedPrompt? _editing;
+    private bool _isNew;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => _prompts = await Store.ListAsync();
+
+    private void New()
+    {
+        _editing = new SavedPrompt();
+        _isNew = true;
+        _error = null;
+    }
+
+    private void Edit(SavedPrompt p)
+    {
+        _editing = new SavedPrompt { Id = p.Id, Command = p.Command, Title = p.Title, Text = p.Text };
+        _isNew = false;
+        _error = null;
+    }
+
+    private async Task Save()
+    {
+        if (_editing is null) return;
+        _error = await Store.SaveAsync(_editing);
+        if (_error is not null) return;
+        _editing = null;
+        _prompts = await Store.ListAsync();
+    }
+
+    private async Task Delete(SavedPrompt p)
+    {
+        await Store.DeleteAsync(p.Id);
+        _prompts = await Store.ListAsync();
+    }
+
+    private async Task AddExamples()
+    {
+        foreach (var example in PromptStore.Examples()) await Store.SaveAsync(example);
+        _prompts = await Store.ListAsync();
+    }
+
+    private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
+}

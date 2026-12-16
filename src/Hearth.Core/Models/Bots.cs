@@ -38,6 +38,11 @@ public sealed class BotAbilities
     public CodePermissionMode CodeMode { get; set; } = CodePermissionMode.Ask;
     public bool Images { get; set; } = true;
     public bool Documents { get; set; } = true;
+    /// <summary>
+    /// With Documents on: the only documents it searches, by id, or "folder:{id}" for every file from a linked folder.
+    /// Empty = the whole library.
+    /// </summary>
+    public List<string> DocumentIds { get; set; } = [];
     public bool Skills { get; set; } = true;
     public bool MessageBots { get; set; } = true;
     public bool Mcp { get; set; } = true;
@@ -176,6 +181,21 @@ public sealed class Routine
     /// carries on the conversation.</summary>
     public bool Conversational { get; set; }
     public DateTimeOffset? LastRun { get; set; }
+
+    /// <summary>A run that finds nothing new worth telling posts nothing: no chat message, chat-app message or
+    /// notification. The bot answers <see cref="Services.RoutineRunner.NothingNewToken"/> to say so.</summary>
+    public bool QuietWhenNothingNew { get; set; }
+    /// <summary>When a step needs the user's OK: ask them (in Hearth, chat apps or on the phone) and wait up to this many
+    /// hours. 0: skip such steps, since nobody is watching.</summary>
+    public int ApprovalWaitHours { get; set; }
+    /// <summary>A bot that gets the result and carries on with it in its own chat. Null: none.</summary>
+    public string? HandOffBotId { get; set; }
+    /// <summary>What that bot should do with the result.</summary>
+    public string HandOffPrompt { get; set; } = "";
+
+    /// <summary>How long a step waits for the user's OK (1 to 24 hours), or null when such steps are skipped.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TimeSpan? ApprovalWait => ApprovalWaitHours > 0 ? TimeSpan.FromHours(Math.Clamp(ApprovalWaitHours, 1, 24)) : null;
 
     public TriggerKind Trigger { get; set; } = TriggerKind.Schedule;
     /// <summary>Webhook: shared secret the caller must send (?token= or X-Hearth-Token header).</summary>

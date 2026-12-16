@@ -5,7 +5,10 @@
 ## Sending a message
 
 Type in the box at the bottom and press **Enter**. Replies stream in as they're written. While a reply is running,
-the send button turns into **■ Stop**.
+the send button turns into **■ Stop** (or press **Esc**).
+
+You can keep typing while it answers: press **Enter** and your message waits above the box, then sends itself when the
+reply finishes. ✎ puts a waiting message back in the box to change it; ✕ removes it.
 
 Under the box, a line tells you where the message goes: *Sent to a cloud model · Claude Code · Regular mode*, or
 *Runs on your own hardware* for local models.
@@ -14,11 +17,11 @@ Under the box, a line tells you where the message goes: *Sent to a cloud model �
 
 | Button | What it does |
 |---|---|
-| 📎 **Attach** | Add images (for vision models) or documents: PDF, text, code. Small files are pasted into the message; large ones are added to your [Documents](Documents-and-Files.md) and searched. Images are shrunk on your device before sending. |
+| ＋ **Add files** | Add images (for vision models) or documents: PDF, text, code. Small files are pasted into the message; large ones are added to your [Documents](Documents-and-Files.md) and searched. Images are shrunk on your device before sending. |
 | **Tools** (options) | Opens the options menu, below. |
 | 🎙 **Dictate** | Speak instead of typing. |
 | 🎧 **Talk hands-free** | A live voice conversation. See [Voice and images](Voice-and-Images.md). |
-| ↑ **Send** / ■ **Stop** | Send, or stop the reply that's running. |
+| ↑ **Send** / ■ **Stop** | Send, or stop the reply that's running (**Esc**). While a reply runs, ↑ queues your next message. |
 
 ### The options menu
 
@@ -41,7 +44,7 @@ A row of small buttons appears under each answer, followed by the model name, sp
 |---|---|
 | **Copy** | Copy the reply as Markdown. |
 | 🔊 **Read aloud** | Speak the reply. |
-| ↻ **Regenerate** | Ask again for a different answer. |
+| ↻ **Regenerate** | Ask again for a different answer. The earlier answer is kept: **‹ 1 / 2 ›** switches between them. |
 | 👎 **That's wrong** | Tell Hearth what was wrong (e.g. *"The report goes to Sarah, not Sam"*). It fixes the cause: a memory, a skill, or its instructions. |
 | ⚡ **Save as skill** | Save *how* this was done as a skill so it's done the same way next time. See [Skills](Skills.md). |
 | ⏱ **Steps and timing** | How the reply was made: each model call and tool, with time and tokens. |
@@ -52,17 +55,33 @@ Some replies also show:
   **Take this back** removes it.
 - **Drew on** — the memories, skills and people that shaped this answer.
 
-Under messages you sent: **Edit** (change it and resend) and **⚡ Save this prompt as a reusable skill**.
+Under messages you sent: **Edit** (change it and resend; the earlier version and everything after it are kept, and
+**‹ ›** switches back) and **⚡ Save this prompt as a reusable skill**.
 
 ## What replies can contain
 
 - Markdown: headings, lists, **tables**, quotes.
 - Code blocks with a **Copy** button. `html` and `svg` blocks get a **Preview** (sandboxed); `csv` blocks get a
   **Table** view.
+- Math: `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are drawn as formulas.
+- Diagrams: ` ```mermaid ` blocks are drawn as pictures once the reply finishes. **Code** shows the source.
 - Images made with `/imagine` or the image tool.
 - Source chips when web search or DeepSearch was used.
 
-For safety, raw HTML from a model and non-web links are not rendered.
+For safety, raw HTML from a model and non-web links are not rendered. Math and diagrams are drawn by libraries that
+ship with Hearth (KaTeX and Mermaid); nothing is loaded from the internet.
+
+## Compare two models
+
+Click **Compare** in the chat header and pick a second model next to the first. Each message you send is then answered
+by both, one after the other, side by side. **Keep this one** keeps an answer; the other stays as an earlier version
+(**‹ ›**). ✕ stops comparing. Compare shows when you have two or more models, in chats without bots.
+
+## Temporary chats
+
+On a new chat, click **Temporary** (top right) before you send. A temporary chat isn't saved, doesn't show in the side
+panel or chat search, and nothing is learned from it. It's deleted when you leave it. Long files you add go into the
+message (cut to fit) instead of your [Documents](Documents-and-Files.md).
 
 ## Chatting with bots
 
@@ -76,21 +95,32 @@ For safety, raw HTML from a model and non-web links are not rendered.
 In this example, Writer drafts a message and hands over to Critic, who suggests an improvement. See
 [Bots and teams](Bots.md) for how this works and how to limit it.
 
-## Skills and commands
+## Saved prompts, skills and commands
 
-Type `/` at the start of the box to pick a [skill](Skills.md). Whatever follows the name is its input:
+Type `/` at the start of the box to pick a saved prompt or a [skill](Skills.md). **↑ ↓** move through the list;
+**Enter** or **Tab** picks.
+
+A **saved prompt** puts its text in the box. Its `{{blanks}}` are selected one at a time: type over one and press
+**Tab** for the next. `{{date}}`, `{{time}}` and `{{weekday}}` fill themselves in. Make and change them in
+**Library → Saved prompts**; **Add examples** gives you `/summarize`, `/reply`, `/explain` and `/proofread` to start
+from.
+
+For a skill, whatever follows the name is its input:
 
 ```
 /summarize <paste your notes here>
 /imagine a lighthouse at dusk, oil painting
 ```
 
-## Finding and organising chats
+## Finding and organizing chats
 
 - **Search chats** (top of the side panel) searches titles and content.
 - The selector next to it groups chats **By time**, **By person** (the bot you talked to) or **By topic**. Topics are
-  set automatically after the first reply; change one with the 🏷 button on a chat.
-- Hover a chat for **pin**, **rename**, **topic** and **delete**. Chats get a title automatically.
+  set automatically after the first reply; change one with **⋯ → Set topic**.
+- Hover a chat and click **⋯** for **Pin**, **Rename**, **Move to folder**, **Set topic** and **Delete**. Chats get a
+  title automatically.
+- **Folders**: **⋯ → Move to folder**, then type a new name or pick an existing folder. Folders show under Pinned. You
+  can also drag a chat onto a folder. **⋯ → Take out of** removes it from its folder.
 - Click a group header to fold it.
 
 Chats are saved on the computer running Hearth (see [Backup](Admin-Backup-and-Restore.md)).

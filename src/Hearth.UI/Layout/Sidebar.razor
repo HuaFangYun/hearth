@@ -6,8 +6,10 @@
 @inject HeartbeatRunner Heartbeat
 @inject SettingsStore SettingsStore
 @inject IServiceProvider Services
+@inject Hearth.Core.Services.Workflows.WorkflowStore Workflows
+@inject IJSRuntime JS
 
-<aside class="sidebar">
+<aside class="sidebar" id="side-panel">
     <div class="sidebar-head">
         <span class="sidebar-title">@SectionTitle</span>
         <MudIconButton Size="Size.Small" Class="only-mobile" title="Close" aria-label="Close menu" OnClick="Close"><Icon Name="x" /></MudIconButton>
@@ -34,56 +36,97 @@
                         <MudSelectItem Value="@("topic")">By topic</MudSelectItem>
                     </MudSelect>
                 </div>
-                @if (State.Bots.Count > 0)
-                {
-                    <div class="bot-strip" aria-label="Your bots">
-                        @foreach (var b in State.Bots.Take(7))
-                        {
-                            <a href="bot/@b.Id" @onclick="Close" title="Chat with @b.Name"><BotAvatar Bot="b" Size="sm" /></a>
-                        }
-                        <a class="bot-strip-more" href="bots" @onclick="Close" title="All bots" aria-label="All bots"><Icon Name="ellipsis" Size="16" /></a>
-                    </div>
-                }
             }
             var groups = Grouped(code).ToList();
             var mode = code ? "project" : GroupBy;
             <nav class="conv-list" aria-label="@(code ? "Code sessions" : "Chats")">
+                @if (!code && State.Bots.Count > 0 && _filter.Length == 0)
+                {
+                    @* Your bots by name, above the chats (like Open WebUI's models): one click starts a chat with that bot. *@
+                    var botsFolded = _collapsed.Contains(SideMode + ":" + BotsGroup);
+                    <button class="conv-group conv-group-btn" aria-expanded="@((!botsFolded) ? "true" : "false")" @onclick="() => ToggleGroup(SideMode, BotsGroup)">
+                        <Icon Name="@(botsFolded ? "chevron-right" : "chevron-down")" Size="12" /> Bots <span class="conv-count">@State.Bots.Count</span>
+                    </button>
+                    @if (!botsFolded)
+                    {
+                        <div class="side-bots" role="group" aria-label="Your bots">
+                            @foreach (var b in State.Bots.Take(SideBots))
+                            {
+                                <div class="conv">
+                                    <a href="bot/@b.Id" @onclick="Close" title="@($"Chat with {b.Name}")"><BotAvatar Bot="b" Size="sm" /><span class="conv-title">@b.Name</span></a>
+                                </div>
+                            }
+                            <div class="conv">
+                                <a class="side-bots-more" href="bots" @onclick="Close"><Icon Name="users" Size="16" /><span class="conv-title">@(State.Bots.Count > SideBots ? $"All {State.Bots.Count} bots" : "All bots and groups")</span></a>
+                            </div>
+                        </div>
+                    }
+                }
                 @foreach (var group in groups)
                 {
                     var key = group.Key;
-                    var collapsed = _collapsed.Contains(mode + ":" + key);
-                    <button class="conv-group conv-group-btn" aria-expanded="@(!collapsed)" @onclick="() => ToggleGroup(mode, key)">
-                        <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="12" /> @key <span class="conv-count">@group.Count()</span>
-                    </button>
-                    @if (collapsed) { continue; }
-                    @foreach (var c in group)
+                    var groupMode = group.Folder ? FolderMode : mode;
+                    var collapsed = _collapsed.Contains(groupMode + ":" + key);
+                    @if (group.Folder)
                     {
-                        <div class="conv @(IsActive(c.Id) ? "active" : "")">
+                        @* A folder: drop a chat on it to file it there. *@
+                        <button class="conv-group conv-group-btn folder @(_dropOn == key ? "drop" : "")" aria-expanded="@((!collapsed) ? "true" : "false")"
+                                @onclick="() => ToggleGroup(groupMode, key)" @ondragover:preventDefault="true" @ondragenter="() => _dropOn = key"
+                                @ondragleave="() => _dropOn = null" @ondrop="() => DropInFolder(key)">
+                            <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="12" /><Icon Name="folder" Size="13" /> @key <span class="conv-count">@group.Items.Count</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="conv-group conv-group-btn" aria-expanded="@((!collapsed) ? "true" : "false")" @onclick="() => ToggleGroup(groupMode, key)">
+                            <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="12" /> @key <span class="conv-count">@group.Items.Count</span>
+                        </button>
+                    }
+                    @if (collapsed) { continue; }
+                    @foreach (var c in group.Items)
+                    {
+                        <div class="conv @(IsActive(c.Id) ? "active" : "") @(_menuFor == c.Id ? "menu-open" : "")">
                             @if (_renaming == c.Id)
                             {
                                 <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="rename" @bind-Value="_renameText" OnKeyDown="e => RenameKey(e, c.Id)" OnBlur="() => CommitRename(c.Id)" AutoFocus="true" />
                             }
                             else if (_topicFor == c.Id)
                             {
-                                <input class="rename" placeholder="Topic (empty to clear)" list="topic-list" @bind="_topicText" @onkeydown="e => TopicKey(e, c.Id)" @onblur="() => CommitTopic(c.Id)" autofocus />
+                                <input class="rename" placeholder="Topic (empty to clear)" list="topic-list" @bind="_topicText" @bind:event="oninput" @onkeydown="e => TopicKey(e, c.Id)" @onblur="() => CommitTopic(c.Id)" autofocus />
+                            }
+                            else if (_folderFor == c.Id)
+                            {
+                                <input class="rename" placeholder="Folder name (empty to take it out)" list="folder-list" @bind="_folderText" @bind:event="oninput" @onkeydown="e => FolderKey(e, c.Id)" @onblur="() => CommitFolder(c.Id)" aria-label="Folder" autofocus />
                             }
                             else
                             {
-                                <a href="@(c.Project is null ? "c" : "code")/@c.Id" @onclick="Close" title="@c.Title" class="@(c.Unread ? "unread" : "")">
+                                <a href="@(c.Project is null ? "c" : "code")/@c.Id" @onclick="Close" title="@c.Title" class="@(c.Unread ? "unread" : "")" @ondragstart="() => _dragging = c.Id" @ondragend="() => { _dragging = null; _dropOn = null; }">
                                     @if (c.BotIds.Count > 0) { <AvatarStack Bots="c.BotIds.Select(State.BotById).OfType<Bot>()" /> }
                                     <span class="conv-title">@c.Title</span>
                                     @if (State.IsWorking(c.Id)) { <span class="working-dot" title="Working on a reply" aria-label="Working on a reply"></span> }
                                     else if (c.Unread) { <span class="unread-dot"></span> }
                                 </a>
                                 <div class="conv-actions">
-                                    <button title="@(c.Pinned ? "Unpin" : "Pin")" aria-label="Pin" @onclick="() => TogglePin(c.Id)"><Icon Name="pin" Size="14" /></button>
-                                    <button title="Rename" aria-label="Rename" @onclick="() => StartRename(c)"><Icon Name="pencil" Size="14" /></button>
-                                    @if (!code)
-                                    {
-                                        <button title="@(c.Topic is null ? "Set topic" : $"Topic: {c.Topic}")" aria-label="Set topic" @onclick="() => StartTopic(c)"><Icon Name="tag" Size="14" /></button>
-                                    }
-                                    <button title="Delete" aria-label="Delete" @onclick="() => Delete(c.Id)"><Icon Name="trash-2" Size="14" /></button>
+                                    <button title="More" aria-label="@($"More for {c.Title}")" aria-haspopup="menu" aria-expanded="@(_menuFor == c.Id ? "true" : "false")" @onclick="() => ToggleMenu(c.Id)"><Icon Name="ellipsis" Size="16" /></button>
                                 </div>
+                                @if (_menuFor == c.Id)
+                                {
+                                    <div class="menu-backdrop" @onclick="() => _menuFor = null"></div>
+                                    <div class="conv-menu" role="menu" aria-label="@c.Title">
+                                        <button role="menuitem" @onclick="() => Menu(() => TogglePin(c.Id))"><Icon Name="pin" Size="15" /> @(c.Pinned ? "Unpin" : "Pin")</button>
+                                        <button role="menuitem" @onclick="() => Menu(() => StartRename(c))"><Icon Name="pencil" Size="15" /> Rename</button>
+                                        @if (!code)
+                                        {
+                                            <button role="menuitem" @onclick="() => Menu(() => StartFolder(c))"><Icon Name="folder-plus" Size="15" /> @(c.Folder is null ? "Move to folder" : "Move to another folder")</button>
+                                            @if (c.Folder is not null)
+                                            {
+                                                <button role="menuitem" @onclick="() => Menu(() => SetFolder(c.Id, null))"><Icon Name="folder" Size="15" /> @($"Take out of {c.Folder}")</button>
+                                            }
+                                            <button role="menuitem" @onclick="() => Menu(() => StartTopic(c))"><Icon Name="tag" Size="15" /> @(c.Topic is null ? "Set topic" : $"Topic: {c.Topic}")</button>
+                                        }
+                                        <button role="menuitem" class="danger" @onclick="() => Menu(() => Delete(c.Id))"><Icon Name="trash-2" Size="15" /> Delete</button>
+                                    </div>
+                                }
                             }
                         </div>
                     }
@@ -94,6 +137,9 @@
                 }
                 @if (!code)
                 {
+                    <datalist id="folder-list">
+                        @foreach (var f in Folders) { <option value="@f"></option> }
+                    </datalist>
                     <datalist id="topic-list">
                         @foreach (var t in State.Conversations.Select(c => c.Topic).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order())
                         {
@@ -117,6 +163,20 @@
                     </a>
                 }
                 @if (State.Bots.Count == 0) { <div class="muted pad small">No bots yet. Create one, or add the starter team from All bots.</div> }
+            </nav>
+            break;
+
+        case "workflows":
+            <a class="new-chat" href="workflows?new=1" @onclick="Close"><Icon Name="plus" /> New workflow</a>
+            <nav class="side-nav" aria-label="Workflows">
+                <a class="@(Here("workflows") ? "active" : "")" href="workflows" @onclick="Close"><Icon Name="workflow" /> All workflows</a>
+                @if (_workflows.Count > 0) { <div class="conv-group">Your workflows</div> }
+                @foreach (var w in _workflows)
+                {
+                    <a class="@(Here($"workflows/{w.Id}") ? "active" : "")" href="workflows/@w.Id" @onclick="Close" title="@w.DescribeTrigger()">
+                        <span class="@(w.Enabled && w.Trigger is not null ? "wf-dot on" : "wf-dot")" aria-hidden="true"></span><span class="grow-text">@w.Name<small>@(w.Trigger is null ? "When you run it" : w.Enabled ? w.DescribeTrigger() : "Off")</small></span>
+                    </a>
+                }
             </nav>
             break;
 
@@ -148,6 +208,7 @@
         case "library":
             <nav class="side-nav" aria-label="Library">
                 <a class="@(Here("skills") ? "active" : "")" href="skills" @onclick="Close"><Icon Name="zap" /> Skills</a>
+                <a class="@(Here("prompts") ? "active" : "")" href="prompts" @onclick="Close"><Icon Name="bookmark" /> Saved prompts</a>
                 <a class="@(Here("files") ? "active" : "")" href="files" @onclick="Close"><Icon Name="folder" /> Files</a>
                 <a class="@(Here("documents") ? "active" : "")" href="documents" @onclick="Close"><Icon Name="file-text" /> Documents</a>
                 <a class="@(Here("memory") ? "active" : "")" href="memory" @onclick="Close"><Icon Name="brain" /> Memory</a>
@@ -165,6 +226,7 @@
                 <a class="only-in-app" href="hearth-app://switch-server"><Icon Name="server" /> Switch server</a>
                 <a class="@(Here("computer") ? "active" : "")" href="computer" @onclick="Close"><Icon Name="monitor" /> Computer
                     @if (Computer.Status.Running) { <span class="live-dot" title="Browser running"></span> }</a>
+                <button type="button" class="side-nav-btn" @onclick="ShowShortcuts"><Icon Name="keyboard" /> Keyboard shortcuts</button>
             </nav>
             break;
     }
@@ -187,11 +249,17 @@
 @code {
     private void SignOut() => Nav.NavigateTo("/signout", forceLoad: true);
 
+    private async Task ShowShortcuts()
+    {
+        try { await JS.InvokeVoidAsync("hearth.showShortcuts"); } catch (JSDisconnectedException) { }
+    }
+
     private string _filter = "";
     private string? _renaming;
     private string _renameText = "";
     private string _section = "chats";
     private string? _heartbeatChat;
+    private List<Workflow> _workflows = [];
 
     private string SectionTitle => ShellSections.All.First(s => s.Id == _section).Title;
 
@@ -200,20 +268,30 @@
         _section = ShellSections.Current(Nav);
         Nav.LocationChanged += OnLocation;
         Computer.Changed += OnComputer;
+        Workflows.Changed += OnWorkflows;
         Approvals.Requested += OnApproval;
         Approvals.Resolved += OnApprovalResolved;
         try { _heartbeatChat = (await Heartbeat.StateAsync()).ConversationId; } catch { /* none yet */ }
+        await LoadWorkflowsAsync();
     }
 
     private void OnApproval(PendingApproval _) => InvokeAsync(StateHasChanged);
     private void OnApprovalResolved(PendingApproval _, bool __) => InvokeAsync(StateHasChanged);
     private void OnComputer() => InvokeAsync(StateHasChanged);
+    private void OnWorkflows() => InvokeAsync(async () => { await LoadWorkflowsAsync(); StateHasChanged(); });
+
+    private async Task LoadWorkflowsAsync()
+    {
+        try { _workflows = (await Workflows.ListAsync()).OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase).ToList(); }
+        catch { /* the list just stays as it was */ }
+    }
     private void OnLocation(object? s, LocationChangedEventArgs e) => InvokeAsync(() => { _section = ShellSections.Current(Nav); StateHasChanged(); });
 
     public override void Dispose()
     {
         Nav.LocationChanged -= OnLocation;
         Computer.Changed -= OnComputer;
+        Workflows.Changed -= OnWorkflows;
         Approvals.Requested -= OnApproval;
         Approvals.Resolved -= OnApprovalResolved;
         base.Dispose();
@@ -236,13 +314,43 @@
         StateHasChanged();
     }
 
+    /// <summary>The bots shown above the chats (the rest are under All bots), and their foldable group's key.</summary>
+    private const int SideBots = 5;
+    private const string SideMode = "side", BotsGroup = "bots";
+
     private void ToggleGroup(string mode, string key)
     {
         if (!_collapsed.Remove(mode + ":" + key)) _collapsed.Add(mode + ":" + key);
     }
 
-    /// <summary>Chats (grouped as chosen) or, in the Code tab, code sessions grouped by project folder.</summary>
-    private IEnumerable<IGrouping<string, ConversationSummary>> Grouped(bool code)
+    /// <summary>A heading in the chat list and its chats; folders are the ones the user made.</summary>
+    private sealed record ChatGroup(string Key, List<ConversationSummary> Items, bool Folder = false);
+
+    private const string FolderMode = "folder";
+
+    /// <summary>
+    /// Pinned chats, then the user's folders, then the rest grouped as chosen. In the Code tab, code sessions grouped
+    /// by project folder.
+    /// </summary>
+    private IEnumerable<ChatGroup> Grouped(bool code)
+    {
+        var groups = GroupedChats(code).Select(g => new ChatGroup(g.Key, g.ToList())).ToList();
+        if (code) return groups;
+        var folders = State.Conversations
+            .Where(c => c.Folder is not null && !c.Pinned && c.Project is null && c.Id != _heartbeatChat)
+            .Where(c => _filter.Length == 0 || c.Title.Contains(_filter, StringComparison.OrdinalIgnoreCase) || c.Folder!.Contains(_filter, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(c => c.Folder!, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ChatGroup(g.Key, g.OrderByDescending(c => c.UpdatedAt).ToList(), Folder: true));
+        var pinnedAt = groups.Count > 0 && groups[0].Key == "Pinned" ? 1 : 0;
+        groups.InsertRange(pinnedAt, folders);
+        return groups;
+    }
+
+    private IEnumerable<string> Folders => State.Conversations.Select(c => c.Folder).OfType<string>()
+        .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+
+    private IEnumerable<IGrouping<string, ConversationSummary>> GroupedChats(bool code)
     {
         var mode = code ? "project" : GroupBy;
         var chats = State.Conversations
@@ -253,7 +361,7 @@
                         || c.Project?.Contains(_filter, StringComparison.OrdinalIgnoreCase) == true)
             .ToList();
         var pinned = chats.Where(c => c.Pinned).ToList();
-        var rest = chats.Where(c => !c.Pinned);
+        var rest = chats.Where(c => !c.Pinned && (code || c.Folder is null)); // filed chats show under their folder
         // Each chat once, except "person": a group chat shows under each of its bots.
         var keyed = mode switch
         {
@@ -293,6 +401,49 @@
         public string Key => key;
         public IEnumerator<ConversationSummary> GetEnumerator() => items.GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => items.GetEnumerator();
+    }
+
+    private string? _menuFor;
+    private string? _folderFor;
+    private string _folderText = "";
+    private string? _dragging, _dropOn;
+
+    private void ToggleMenu(string id) => _menuFor = _menuFor == id ? null : id;
+
+    /// <summary>Runs a menu item and closes the menu.</summary>
+    private async Task Menu(Func<Task> action) { _menuFor = null; await action(); }
+    private Task Menu(Action action) { _menuFor = null; action(); return Task.CompletedTask; }
+
+    private void StartFolder(ConversationSummary c) { _folderFor = c.Id; _folderText = c.Folder ?? ""; }
+
+    private async Task FolderKey(KeyboardEventArgs e, string id)
+    {
+        if (e.Key == "Enter") await CommitFolder(id);
+        else if (e.Key == "Escape") _folderFor = null;
+    }
+
+    private async Task CommitFolder(string id)
+    {
+        if (_folderFor != id) return;
+        _folderFor = null;
+        await SetFolder(id, _folderText);
+    }
+
+    private async Task DropInFolder(string folder)
+    {
+        var id = _dragging;
+        _dragging = _dropOn = null;
+        if (id is not null) await SetFolder(id, folder);
+    }
+
+    /// <summary>Files a chat in a folder (null or empty takes it out). Matches an existing folder's spelling.</summary>
+    private async Task SetFolder(string id, string? folder)
+    {
+        var c = await Store.GetAsync(id);
+        if (c is null) return;
+        var name = folder?.Trim() ?? "";
+        c.Folder = name.Length == 0 ? null : Folders.FirstOrDefault(f => f.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
+        await Store.SaveAsync(c);
     }
 
     private void StartTopic(ConversationSummary c) { _topicFor = c.Id; _topicText = c.Topic ?? ""; }

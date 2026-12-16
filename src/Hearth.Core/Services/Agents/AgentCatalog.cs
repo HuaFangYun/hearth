@@ -43,7 +43,11 @@ public sealed record AgentDef(
     /// <summary>Agents with named profiles (each its own memory, skills and model): the flag that picks one.</summary>
     string? ProfileFlag = null,
     /// <summary>Where the profiles live, under <see cref="Home"/> (the default profile is <see cref="Home"/> itself).</summary>
-    string? ProfilesDir = null)
+    string? ProfilesDir = null,
+    /// <summary>Environment variables set for its runs, here and on other computers (e.g. its telemetry off).</summary>
+    IReadOnlyDictionary<string, string>? Env = null,
+    /// <summary>Its folder on Windows when that differs from <see cref="Home"/> (Devin: AppData/Roaming/devin).</summary>
+    string? WindowsHome = null)
 {
     public bool HasProfiles => ProfileFlag is not null && ProfilesDir is not null;
 }
@@ -65,7 +69,10 @@ public sealed record AgentPlace(AgentDef Def, Tools.RemoteHost? Host = null, str
     public bool NamedProfile => Profile is { Length: > 0 } p && p != AgentProfile.Default && Def.HasProfiles;
 
     /// <summary>The agent's folder, relative to the home folder there (.hermes, or .hermes/profiles/work).</summary>
-    public string RelativeHome => NamedProfile ? $"{Def.Home}/{Def.ProfilesDir}/{Profile}" : Def.Home;
+    public string RelativeHome => NamedProfile ? $"{BaseHome}/{Def.ProfilesDir}/{Profile}" : BaseHome;
+
+    /// <summary>Other computers are reached over SSH with a Unix shell, so only this one can be Windows.</summary>
+    private string BaseHome => Host is null && OperatingSystem.IsWindows() && Def.WindowsHome is { } w ? w : Def.Home;
 
     /// <summary>The key "Share skills" is remembered under: local or a computer's id, plus the profile.</summary>
     public string Key => (Host?.Id ?? "local") + (NamedProfile ? "/" + Profile : "");
@@ -104,6 +111,39 @@ public static class AgentCatalog
         new("codex", "Codex", "🧩", "OpenAI's coding agent, through the codex-acp adapter.",
             "codex-acp", AgentDriver.Acp, [], ".codex", ["AGENTS.md"], "skills", SkillLink.PerSkill,
             SetupHint: "Install Codex and the codex-acp adapter, and sign in with `codex login`.", InstallUrl: "https://github.com/openai/codex"),
+        // Below: folders and files as each vendor's docs give them. An agent whose docs name no personal instructions file
+        // has no memory file here, so Hearth never writes one it wouldn't read.
+        new("opencode", "OpenCode", "⌨️", "Open-source coding agent that works with many model providers.",
+            "opencode", AgentDriver.Acp, ["acp"], ".config/opencode", ["AGENTS.md"], "skills", SkillLink.PerSkill,
+            UpdateArgs: ["upgrade"], SetupHint: "Run `opencode auth login` once to connect a model provider.",
+            InstallUrl: "https://opencode.ai/docs/"),
+        new("cursor", "Cursor CLI", "🖱️", "Cursor's coding agent for the terminal.",
+            "cursor-agent", AgentDriver.Acp, ["acp"], ".cursor", [], "skills", SkillLink.PerSkill,
+            SetupHint: "Run `cursor-agent login` once in a terminal to sign in (newer installs also call it `agent`).",
+            InstallUrl: "https://cursor.com/docs/cli/installation"),
+        new("cline", "Cline", "🧷", "Open-source coding agent with its own command-line app.",
+            "cline", AgentDriver.Acp, ["--acp"], ".cline", [], "skills", SkillLink.PerSkill,
+            UpdateArgs: ["update"], SetupHint: "Run `cline auth` once to sign in or pick a model provider.",
+            InstallUrl: "https://github.com/cline/cline",
+            // Keeps its session inside the process Hearth starts, so nothing is left running after a job.
+            Env: new Dictionary<string, string> { ["CLINE_SESSION_BACKEND_MODE"] = "local" }),
+        new("devin", "Devin", "🛠️", "Cognition's coding agent, through the Devin CLI.",
+            "devin", AgentDriver.Acp, ["acp"], ".config/devin", ["AGENTS.md"], "skills", SkillLink.PerSkill,
+            UpdateArgs: ["update"], SetupHint: "Run `devin auth login` once to sign in.", InstallUrl: "https://docs.devin.ai/cli",
+            WindowsHome: "AppData/Roaming/devin"),
+        new("copilot", "GitHub Copilot CLI", "🐙", "GitHub's coding agent. Needs a Copilot plan.",
+            "copilot", AgentDriver.Acp, ["--acp"], ".copilot", ["copilot-instructions.md"], "skills", SkillLink.PerSkill,
+            UpdateArgs: ["update"], SetupHint: "Run `copilot login` once to sign in with GitHub.",
+            InstallUrl: "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli"),
+        new("mistral-vibe", "Mistral Vibe", "🌬️", "Mistral's coding agent, through its vibe-acp server.",
+            "vibe-acp", AgentDriver.Acp, [], ".vibe", ["AGENTS.md"], "skills", SkillLink.PerSkill,
+            SetupHint: "Run `vibe` once in a terminal to sign in or add a Mistral API key.",
+            InstallUrl: "https://github.com/mistralai/mistral-vibe",
+            Env: new Dictionary<string, string> { ["VIBE_ENABLE_TELEMETRY"] = "false" }),
+        new("kimi", "Kimi Code", "🌙", "Moonshot AI's coding agent.",
+            "kimi", AgentDriver.Acp, ["acp"], ".kimi-code", [], "skills", SkillLink.PerSkill,
+            UpdateArgs: ["upgrade", "-y"], SetupHint: "Run `kimi login` once to sign in.",
+            InstallUrl: "https://moonshotai.github.io/kimi-code/en/"),
     ];
 
     public static AgentDef? Find(string id) => All.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)

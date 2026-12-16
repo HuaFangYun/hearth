@@ -57,6 +57,12 @@ public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory
 
     private async Task OnApprovalAsync(PendingApproval p)
     {
+        if (p.ToolName == Workflows.WorkflowRunner.ApprovalTool && Workflows.WorkflowRunner.ReadApproval(p.ArgumentsJson) is { } ask)
+        {
+            await SendIfAsync(s => s.Approvals, $"Workflow \"{ask.Workflow}\" asks you",
+                ask.Question.Length > 300 ? ask.Question[..300] + "…" : ask.Question, "lock", p.ConversationId, priority: 4);
+            return;
+        }
         var bot = p.BotId is null ? null : await bots.GetAsync(p.BotId);
         await SendIfAsync(s => s.Approvals, $"{bot?.Name ?? "Hearth"} needs your OK",
             $"Wants to run {p.ToolName.Replace('_', ' ')}{(p.Reason is null ? "" : " — " + p.Reason)}", "lock", p.ConversationId, priority: 4);

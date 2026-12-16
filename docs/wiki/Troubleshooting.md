@@ -82,8 +82,13 @@ Hearth uses SSH keys only. Check `ssh user@host` works from the same user accoun
 ## Approvals and routines
 
 **A routine ran but skipped a step**
-Routines can't ask for approval. Allow that area on **Permissions**, or check if **Guard against hidden instructions**
-blocked it after reading outside content (the routine's result says so).
+By default, routines don't ask for approval. Set the routine's **When a step needs your OK** to *Ask me*, allow that
+area on **Permissions**, or check if **Guard against hidden instructions** blocked it after reading outside content
+(the routine's result says so). A routine that asks skips the step when nobody answers in time.
+
+**A routine never posts anything**
+Check whether **Stay quiet when there's nothing new** is on: runs that find nothing new post nothing. **▶ Test run**
+says so.
 
 **Webhook returns 403**
 Wrong or missing `token`. Copy the URL again from the routine, or send `X-Hearth-Token`.
@@ -93,6 +98,15 @@ The desktop app only accepts webhooks from the same computer. Use the web host.
 
 **Routines didn't run overnight**
 The desktop app only runs them while open. Install the background service or Docker.
+
+**A workflow won't run or turn on**
+Its **Steps** tab says how many things need fixing and marks each step that has a problem in red: a step without a bot,
+an inserted answer from a step that isn't above it, or a skip to a step that isn't later. With an Outlook trigger, every bot and model step must use a local
+model, and coding agent steps aren't allowed.
+
+**A workflow run failed or stopped**
+Open the run under **Runs**: the failed step shows its error and what it got. Fix the step, **Save**, then **Retry
+from here**. A run cut off by Hearth closing is marked stopped; retry it the same way.
 
 ## Data
 

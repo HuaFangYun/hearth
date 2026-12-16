@@ -496,7 +496,8 @@ public sealed class ChatService(
     /// <summary>Generates one assistant reply (as <paramref name="bot"/> when given) and saves the conversation.</summary>
     public async Task<ChatMessage?> RunAgentAsync(Conversation conv, Bot? bot, SendOptions opts, Func<Task> onUpdate,
         CancellationToken ct, bool autoTitle = true, int depth = 0, bool unattended = false, IReadOnlyList<ITool>? extraTools = null, int? historyWindow = null,
-        string? untrustedInput = null, bool learn = true, string? extraInstruction = null, TeamPart? team = null, int? roundLimit = null)
+        string? untrustedInput = null, bool learn = true, string? extraInstruction = null, TeamPart? team = null, int? roundLimit = null,
+        TimeSpan? approvalWait = null)
     {
         var settings = await settingsStore.GetAsync();
         // Outlook content stays on local models (and a bot asked by one holding it gets the same rule).
@@ -528,6 +529,7 @@ public sealed class ChatService(
             "Bot check" => "Bot check",
             "Helper" => "Helpers",
             "API" => "API",
+            { } name when name.StartsWith(Workflows.WorkflowRunner.RoutinePrefix) => "Workflow",
             not null => "Routine",
             _ when depth > 0 => "Bot handoff",
             _ when untrustedInput?.StartsWith("an email") == true => "Bot inbox",
@@ -679,7 +681,8 @@ public sealed class ChatService(
             var ctx = new ToolContext
             {
                 Conversation = conv, Reply = reply, Settings = settings, Client = client, Model = model, Server = server,
-                Bot = bot, Depth = depth, Unattended = unattended, TaintedBy = untrustedInput, Tools = byName, Code = codeSession,
+                Bot = bot, Depth = depth, Unattended = unattended, ApprovalWait = unattended ? approvalWait : null, TaintedBy = untrustedInput,
+                Tools = byName, Code = codeSession,
             };
             var definitions = liveDefinitions = offered.Select(t => new ToolDefinition(t.Name, t.Description, t.Parameters)).ToList();
             var content = new StringBuilder();
@@ -949,6 +952,8 @@ public sealed class ChatService(
         // Nothing is learned automatically from a chat with Outlook content: memories, people notes and skills reach
         // every bot and model.
         if (conv.HasOutlookContent && settings.OutlookMail.LocalModelsOnly) learn = false;
+        // Nor from a temporary chat: it's meant to leave nothing behind.
+        if (conv.Temporary) learn = false;
         // Helpers count too: delegated bots often do the real multi-step work.
         var reflect = learn && reply.Error is null && reply.Content.Length > 0 && settings.SkillLearning.Enabled
                       && lastUser.RoutineName != "Heartbeat" // routine check-ins aren't methods worth keeping
@@ -1149,6 +1154,9 @@ public sealed class ChatService(
             sb.Append(" When the user wants something done regularly (weekly, every morning) or every time something happens (new " +
                 "mail from someone, before each meeting, a page or feed changes, a file arrives), set it up with add_routine on " +
                 "the bot that does it, with the matching trigger; don't just promise to remember.");
+        if (tools.ContainsKey("draft_workflow") && !unattended)
+            sb.Append(" When they want a process with several stages (sum up, check, ask them, then send), draft it with " +
+                "draft_workflow; they check it and turn it on.");
         return sb.ToString();
     }
 
@@ -1425,7 +1433,8 @@ public sealed class ChatService(
                     await settingsStore.SaveAsync(s);
                 };
             }
-            if (ctx.Unattended || ctx.Depth > 0)
+            // Nobody to ask: a helper, or a routine that skips such steps. (A routine can wait for the user's OK instead.)
+            if ((ctx.Unattended && ctx.ApprovalWait is null) || ctx.Depth > 0)
             {
                 tc.Status = ToolCallStatus.Denied;
                 tc.Result = held
@@ -1441,7 +1450,26 @@ public sealed class ChatService(
             var pending = approvals.Register(ctx.Conversation, ctx.Bot, tc, tc.Approval);
             await onUpdate();
             bool approved;
-            try { approved = await tc.Approval.Task.WaitAsync(ct); }
+            try
+            {
+                approved = ctx.Unattended && ctx.ApprovalWait is { } wait
+                    ? await tc.Approval.Task.WaitAsync(wait, ct)
+                    : await tc.Approval.Task.WaitAsync(ct);
+            }
+            catch (TimeoutException)
+            {
+                // A routine waited as long as it was set to: carry on without this step.
+                approvals.Cancel(pending.Id);
+                tc.Approval = null;
+                tc.AlwaysAllow = null;
+                tc.Status = ToolCallStatus.Denied;
+                tc.Result = $"The user didn't answer within {Waited(ctx.ApprovalWait!.Value)}, so this wasn't run. Continue without it, " +
+                    "and say in your report what still needs their OK.";
+                await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Approval,
+                    $"No answer for {tc.Name}", $"Waited {Waited(ctx.ApprovalWait.Value)}; not run.", ctx.Bot?.Id, ctx.Conversation.Id, false));
+                await onUpdate();
+                return;
+            }
             catch (OperationCanceledException) { approvals.Cancel(pending.Id); throw; }
             tc.Approval = null;
             tc.AlwaysAllow = null;
@@ -1494,6 +1522,10 @@ public sealed class ChatService(
         }
         await onUpdate();
     }
+
+    private static string Waited(TimeSpan wait) => wait.TotalHours >= 1
+        ? $"{wait.TotalHours:0.#} hour{(wait.TotalHours == 1 ? "" : "s")}"
+        : $"{Math.Max(1, (int)wait.TotalMinutes)} minute{((int)wait.TotalMinutes == 1 ? "" : "s")}";
 
     /// <summary>Whether this reply gets checked against its tool results (Settings → Check answers).</summary>
     public static bool ShouldCheck(AnswerCheck mode, ChatMessage reply) =>
@@ -1724,6 +1756,8 @@ public sealed class ChatService(
                     text = $"[On the call]: {text}";
                 else if (m.RoutineName is Phone.PhoneService.TaskName or Phone.PhoneService.ResultName)
                     text = $"[Hearth] {text}";
+                else if (m.RoutineName?.StartsWith(Workflows.WorkflowRunner.RoutinePrefix) == true)
+                    text = $"[Step of the workflow \"{m.RoutineName[Workflows.WorkflowRunner.RoutinePrefix.Length..]}\"]: {text}";
                 else if (m.RoutineName is not null and not ("Helper" or "API" or Phone.PhoneService.CallerName))
                     text = $"[Scheduled routine \"{m.RoutineName}\"]: {text}";
                 yield return LlmMessage.User(text, m.Images);

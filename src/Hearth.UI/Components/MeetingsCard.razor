@@ -37,11 +37,11 @@
     </MudSelect>
 
     <div class="seg" role="radiogroup" aria-label="Where meeting notes are saved">
-        <button class="@(_m.SaveTo == MeetingNotesDestination.Obsidian ? "on" : "")" role="radio" aria-checked="@(_m.SaveTo == MeetingNotesDestination.Obsidian)"
+        <button class="@(_m.SaveTo == MeetingNotesDestination.Obsidian ? "on" : "")" role="radio" aria-checked="@((_m.SaveTo == MeetingNotesDestination.Obsidian) ? "true" : "false")"
                 @onclick="() => _m.SaveTo = MeetingNotesDestination.Obsidian">
             <b>Obsidian vault</b><span class="muted small">The note-taker's vault, else the team vault (Obsidian card above)</span>
         </button>
-        <button class="@(_m.SaveTo == MeetingNotesDestination.Folder ? "on" : "")" role="radio" aria-checked="@(_m.SaveTo == MeetingNotesDestination.Folder)"
+        <button class="@(_m.SaveTo == MeetingNotesDestination.Folder ? "on" : "")" role="radio" aria-checked="@((_m.SaveTo == MeetingNotesDestination.Folder) ? "true" : "false")"
                 @onclick="() => _m.SaveTo = MeetingNotesDestination.Folder">
             <b>A folder</b><span class="muted small">Plain Markdown files in any folder on this computer</span>
         </button>

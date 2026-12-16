@@ -1,7 +1,9 @@
 @page "/dashboard"
 @inherits StatefulComponent
 @implements IAsyncDisposable
+@using Hearth.Core.Services.Workflows
 @inject ActivityLog Activity
+@inject WorkflowRunner Workflows
 @inject ApprovalCenter Approvals
 @inject ConversationStore Conversations
 @inject McpManager Mcp
@@ -24,12 +26,22 @@
                 {
                     var pending = p;
                     var bot = State.BotById(pending.BotId);
+                    var flow = Workflows.RunForChat(pending.ConversationId);
                     <div class="needs-row">
                         <span class="needs-icon warn"><Icon Name="shield" Size="16" /></span>
                         <span class="grow">
+                            @if (pending.ToolName == WorkflowRunner.ApprovalTool && WorkflowRunner.ReadApproval(pending.ArgumentsJson) is { } ask)
+                            {
+                                <span><b>@($"Workflow \"{ask.Workflow}\"")</b> asks you, at step @($"\"{ask.Step}\"")</span>
+                                <span class="muted small"> · @Ago(pending.Since)@if (flow is not null) { <text> · </text><a href="@($"workflows/{flow.WorkflowId}?run={flow.Id}")">See the run</a> }</span>
+                                <span class="wf-question">@ask.Question</span>
+                            }
+                            else
+                            {
                             <span>@if (bot is not null) { <b>@bot.Name</b> } else { <b>Hearth</b> } wants to run <b>@ToolCallView.LabelFor(pending.ToolName)</b></span>
-                            <span class="muted small"> · @Ago(pending.Since) · <a href="c/@pending.ConversationId">@pending.ConversationTitle</a></span>
+                            <span class="muted small"> · @Ago(pending.Since) · @if (flow is not null) { <a href="@($"workflows/{flow.WorkflowId}?run={flow.Id}")">@($"Workflow \"{flow.WorkflowName}\"")</a> } else { <a href="c/@pending.ConversationId">@pending.ConversationTitle</a> }</span>
                             <code class="args">@Clip(pending.ArgumentsJson, 220)</code>
+                            }
                             @if (pending.Reason is not null) { <span class="reason"><Icon Name="circle-alert" Size="14" /> @pending.Reason</span> }
                         </span>
                         <span class="needs-actions">
@@ -189,7 +201,7 @@
         _hb = (await Settings.GetAsync()).Heartbeat;
         _hbState = await Heartbeat.StateAsync();
         _problems = _activity.Where(a => !a.Ok && a.Kind != ActivityKind.Approval)
-            .GroupBy(a => a.Title).Select(g => (g.Key, g.First().Detail, (string?)(g.First().BotId is { } id ? $"bots/{id}" : null))).ToList();
+            .GroupBy(a => a.Title).Select(g => (g.Key, g.First().Detail, ProblemLink(g.First()))).ToList();
         foreach (var m in Mcp.Status(State.Settings).Where(m => m.Error is not null))
             _problems.Add(($"MCP server \"{m.Name}\" can't connect", m.Error, "tools"));
     }
@@ -226,6 +238,14 @@
     }
 
     private static string Clip(string s, int n) => s.Length <= n ? s : s[..n] + "…";
+
+    /// <summary>Where a problem is fixed: its bot, or its workflow.</summary>
+    private static string? ProblemLink(Activity a) => a.BotId switch
+    {
+        null => null,
+        { } id when id.StartsWith(RoutineRunner.WorkflowBotPrefix) => $"workflows/{id[RoutineRunner.WorkflowBotPrefix.Length..]}",
+        { } id => $"bots/{id}",
+    };
 
     private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
 

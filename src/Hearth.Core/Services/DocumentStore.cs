@@ -138,10 +138,21 @@ public sealed class DocumentStore(IAppPaths paths, SettingsStore settingsStore, 
         Changed?.Invoke();
     }
 
-    public async Task<List<DocumentHit>> SearchAsync(string query, int topK, CancellationToken ct)
+    /// <summary>"folder:{id}" in a list of picked documents stands for every file from that linked folder.</summary>
+    public const string FolderPrefix = "folder:";
+
+    /// <summary>
+    /// The passages that best answer <paramref name="query"/>. Combines two searches: by meaning (embeddings, where the
+    /// documents have them) and by the words themselves (BM25, which catches names, codes and exact terms that meaning
+    /// search can miss). Each ranks every passage; reciprocal rank fusion merges the two rankings.
+    /// </summary>
+    /// <param name="only">Search just these documents (ids, or <see cref="FolderPrefix"/> + a linked folder's id).</param>
+    public async Task<List<DocumentHit>> SearchAsync(string query, int topK, CancellationToken ct, IReadOnlyCollection<string>? only = null)
     {
         var settings = await settingsStore.GetAsync();
         var docs = await ListAsync();
+        if (only is { Count: > 0 })
+            docs = docs.Where(d => only.Contains(d.Id) || d.FolderId is not null && only.Contains(FolderPrefix + d.FolderId)).ToList();
         if (docs.Count == 0) return [];
         float[]? q = null;
         if (docs.Any(d => !d.KeywordOnly && d.EmbeddingModel == settings.Documents.EmbeddingModel))
@@ -155,19 +166,38 @@ public sealed class DocumentStore(IAppPaths paths, SettingsStore settingsStore, 
         }
 
         var terms = Keywords.Terms(query);
-        var hits = new List<DocumentHit>();
+        var passages = new List<(DocumentInfo doc, string text, double? meaning, double nameScore)>();
         foreach (var doc in docs)
         {
             var semantic = q is not null && doc.EmbeddingModel == settings.Documents.EmbeddingModel;
             var nameScore = Keywords.Score(terms, doc.Name);
             foreach (var (text, vec) in await VectorsAsync(doc.Id))
-            {
-                if (semantic && vec.Length == q!.Length) hits.Add(new DocumentHit(Label(doc), text, Dot(q, vec)));
-                else if (Keywords.Score(terms, text) is var s && s > 0)
-                    hits.Add(new DocumentHit(Label(doc), text, 0.8 * Math.Min(1, s + 0.25 * nameScore)));
-            }
+                passages.Add((doc, text, semantic && vec.Length == q!.Length ? Dot(q, vec) : null, nameScore));
         }
-        return hits.OrderByDescending(h => h.Score).Take(topK).ToList();
+        if (passages.Count == 0) return [];
+
+        // Words: BM25, with a little extra when the document's name matches too.
+        var words = Keywords.Bm25(terms, passages.Select(p => p.text).ToList());
+        for (var i = 0; i < words.Length; i++) words[i] *= 1 + 0.25 * passages[i].nameScore;
+
+        // Reciprocal rank fusion (k = 60): near the top of either ranking ranks high; near the top of both, higher.
+        // Passages without a meaning score (keyword-only documents) can only rank on words, so that rank counts twice:
+        // otherwise any passage with a meaning score, however weak, would outrank their best word match.
+        var fused = new double[passages.Count];
+        void Rank(IEnumerable<int> order, Func<int, int> weight)
+        {
+            var r = 0;
+            foreach (var i in order) fused[i] += weight(i) / (60.0 + ++r);
+        }
+        Rank(Enumerable.Range(0, passages.Count).Where(i => passages[i].meaning is not null).OrderByDescending(i => passages[i].meaning), _ => 1);
+        Rank(Enumerable.Range(0, passages.Count).Where(i => words[i] > 0).OrderByDescending(i => words[i]), i => passages[i].meaning is null ? 2 : 1);
+
+        // Shown as "relevance": the meaning match where there is one, else how many of the words it has.
+        double Shown(int i) => passages[i].meaning ?? 0.8 * Math.Min(1, Keywords.Score(terms, passages[i].text) + 0.25 * passages[i].nameScore);
+        return Enumerable.Range(0, passages.Count).Where(i => fused[i] > 0)
+            .OrderByDescending(i => fused[i]).ThenByDescending(Shown).Take(topK)
+            .Select(i => new DocumentHit(Label(passages[i].doc), passages[i].text, Shown(i)))
+            .ToList();
     }
 
     /// <summary>Linked-folder files are labelled with their path so bots can open them.</summary>
@@ -246,6 +276,32 @@ public static class Keywords
     public static string[] Terms(string query) =>
         System.Text.RegularExpressions.Regex.Split(query.ToLowerInvariant(), @"[^\p{L}\p{N}_]+")
             .Where(t => t.Length >= 2 && !Stop.Contains(t)).Distinct().ToArray();
+
+    /// <summary>
+    /// BM25 scores (k1 = 1.2, b = 0.75) of each text for the query terms. A word counts when it starts with the term,
+    /// so "invoice" finds "invoices" too.
+    /// </summary>
+    public static double[] Bm25(string[] terms, IReadOnlyList<string> texts)
+    {
+        const double k1 = 1.2, b = 0.75;
+        var scores = new double[texts.Count];
+        if (terms.Length == 0 || texts.Count == 0) return scores;
+        var words = texts.Select(t => System.Text.RegularExpressions.Regex.Split(t.ToLowerInvariant(), @"[^\p{L}\p{N}_]+")
+            .Where(w => w.Length > 0).ToArray()).ToArray();
+        var average = Math.Max(1, words.Average(w => w.Length));
+        foreach (var term in terms)
+        {
+            bool Match(string w) => term.Length >= 3 ? w.StartsWith(term, StringComparison.Ordinal) : w == term;
+            var counts = words.Select(w => w.Count(Match)).ToArray();
+            var holding = counts.Count(c => c > 0);
+            if (holding == 0) continue;
+            var idf = Math.Log(1 + (texts.Count - holding + 0.5) / (holding + 0.5));
+            for (var i = 0; i < texts.Count; i++)
+                if (counts[i] > 0)
+                    scores[i] += idf * counts[i] * (k1 + 1) / (counts[i] + k1 * (1 - b + b * words[i].Length / average));
+        }
+        return scores;
+    }
 
     /// <summary>0–1: the share of query terms found, with a little extra for repeats.</summary>
     public static double Score(string[] terms, string text)

@@ -78,12 +78,15 @@ calendar from Outlook on this PC is marked 🔒 and:
 - uses only model servers on this computer or your network, for every reply, title, summary and check (cloud backup
   servers are skipped; if none is local, the reply stops with an explanation);
 - passes the mark on to any bot it messages, helper it starts or task it creates, and back to a bot that asked it;
-- isn't sent to chat apps, phone notifications or webhooks (they get a note to open Hearth instead), and stays out of
-  chat search;
+- doesn't hand work to [other agents](Other-Agents.md) (Claude Code, Copilot and the rest run on their own vendors'
+  models) or send them follow-ups;
+- isn't sent to chat apps, phone notifications or webhooks (they get a note to open Hearth instead), including the
+  details of approvals it asks for, and stays out of chat search;
 - teaches Hearth nothing automatically (memories, people notes, skills), and facts saved in it stay with the bot.
 
-The Outlook tools refuse a bot on a cloud model, routines with Outlook triggers fail with a clear message, and the
-tools can't be called from scripts (the sandbox can reach the internet). A mark stays on the chat; start a new chat
+The Outlook tools refuse a bot on a cloud model, routines and [workflows](Workflows.md) with Outlook triggers fail with
+a clear message (a workflow can't be turned on while a step would send Outlook content to a cloud model or an agent),
+and the tools can't be called from scripts (the sandbox can reach the internet). A mark stays on the chat; start a new chat
 to leave it behind.
 
 Not covered: what a local model chooses to send through other tools it has (web search, browser, MCP servers, other
@@ -97,8 +100,9 @@ Every tool call is logged. Filter by bot (or *Hearth (no bot)*), by text, and by
 
 ### Routines and tasks
 
-Routines and tasks run with nobody watching, so anything set to Ask is **skipped** (and they say so). Allow an area
-explicitly if a routine must do it.
+Routines and tasks run with nobody watching, so anything set to Ask is **skipped** (and they say so). A routine can
+instead ask you and wait up to a day (**When a step needs your OK**); without an answer in time, the step is skipped.
+Allow an area explicitly if a routine must always do it.
 
 ## Guard against hidden instructions
 

@@ -1,6 +1,67 @@
 // Inside the Hearth phone app (its web view adds "HearthApp" to the user agent).
 if (navigator.userAgent.includes("HearthApp")) document.documentElement.classList.add("in-app");
 
+// Wider screens can hide the side panel (the button at the top of the rail). Remembered on this device and set here,
+// before the first paint, so the panel doesn't flash open on start.
+const hearthSidebar = (function () {
+  const KEY = "hearth-sidebar";
+  const root = document.documentElement;
+  try { if (localStorage.getItem(KEY) === "hidden") root.dataset.sidebar = "hidden"; } catch { /* storage blocked */ }
+  return {
+    hidden() { return root.dataset.sidebar === "hidden"; },
+    toggle() {
+      const hide = root.dataset.sidebar !== "hidden";
+      if (hide) root.dataset.sidebar = "hidden"; else delete root.dataset.sidebar;
+      try { if (hide) localStorage.setItem(KEY, "hidden"); else localStorage.removeItem(KEY); } catch { /* this session only */ }
+      return hide;
+    },
+  };
+})();
+
+// Keyboard shortcuts (Ctrl+/ lists them; Ctrl is ⌘ on a Mac). Ones that need the app (new chat, the side panel) go
+// to the rail, which registers itself with attach().
+const hearthKeys = (function () {
+  let dotnet = null;
+  const typing = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  const phone = () => window.matchMedia("(max-width: 820px)").matches;
+  function focusSearch(tries) {
+    const box = [...document.querySelectorAll(".sidebar .search-box input")].find((el) => el.getClientRects().length > 0);
+    if (box) { box.focus(); box.select(); return; }
+    if (tries > 0) setTimeout(() => focusSearch(tries - 1), 80);
+  }
+  function run(action) {
+    switch (action) {
+      case "focus": document.querySelector(".composer textarea")?.focus(); return;
+      case "help": document.getElementById("shortcuts")?.showModal(); return;
+      case "copy-code": {
+        const blocks = document.querySelectorAll(".msg.assistant .md pre code");
+        if (blocks.length) window.hearth.copy(blocks[blocks.length - 1].innerText);
+        return;
+      }
+      case "search":
+        Promise.resolve(dotnet?.invokeMethodAsync("Shortcut", action, phone())).finally(() => focusSearch(10));
+        return;
+      default: dotnet?.invokeMethodAsync("Shortcut", action, phone());
+    }
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.isComposing || e.altKey) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    let action = null;
+    if (mod && !e.shiftKey && key === "k") action = "search";
+    else if (mod && e.shiftKey && key === "o") action = "new-chat";
+    else if (mod && e.shiftKey && key === "s") action = "panel";
+    else if (mod && e.shiftKey && e.code === "Semicolon") action = "copy-code";
+    else if (mod && !e.shiftKey && (key === "/" || e.code === "Slash")) action = "help";
+    else if (!mod && !e.shiftKey && key === "/" && !typing(document.activeElement) && !document.querySelector("dialog[open]")) action = "focus";
+    if (!action) return;
+    e.preventDefault();
+    run(action);
+  });
+  return { attach(ref) { dotnet = ref; }, detach(ref) { if (dotnet === ref) dotnet = null; }, run };
+})();
+
 // Theme: chosen in Settings → Appearance and saved in Hearth's settings. The last one applied is cached on this
 // device so the next start paints in the right colours before Blazor connects (this file loads in <head>).
 const hearthTheme = (function () {
@@ -38,6 +99,7 @@ const hearthTheme = (function () {
       applied.push(name);
     }
     syncMud();
+    window.hearth?.redrawDiagrams?.(); // drawn in the old theme's colors
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = getComputedStyle(root).getPropertyValue("--bg").trim() || meta.content;
   }
@@ -188,9 +250,49 @@ const hearthSettingsSearch = (function () {
   };
 })();
 
+// Libraries for math (KaTeX) and diagrams (Mermaid), in Hearth's own files (wwwroot/vendor), loaded the first time a
+// reply needs one.
+const hearthLibs = (function () {
+  const base = "_content/Hearth.UI/vendor/";
+  const loading = {};
+  const script = (src) => loading[src] ??= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = base + src;
+    s.async = true;
+    s.onload = ok;
+    s.onerror = () => { delete loading[src]; s.remove(); fail(new Error("Couldn't load " + src)); };
+    document.head.appendChild(s);
+  });
+  return {
+    katex() {
+      if (!document.querySelector('link[data-lib="katex"]')) {
+        const css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = base + "katex/katex.min.css";
+        css.dataset.lib = "katex";
+        document.head.appendChild(css);
+      }
+      return script("katex/katex.min.js").then(() => window.katex);
+    },
+    async mermaid() {
+      await script("mermaid/mermaid.min.js");
+      const m = window.mermaid;
+      const theme = hearthTheme.isDark() ? "dark" : "default";
+      // "strict": labels can't hold HTML or scripts, and clicks in diagrams do nothing.
+      if (m.hearthTheme !== theme) { m.initialize({ startOnLoad: false, securityLevel: "strict", theme }); m.hearthTheme = theme; }
+      return m;
+    },
+  };
+})();
+
 // Small JS helpers shared by every host (MAUI WebView, Photino, browser).
 window.hearth = {
   applyTheme(t) { hearthTheme.apply(t); },
+  sidebarHidden() { return hearthSidebar.hidden(); },
+  toggleSidebar() { return hearthSidebar.toggle(); },
+  attachShortcuts(ref) { hearthKeys.attach(ref); },
+  detachShortcuts(ref) { hearthKeys.detach(ref); },
+  showShortcuts() { hearthKeys.run("help"); },
   legacyTheme() { return hearthTheme.legacy(); },
   isDark() { return hearthTheme.isDark(); },
   searchSettings(container, query, dotnet) { return hearthSettingsSearch.run(container, query, dotnet); },
@@ -200,13 +302,35 @@ window.hearth = {
       textarea.style.height = "auto";
       textarea.style.height = Math.min(textarea.scrollHeight, 240) + "px";
     };
+    // The "/" and "@" menus above the box: Up/Down move through them, Enter or Tab picks (the first one by default).
+    const menuItems = () => [...(textarea.closest(".composer")?.parentElement?.querySelectorAll(".slash-menu .slash-item") ?? [])];
     textarea.addEventListener("input", resize);
+    textarea.addEventListener("input", () => menuItems().forEach((b) => b.classList.remove("active")));
     textarea.addEventListener("keydown", (e) => {
+      const items = e.isComposing || e.shiftKey ? [] : menuItems();
+      if (items.length && /^(ArrowUp|ArrowDown|Enter|Tab)$/.test(e.key)) {
+        e.preventDefault();
+        let at = Math.max(0, items.findIndex((b) => b.classList.contains("active")));
+        if (e.key === "Enter" || e.key === "Tab") { items[at].click(); return; }
+        at = (at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        items.forEach((b, i) => b.classList.toggle("active", i === at));
+        items[at].scrollIntoView({ block: "nearest" });
+        return;
+      }
       // Enter sends, Shift+Enter = newline. On touch devices Enter inserts a newline.
       const touch = window.matchMedia("(pointer: coarse)").matches;
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) {
         e.preventDefault();
         dotnet.invokeMethodAsync("SubmitFromJs", textarea.value);
+      }
+      // A saved prompt's {{blanks}}: Tab selects the next one to type over.
+      else if (e.key === "Tab" && !e.shiftKey && textarea.value.includes("{{")) {
+        if (window.hearth.selectBlank(textarea, textarea.selectionEnd) || window.hearth.selectBlank(textarea, 0)) e.preventDefault();
+      }
+      // Esc stops the reply.
+      else if (e.key === "Escape") {
+        const stop = textarea.closest(".composer")?.querySelector(".send.stop");
+        if (stop) { e.preventDefault(); stop.click(); }
       }
     });
     // Paste images straight into the message (screenshots, copied pictures), shrunk like attached ones.
@@ -235,11 +359,49 @@ window.hearth = {
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
   },
+  // Puts a saved prompt's text in the message box and selects its first {{blank}}.
+  setComposerText(textarea, text) {
+    textarea.value = text;
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    textarea.focus();
+    if (!this.selectBlank(textarea, 0)) textarea.setSelectionRange(text.length, text.length);
+  },
+  selectBlank(textarea, from) {
+    const re = /\{\{[^{}\n]*\}\}/g;
+    re.lastIndex = from;
+    const hit = re.exec(textarea.value);
+    if (!hit) return false;
+    textarea.setSelectionRange(hit.index, hit.index + hit[0].length);
+    return true;
+  },
   resetComposer(textarea) {
     textarea.value = "";
     textarea.style.height = "auto";
   },
   focus(el) { el?.focus(); },
+  // Brings a panel that just opened into view, and puts the cursor in its first text box (or its first button).
+  reveal(el) {
+    if (!el) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    el.querySelector("textarea, input, button")?.focus({ preventScroll: true });
+  },
+  // Puts text where the cursor was in the text box inside `container` (a textarea keeps its selection after losing
+  // focus), and returns the new value; null when there's no text box. The caller stores the value and re-renders.
+  insertAtCursor(container, text) {
+    const box = container?.querySelector("textarea, input[type=text]");
+    if (!box) return null;
+    const at = box.selectionStart ?? box.value.length, end = box.selectionEnd ?? at;
+    const before = box.value.slice(0, at), after = box.value.slice(end);
+    const pad = before.length > 0 && !/\s$/.test(before) ? " " : "";
+    const value = before + pad + text + after;
+    const caret = (before + pad + text).length;
+    // Set it here too: when Blazor then writes the same value, the browser leaves the cursor where it is.
+    box.value = value;
+    box.focus();
+    box.setSelectionRange(caret, caret);
+    return value;
+  },
 
   afterRender(scroller, force) {
     if (!scroller) return;
@@ -252,7 +414,14 @@ window.hearth = {
   enhance(root) {
     root.querySelectorAll(".md pre:not([data-enh])").forEach((pre) => {
       pre.dataset.enh = "1";
-      const code = pre.querySelector("code");
+      let code = pre.querySelector("code");
+      if (!code && pre.classList.contains("mermaid")) {
+        // Markdig writes ```mermaid blocks as <pre class="mermaid">text</pre>; give them a code element like the others.
+        code = document.createElement("code");
+        code.className = "language-mermaid";
+        code.append(...pre.childNodes);
+        pre.append(code);
+      }
       const lang = (code?.className.match(/language-(\S+)/) || [])[1] || "";
       const bar = document.createElement("div");
       bar.className = "code-bar";
@@ -298,6 +467,82 @@ window.hearth = {
         a.rel = "noopener noreferrer";
       }
     });
+    this.math(root);
+    this.diagrams(root);
+  },
+
+  // Math: Markdig marks it as <span class="math">\(…\)</span> and <div class="math">\[…\]</div>; KaTeX draws it.
+  math(root) {
+    const found = [...root.querySelectorAll(".md .math:not([data-enh])")];
+    if (!found.length) return;
+    found.forEach((el) => (el.dataset.enh = "1"));
+    hearthLibs.katex().then((katex) => {
+      for (const el of found) {
+        if (!el.isConnected) continue;
+        const raw = el.textContent.trim();
+        const display = el.tagName === "DIV" || raw.startsWith("\\[");
+        const tex = raw.replace(/^\\[([]/, "").replace(/\\[)\]]$/, "").trim();
+        try { katex.render(tex, el, { displayMode: display, throwOnError: false, output: "htmlAndMathml" }); }
+        catch { /* leave the source showing */ }
+      }
+    }).catch(() => { /* not loaded: the source stays readable */ });
+  },
+
+  // Diagrams: ```mermaid blocks are drawn once the reply has finished (a half-written diagram can't be drawn).
+  // The code bar gets a Code / Diagram switch.
+  diagrams(root) {
+    const blocks = [...root.querySelectorAll(".md pre:not([data-diagram]) > code.language-mermaid")]
+      .filter((code) => !code.closest(".md")?.querySelector(".cursor"));
+    if (!blocks.length) return;
+    // Each drawing has a token; one started later (a theme change) replaces it, so only the latest is shown.
+    const token = Math.random().toString(36).slice(2);
+    blocks.forEach((code) => (code.parentElement.dataset.diagram = token));
+    hearthLibs.mermaid().then(async (mermaid) => {
+      for (const code of blocks) {
+        const pre = code.parentElement;
+        if (!pre.isConnected || pre.dataset.diagram !== token) continue;
+        const id = "hearth-diagram-" + Math.random().toString(36).slice(2);
+        try {
+          const { svg } = await mermaid.render(id, code.textContent);
+          if (pre.dataset.diagram !== token) continue;
+          pre.querySelector(".diagram-view")?.remove();
+          pre.querySelector(".diagram-toggle")?.remove();
+          const view = document.createElement("div");
+          view.className = "diagram-view";
+          view.innerHTML = svg;
+          pre.appendChild(view);
+          pre.classList.add("diagram-shown");
+          const bar = pre.querySelector(".code-bar");
+          if (bar) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "diagram-toggle";
+            btn.textContent = "Code";
+            btn.addEventListener("click", () => {
+              const showing = pre.classList.toggle("diagram-shown");
+              btn.textContent = showing ? "Code" : "Diagram";
+            });
+            bar.insertBefore(btn, bar.lastElementChild);
+          }
+        } catch {
+          document.getElementById("d" + id)?.remove(); // Mermaid's leftover from a diagram it couldn't draw
+          pre.title = "Couldn't draw this diagram. Showing its code.";
+        }
+      }
+    }).catch(() => { /* not loaded: the code stays readable */ });
+  },
+
+  // After a theme change: draw the diagrams again in the new colors.
+  redrawDiagrams() {
+    const drawn = document.querySelectorAll(".md pre[data-diagram]");
+    if (!drawn.length) return;
+    drawn.forEach((pre) => {
+      pre.querySelector(".diagram-view")?.remove();
+      pre.querySelector(".diagram-toggle")?.remove();
+      pre.classList.remove("diagram-shown");
+      delete pre.dataset.diagram;
+    });
+    this.diagrams(document);
   },
 
   csvTable(text) {

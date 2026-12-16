@@ -1,0 +1,215 @@
+@* What starts a routine or a workflow: the trigger picker and its settings. Edits the routine in place. *@
+@inject PlatformInfo Platform
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject AppState State
+@inject Hearth.Core.Services.Google.GoogleAuth GoogleAuth
+@inject Hearth.Core.Services.Mail.OutlookMailIndex OutlookMail
+
+<div class="row">
+    <MudSelect T="string" Class="grow" Label="When" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="@Current" ValueChanged="Pick">
+            @if (OfferManual) { <MudSelectItem Value="@Manual">▶ Only when I run it</MudSelectItem> }
+            <MudSelectItem Value="@(nameof(TriggerKind.Schedule))">⏰ On a schedule</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Webhook))" Disabled="@(!Platform.SupportsWebhooks)">🪝 A webhook is called@(Platform.SupportsWebhooks ? "" : " (not on this device)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Folder))" Disabled="@(!Platform.CanUseComputer)">📁 A file appears or changes in a folder@(Platform.CanUseComputer ? "" : Platform.CanRunProcesses ? " (not allowed for this account)" : " (desktop only)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Feed))">📰 A new item appears in an RSS/Atom feed</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.PageChange))">🌐 A web page changes</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Sheet))" Disabled="@(!_google)">📊 A Google Sheet changes@(_google ? "" : " (connect Google first)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Email))" Disabled="@(!_google)">📧 New email arrives@(_google ? "" : " (connect Google first)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Calendar))" Disabled="@(!_google)">📅 A calendar event is coming up@(_google ? "" : " (connect Google first)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.OutlookMail))" Disabled="@(MailProblem is not null)">📬 New mail arrives in Outlook (this PC)@(MailProblem is { } omp ? $" ({omp})" : "")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.OutlookCalendar))" Disabled="@(CalendarProblem is not null)">📅 An Outlook event is coming up (this PC)@(CalendarProblem is { } ocp ? $" ({ocp})" : "")</MudSelectItem>
+        </MudSelect>
+</div>
+@if (!IsManual)
+{
+    switch (Routine.Trigger)
+    {
+    case TriggerKind.Schedule:
+        <div class="row">
+            <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="Routine.Schedule">
+                <MudSelectItem Value="@(RoutineSchedule.Daily)">Every day at</MudSelectItem>
+                <MudSelectItem Value="@(RoutineSchedule.Weekdays)">Weekdays at</MudSelectItem>
+                <MudSelectItem Value="@(RoutineSchedule.Weekly)">Every week on</MudSelectItem>
+                <MudSelectItem Value="@(RoutineSchedule.EveryMinutes)">Every … minutes</MudSelectItem>
+            </MudSelect>
+            @if (Routine.Schedule == RoutineSchedule.Weekly)
+            {
+                <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="Routine.Day" aria-label="Day of the week">
+                    @foreach (var day in Enum.GetValues<DayOfWeek>()) { <MudSelectItem Value="@(day)">@day</MudSelectItem> }
+                </MudSelect>
+                <span class="muted">at</span>
+            }
+            @if (Routine.Schedule == RoutineSchedule.EveryMinutes)
+            {
+                <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.IntervalMinutes" Style="width:6rem" />
+            }
+            else
+            {
+                <input type="time" value="@Routine.TimeOfDay" @onchange="e => Routine.TimeOfDay = e.Value?.ToString() ?? Routine.TimeOfDay" />
+            }
+        </div>
+        break;
+    case TriggerKind.Webhook:
+        @if (IsNew)
+        {
+            <p class="muted small">Save to get the webhook URL.</p>
+        }
+        else
+        {
+            var url = WebhookUrl;
+            <div class="hook">
+                <div class="row"><code class="grow ellipsis" title="@url">@url</code>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Copy(url)">Copy</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Invalidates the old URL" OnClick="() => Routine.WebhookSecret = Routine.NewSecret()">New secret</MudButton>
+                </div>
+                <span class="muted small">Give this address to the service that should start @Who, such as GitHub, Home Assistant or IFTTT/Zapier. Whatever it sends is passed along.</span>
+                <details class="advanced">
+                    <summary>Show an example for scripts</summary>
+                    <code class="snippet">curl -X POST "@url" -H "Content-Type: application/json" -d '{"event":"test"}'</code>
+                </details>
+                @if (Platform.WebhookBaseUrl?.Contains("localhost") == true)
+                {
+                    <span class="muted small">The desktop app only accepts webhooks from this computer. Use the web host to receive them from other machines.</span>
+                }
+            </div>
+        }
+        break;
+    case TriggerKind.Folder:
+        <div class="row">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="Routine.FolderPath" Placeholder="Folder, e.g. /Users/me/Downloads/Invoices" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.FilePattern" Placeholder="Pattern, e.g. *.pdf" Style="width:9rem" />
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Routine.FolderPath) && !Directory.Exists(Routine.FolderPath))
+        {
+            <span class="tiny-error">That folder doesn't exist.</span>
+        }
+        <span class="muted small">New and changed files (PDF, text, code…) are read and passed to @Who.</span>
+        break;
+    case TriggerKind.Sheet:
+        <div class="row">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="Routine.Url" Placeholder="Spreadsheet URL, ID or name" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.SheetRange" Placeholder="Range, e.g. Leads!A:F (default: first tab)" Style="width:16rem" />
+            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.PollMinutes" Style="width:5rem" /> min</label>
+        </div>
+        <span class="muted small">New and edited rows (with the header row) are passed to @Who.</span>
+        @if (PollState is { } sst)
+        {
+            <span class="muted small">
+                @(sst.LastPolled is { } slp ? $"Last checked {slp:MMM d, h:mm tt}" : "Not checked yet")
+                @if (sst.LastError is not null) { <span class="tiny-error"> · @sst.LastError</span> }
+            </span>
+        }
+        break;
+    case TriggerKind.Email:
+        <div class="row">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="Routine.Url" Placeholder="Gmail search, e.g. in:inbox is:unread from:boss (default: in:inbox is:unread)" />
+            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.PollMinutes" Style="width:5rem" /> min</label>
+        </div>
+        <span class="muted small">New matching emails (sender, subject and text) are passed to @Who. The first check only notes what's already there.</span>
+        break;
+    case TriggerKind.Calendar:
+        <div class="row">
+            <label><MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.LeadMinutes" Style="width:5rem" /> minutes before each event</label>
+            <label>check every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.PollMinutes" Style="width:5rem" /> min</label>
+        </div>
+        <span class="muted small">The event's title, time, attendees and notes are passed to @Who — great for meeting prep.</span>
+        break;
+    case TriggerKind.OutlookCalendar:
+        <div class="row">
+            <label><MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.LeadMinutes" Style="width:5rem" /> minutes before each event</label>
+            <label>check every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.PollMinutes" Style="width:5rem" /> min</label>
+        </div>
+        <span class="muted small">
+            From Outlook (classic) on this computer, while Outlook is open. The event's time, place, attendees and notes
+            (without join links or passcodes) are passed to @Who. Declined and cancelled events are skipped.
+        </span>
+        @if (CalendarProblem is { } ocProblem) { <span class="tiny-error">@ocProblem</span> }
+        break;
+    case TriggerKind.OutlookMail:
+        <div class="row">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="Routine.Url" Placeholder="Search, e.g. from:boss or subject:proposal is:unread (default: mail you received)" />
+            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.PollMinutes" Style="width:5rem" /> min</label>
+        </div>
+        <span class="muted small">
+            From Outlook (classic) on this computer, while Outlook is open, with the same filters as mailbox_search; every
+            word must match. New matching emails from the last @RoutineRunner.OutlookMailNewDays days (sender, subject and
+            text) are passed to @Who. The first check only notes what's already there. Mail left out by its markings
+            never reaches a Routine.
+        </span>
+        @if (MailProblem is { } omProblem) { <span class="tiny-error">@omProblem</span> }
+        break;
+    case TriggerKind.Feed:
+    case TriggerKind.PageChange:
+        <div class="row">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="Routine.Url" Placeholder="@(Routine.Trigger == TriggerKind.Feed ? "https://github.com/ollama/ollama/releases.atom" : "https://example.com/pricing")" />
+            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Routine.PollMinutes" Style="width:5rem" /> min</label>
+        </div>
+        @if (PollState is { } st)
+        {
+            <span class="muted small">
+                @(st.LastPolled is { } lp ? $"Last checked {lp:MMM d, h:mm tt}" : "Not checked yet")
+                @if (st.LastError is not null) { <span class="tiny-error"> · @st.LastError</span> }
+            </span>
+        }
+        break;
+}
+}
+
+@code {
+    private const string Manual = "manual";
+
+    [Parameter, EditorRequired] public Routine Routine { get; set; } = default!;
+    /// <summary>Not saved yet: there's no webhook address to show.</summary>
+    [Parameter] public bool IsNew { get; set; }
+    /// <summary>What the last check of a feed, page or sheet found.</summary>
+    [Parameter] public TriggerState? PollState { get; set; }
+    /// <summary>Who gets what happened, in the hints ("the bot", "the workflow").</summary>
+    [Parameter] public string Who { get; set; } = "the bot";
+    /// <summary>Offer "Only when I run it" (workflows).</summary>
+    [Parameter] public bool OfferManual { get; set; }
+    [Parameter] public bool IsManual { get; set; }
+    [Parameter] public EventCallback<bool> IsManualChanged { get; set; }
+
+    private bool _google;
+    private string? _outlookProblem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _outlookProblem = OutlookMail.Problem();
+        _google = await GoogleAuth.IsConnectedAsync();
+    }
+
+    private string Current => OfferManual && IsManual ? Manual : Routine.Trigger.ToString();
+
+    private async Task Pick(string value)
+    {
+        if (value == Manual)
+        {
+            if (!IsManual) await IsManualChanged.InvokeAsync(true);
+            return;
+        }
+        if (Enum.TryParse<TriggerKind>(value, out var kind)) Routine.Trigger = kind;
+        if (IsManual) await IsManualChanged.InvokeAsync(false);
+    }
+
+    private string WebhookUrl
+    {
+        get
+        {
+            var baseUrl = Platform.WebhookBaseUrl is { Length: > 0 } b ? b : Nav.BaseUri;
+            return $"{baseUrl.TrimEnd('/')}/hooks/{Routine.Id}?token={Routine.WebhookSecret}";
+        }
+    }
+
+    private async Task Copy(string text) => await JS.InvokeVoidAsync("hearth.copy", text);
+
+    /// <summary>Why "new mail arrives in Outlook" can't be used yet; null when it can.</summary>
+    private string? MailProblem =>
+        _outlookProblem is not null ? "Outlook (classic) isn't available here"
+        : !State.Settings.OutlookMail.Enabled ? "turn on Outlook on this PC first"
+        : null;
+
+    /// <summary>Why "an Outlook event is coming up" can't be used yet; null when it can.</summary>
+    private string? CalendarProblem => MailProblem ?? (!State.Settings.OutlookMail.Calendar ? "turn on its calendar first" : null);
+}

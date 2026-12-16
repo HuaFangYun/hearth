@@ -84,6 +84,16 @@
                 </details>
             }
             <div class="msg-tools">
+                @if (Message.Versions is { Count: > 0 } && !Message.IsStreaming && OnVersion.HasDelegate)
+                {
+                    var all = MessageVersions.All(Message);
+                    var at = all.IndexOf(Message) + 1;
+                    <span class="versions" role="group" aria-label="Versions">
+                        <button title="Previous version" aria-label="Previous version" disabled="@(Busy || at <= 1)" @onclick="() => OnVersion.InvokeAsync(-1)"><Icon Name="chevron-left" Size="15" /></button>
+                        <span class="small">@($"{at} / {all.Count}")</span>
+                        <button title="Next version" aria-label="Next version" disabled="@(Busy || at >= all.Count)" @onclick="() => OnVersion.InvokeAsync(1)"><Icon Name="chevron-right" Size="15" /></button>
+                    </span>
+                }
                 <button title="Copy" aria-label="Copy" @onclick="Copy"><Icon Name="copy" Size="15" /></button>
                 @if (!Busy)
                 {
@@ -143,7 +153,7 @@
         }
         @if (Message.Notice is not null)
         {
-            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="hearth-alert notice">ℹ @Message.Notice</MudAlert>
+            <div class="msg-notice" role="note"><Icon Name="info" Size="14" /><span>@Message.Notice</span></div>
         }
 
         @if (Message.Checked is { } fixedBy)
@@ -275,6 +285,16 @@
         @if (!Message.IsStreaming)
         {
             <div class="msg-tools">
+                @if (Message.Versions is { Count: > 0 } && !Message.IsStreaming && OnVersion.HasDelegate)
+                {
+                    var all = MessageVersions.All(Message);
+                    var at = all.IndexOf(Message) + 1;
+                    <span class="versions" role="group" aria-label="Versions">
+                        <button title="Previous version" aria-label="Previous version" disabled="@(Busy || at <= 1)" @onclick="() => OnVersion.InvokeAsync(-1)"><Icon Name="chevron-left" Size="15" /></button>
+                        <span class="small">@($"{at} / {all.Count}")</span>
+                        <button title="Next version" aria-label="Next version" disabled="@(Busy || at >= all.Count)" @onclick="() => OnVersion.InvokeAsync(1)"><Icon Name="chevron-right" Size="15" /></button>
+                    </span>
+                }
                 <button title="Copy" aria-label="Copy" @onclick="Copy"><Icon Name="copy" Size="15" /></button>
                 <button title="@(_speaking ? "Stop reading" : "Read aloud")" @onclick="ToggleSpeak"><Icon Name="@(_speaking ? "square" : "volume-2")" Size="15" /></button>
                 @if (IsLast && !Busy)
@@ -322,6 +342,8 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback OnRegenerate { get; set; }
     [Parameter] public EventCallback<string> OnEdit { get; set; }
+    /// <summary>Shows the previous (-1) or next (+1) version of this message.</summary>
+    [Parameter] public EventCallback<int> OnVersion { get; set; }
     /// <summary>The chat this message is in (for undoing what it learned and saving it as a skill).</summary>
     [Parameter] public Conversation? Conv { get; set; }
     /// <summary>Puts text in the message box (e.g. "Make this a routine: …"), for the user to check and send.</summary>

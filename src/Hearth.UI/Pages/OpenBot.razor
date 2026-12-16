@@ -7,12 +7,14 @@
 
 @code {
     [Parameter] public string BotId { get; set; } = "";
+    /// <summary>Text to put in the message box, unsent (e.g. "Draft a workflow that…" from the Workflows page).</summary>
+    [SupplyParameterFromQuery(Name = "draft")] public string? Draft { get; set; }
 
     protected override async Task OnParametersSetAsync()
     {
         var bot = await Bots.GetAsync(BotId);
         if (bot is null) { Nav.NavigateTo("bots", replace: true); return; }
         var conv = await Conversations.GetOrCreateDirectAsync(bot);
-        Nav.NavigateTo($"c/{conv.Id}", replace: true);
+        Nav.NavigateTo($"c/{conv.Id}" + (string.IsNullOrWhiteSpace(Draft) ? "" : "?draft=" + Uri.EscapeDataString(Draft)), replace: true);
     }
 }

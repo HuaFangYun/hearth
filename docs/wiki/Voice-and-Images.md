@@ -92,7 +92,7 @@ IT to allow whisper.cpp and ffmpeg in Hearth's data folder, or use a speech-to-t
 
 ### Sending images
 
-Attach a picture with 📎 and ask about it. This needs a vision model, such as `gemma3`, `qwen2.5vl`, `llava`,
+Attach a picture with ＋ and ask about it. This needs a vision model, such as `gemma3`, `qwen2.5vl`, `llava`,
 `llama3.2-vision`, or a Claude/OpenAI model. The model picker shows 👁 for models that understand images. Images are
 shrunk on your device before sending.
 

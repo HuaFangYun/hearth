@@ -17,6 +17,24 @@
     {
         if (Text == _last) return;
         _last = Text;
-        _html = string.IsNullOrEmpty(Text) ? "" : Markdig.Markdown.ToHtml(Text, Pipeline);
+        _html = string.IsNullOrEmpty(Text) ? "" : Markdig.Markdown.ToHtml(MathDelimiters(Text), Pipeline);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Protected = new(@"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$|(`+)[^`\n].*?\2", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex DisplayMath = new(@"\\\[(.+?)\\\]", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Singleline);
+    private static readonly System.Text.RegularExpressions.Regex InlineMath = new(@"\\\((.+?)\\\)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Models often write math as \(…\) and \[…\], which Markdown would read as escaped brackets. Turns them into $…$ and
+    /// $$…$$ (which Markdig marks as math for KaTeX), leaving code alone.
+    /// </summary>
+    private static string MathDelimiters(string text)
+    {
+        if (!text.Contains("\\(") && !text.Contains("\\[")) return text;
+        var kept = new List<string>();
+        var safe = Protected.Replace(text, m => { kept.Add(m.Value); return $"\u0001{kept.Count - 1}\u0001"; });
+        safe = DisplayMath.Replace(safe, m => $"\n\n$$\n{m.Groups[1].Value.Trim()}\n$$\n\n");
+        safe = InlineMath.Replace(safe, m => $"${m.Groups[1].Value.Trim()}$");
+        return System.Text.RegularExpressions.Regex.Replace(safe, "\u0001(\\d+)\u0001", m => kept[int.Parse(m.Groups[1].Value)]);
     }
 }

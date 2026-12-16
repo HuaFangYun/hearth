@@ -6,13 +6,15 @@ This page takes you from nothing to your first answer in about ten minutes.
 
 | Option | Best for | How |
 |---|---|---|
+| **Download** | The desktop app without building it | [Releases](https://github.com/finepointcgi/hearth/releases/latest): Windows, macOS (Apple silicon) or Linux |
 | **Web app** | Trying it out; any OS | `dotnet run --project src/Hearth.Web`, then open http://localhost:5291 |
 | **Desktop window** | Linux, Windows or macOS without a browser tab | `dotnet run --project src/Hearth.Desktop` |
 | **Background service** | Always on, starts at login | `scripts/install-service-macos.sh` (or the Linux / Windows script) |
 | **Docker** | A home server or NAS | `HEARTH_PASSWORD=pick-one docker compose up -d`, then http://&lt;server&gt;:8080 |
 | **Phone/tablet app** | Native iOS / Android (MAUI) | See [Installation and hosting](Admin-Installation-and-Hosting.md#native-apps-maui) |
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) for the first three. The full details, ports and
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) for the web app, desktop window and background
+service. The full details, ports and
 options are in [Installation and hosting](Admin-Installation-and-Hosting.md).
 
 > **Tip:** Most people run the **background service** on the computer that has the models, then use Hearth from

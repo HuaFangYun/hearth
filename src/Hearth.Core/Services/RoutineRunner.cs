@@ -3,13 +3,16 @@ using System.Security.Cryptography;
 using System.Text;
 using Hearth.Core.Llm;
 using Hearth.Core.Models;
+using Hearth.Core.Services.Workflows;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Hearth.Core.Services;
 
 /// <summary>
 /// Runs bots' routines: on a clock schedule, or when an event arrives — a webhook, a file in a watched folder,
 /// a new feed item, or a changed web page. Works while the app is open (desktop/mobile) or the server is up (web).
-/// Results land in the bot's own chat, marked unread.
+/// Results land in the bot's own chat, marked unread. Workflows use the same triggers: theirs run here as routines of a
+/// stand-in bot (<see cref="WorkflowBotPrefix"/>), and firing one starts the workflow instead.
 /// </summary>
 public sealed class RoutineRunner(
     BotStore bots,
@@ -25,15 +28,27 @@ public sealed class RoutineRunner(
     ModelPicker models,
     Google.WorkspaceClient workspace,
     LearningRecap recap,
+    WorkflowStore workflows,
+    IServiceProvider services,
     Mail.OutlookMailIndex? outlookMail = null) : IDisposable
 {
+    /// <summary>Starts the id of the stand-in bot a workflow's trigger runs under.</summary>
+    public const string WorkflowBotPrefix = "workflow:";
     private const int MaxPayloadChars = 20000;
     private Timer? _timer;
     private int _busy;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
     private readonly Dictionary<string, (string fingerprint, FileSystemWatcher watcher)> _watchers = [];
     private readonly ConcurrentDictionary<string, DateTime> _recentFiles = new();
+    /// <summary>Routines whose scheduled or polled run is going on the side (it may wait for the user's OK).</summary>
+    private readonly ConcurrentDictionary<string, byte> _waiting = new();
 
+    /// <summary>The whole reply of a routine that has nothing new to report (with "Stay quiet when nothing's new").</summary>
+    public const string NothingNewToken = "NOTHING_NEW";
+    /// <summary>What a quiet run returns, for the bot editor's Test run.</summary>
+    public const string NothingNewResult = "Nothing new, so nothing was posted.";
+
+    /// <summary>A routine finished with something to show (the chat it's in). Quiet runs don't raise it.</summary>
     public event Action<string>? RoutineFinished;
 
     public void EnsureStarted()
@@ -41,6 +56,7 @@ public sealed class RoutineRunner(
         if (_timer is not null) return;
         _timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30));
         bots.Changed += () => _ = SyncWatchersAsync();
+        workflows.Changed += () => _ = SyncWatchersAsync();
         _ = SyncWatchersAsync();
     }
 
@@ -50,16 +66,31 @@ public sealed class RoutineRunner(
         try
         {
             var now = DateTimeOffset.Now;
-            foreach (var bot in await bots.ListAsync())
-                foreach (var r in bot.Routines)
+            foreach (var (bot, r) in await AllTriggersAsync())
+            {
+                if (_waiting.ContainsKey(r.Id)) continue; // still waiting for the user's OK from an earlier run
+                if (r.ApprovalWait is not null)
                 {
-                    if (r.IsDue(now)) await RunAsync(bot, r, null, CancellationToken.None);
-                    else if (r.Polls)
+                    // A run that may wait hours for an answer goes on the side, so other routines keep their times.
+                    var due = r.IsDue(now);
+                    if (!due && !(r.Polls && r.IsPollDue(now, (await triggerState.GetAsync(r.Id)).LastPolled))) continue;
+                    if (!_waiting.TryAdd(r.Id, 0)) continue;
+                    var (b, routine) = (bot, r);
+                    _ = Task.Run(async () =>
                     {
-                        var state = await triggerState.GetAsync(r.Id);
-                        if (r.IsPollDue(now, state.LastPolled)) await PollAsync(bot, r, state);
-                    }
+                        try { if (due) await RunAsync(b, routine, null, CancellationToken.None); else await PollAsync(b, routine); }
+                        catch { /* errors are written into the chat or trigger state */ }
+                        finally { _waiting.TryRemove(routine.Id, out _); }
+                    });
+                    continue;
                 }
+                if (r.IsDue(now)) await RunAsync(bot, r, null, CancellationToken.None);
+                else if (r.Polls)
+                {
+                    var state = await triggerState.GetAsync(r.Id);
+                    if (r.IsPollDue(now, state.LastPolled)) await PollAsync(bot, r, state);
+                }
+            }
         }
         catch { /* never crash the timer; errors are written into the chat or trigger state */ }
         finally { Interlocked.Exchange(ref _busy, 0); }
@@ -71,6 +102,7 @@ public sealed class RoutineRunner(
     /// </summary>
     public async Task<string> RunAsync(Bot bot, Routine routine, string? eventPayload, CancellationToken ct, bool outlook = false)
     {
+        if (bot.Id.StartsWith(WorkflowBotPrefix)) return await StartWorkflowAsync(bot, routine, eventPayload, outlook);
         // One run per routine at a time; events that arrive meanwhile wait their turn instead of being dropped.
         var gate = _gates.GetOrAdd(routine.Id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
@@ -87,29 +119,166 @@ public sealed class RoutineRunner(
                 await conversations.SaveAsync(conv);
                 return "No model available.";
             }
-            conv.Messages.Add(new ChatMessage
+            var prompt = new ChatMessage
             {
                 Role = ChatRole.User,
                 Content = await recap.ExpandAsync(routine.Prompt, lastRun),
                 RoutineName = routine.Name,
                 EventPayload = eventPayload is null ? null : Truncate(eventPayload, MaxPayloadChars),
-            });
+            };
+            var wasUnread = conv.Unread;
+            conv.Messages.Add(prompt);
             conv.Unread = true;
             if (outlook) conv.HasOutlookContent = true;
             var reply = await chat.RunAgentAsync(conv, bot, new SendOptions(model, false, false, true),
                 () => Task.CompletedTask, ct, autoTitle: false, unattended: true,
-                untrustedInput: eventPayload is null ? null : $"the event that triggered \"{routine.Name}\"");
+                untrustedInput: eventPayload is null ? null : $"the event that triggered \"{routine.Name}\"",
+                extraInstruction: Instruction(routine, quiet: routine.QuietWhenNothingNew), approvalWait: routine.ApprovalWait);
+
+            if (routine.QuietWhenNothingNew && reply is { Error: null } && IsNothingNew(reply.Content))
+            {
+                // Nothing to say: take the exchange back out, so the chat only holds real results.
+                var from = conv.Messages.IndexOf(prompt);
+                var to = conv.Messages.IndexOf(reply);
+                if (from >= 0 && to >= from) conv.Messages.RemoveRange(from, to - from + 1);
+                conv.Unread = wasUnread;
+                await conversations.SaveAsync(conv); // refreshes the chat list, so no unread mark lingers from the run
+                return NothingNewResult;
+            }
             conv.Unread = true;
             await conversations.SaveAsync(conv);
-            RoutineFinished?.Invoke(conv.Id);
             await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Routine,
                 $"{bot.Name}: {routine.Name}", reply?.Error ?? Clip(reply?.Content ?? "", 280), bot.Id, conv.Id, reply?.Error is null));
-            return reply?.Error ?? "Done.";
+            if (reply is null || reply.Error is not null)
+            {
+                RoutineFinished?.Invoke(conv.Id);
+                return reply?.Error ?? "Done.";
+            }
+            // With a next bot, its answer is the one you hear about; this result stays in this bot's chat.
+            if (await HandOffAsync(bot, routine, conv, reply, ct) is { } handedOn) return handedOn;
+            RoutineFinished?.Invoke(conv.Id);
+            return "Done.";
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    /// <summary>Every trigger to watch: each bot's routines, and each workflow's (under a stand-in bot).</summary>
+    private async Task<List<(Bot bot, Routine routine)>> AllTriggersAsync()
+    {
+        var all = new List<(Bot, Routine)>();
+        foreach (var b in await bots.ListAsync())
+            foreach (var r in b.Routines) all.Add((b, r));
+        foreach (var w in await workflows.ListAsync())
+            if (w.Trigger is { } t) all.Add((StandIn(w), t));
+        return all;
+    }
+
+    /// <summary>A trigger by its id (webhooks, folder events): a bot's routine or a workflow's.</summary>
+    private async Task<(Bot bot, Routine routine)?> FindTriggerAsync(string routineId)
+    {
+        if (await bots.FindRoutineAsync(routineId) is { } found) return found;
+        return await workflows.FindByTriggerAsync(routineId) is { Trigger: { } t } w ? (StandIn(w), t) : null;
+    }
+
+    /// <summary>The bot a workflow's trigger runs under: it only carries the name for messages.</summary>
+    public static Bot StandIn(Workflow w) => new() { Id = WorkflowBotPrefix + w.Id, Name = $"Workflow \"{w.Name}\"", Emoji = "⚡" };
+
+    /// <summary>A workflow's trigger fired: start a run (in the background) with what happened.</summary>
+    private async Task<string> StartWorkflowAsync(Bot standIn, Routine trigger, string? eventPayload, bool outlook)
+    {
+        var workflow = await workflows.GetAsync(standIn.Id[WorkflowBotPrefix.Length..]);
+        if (workflow is null) return "That workflow no longer exists.";
+        var runner = services.GetRequiredService<WorkflowRunner>();
+        await workflows.MarkTriggeredAsync(workflow.Id, DateTimeOffset.Now);
+        try
+        {
+            await runner.StartAsync(workflow, WorkflowRunner.TriggerLabel(trigger.Trigger), eventPayload, outlook);
+            return "Started. See its run under Workflows.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Error, $"Workflow \"{workflow.Name}\" couldn't start",
+                ex.Message, standIn.Id, null, false));
+            return ex.Message;
+        }
+    }
+
+    /// <summary>What a routine's run is told on top of its prompt: when to stay quiet, and that steps can wait for an OK.</summary>
+    private static string? Instruction(Routine routine, bool quiet)
+    {
+        var parts = new List<string>();
+        if (quiet)
+            parts.Add($"If there's nothing new or worth telling the user this time, your whole reply must be exactly {NothingNewToken}: " +
+                "nothing is posted then. Otherwise report as usual.");
+        if (routine.ApprovalWait is { } wait)
+            parts.Add($"Steps that need the user's OK will ask them and wait up to {wait.TotalHours:0} hour(s) for an answer.");
+        return parts.Count == 0 ? null : string.Join(" ", parts);
+    }
+
+    /// <summary>Models sometimes decorate the marker; anything short that contains it counts as "nothing new".</summary>
+    public static bool IsNothingNew(string text)
+    {
+        var t = Llm.TextToolCalls.WithoutMarkup(text).Trim().Trim('*', '`', '.', ' ', '"');
+        return t.Equals(NothingNewToken, StringComparison.OrdinalIgnoreCase)
+            || (t.Contains(NothingNewToken, StringComparison.OrdinalIgnoreCase) && t.Length < NothingNewToken.Length + 40);
+    }
+
+    /// <summary>
+    /// Passes a routine's result to its next bot, which carries on in its own chat and is the one you hear about. Returns
+    /// what happened for the bot editor, or null when the routine has no next bot. One step only: the next bot's answer
+    /// isn't handed on again, so routines can't loop.
+    /// </summary>
+    private async Task<string?> HandOffAsync(Bot bot, Routine routine, Conversation source, ChatMessage reply, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(routine.HandOffBotId) || routine.HandOffBotId == bot.Id) return null;
+        var result = Llm.TextToolCalls.WithoutMarkup(reply.Content).Trim();
+        var target = await bots.GetAsync(routine.HandOffBotId);
+        var settings = await settingsStore.GetAsync();
+        var problem = target is null ? "the bot it hands to no longer exists"
+            : result.Length == 0 ? "there was no result to pass on"
+            : source.HasOutlookContent && !Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(target))
+                ? $"this chat has Outlook content, which stays on local models, and {target.Name} runs on {settings.ProviderFor(target).Name}"
+                : null;
+        var model = problem is null ? await PickModelAsync(target!) : null;
+        if (problem is null && model is null) problem = $"{target!.Name} has no model available";
+        if (problem is not null)
+        {
+            // On the result itself, so chat apps still get the result as the last reply.
+            reply.Notice = $"Not handed on: {problem}.";
+            await conversations.SaveAsync(source);
+            await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Error,
+                $"{bot.Name}: \"{routine.Name}\" wasn't handed on", problem, bot.Id, source.Id, false));
+            RoutineFinished?.Invoke(source.Id);
+            return $"Done, but not handed on: {problem}.";
+        }
+
+        var conv = await conversations.GetOrCreateDirectAsync(target!);
+        conv.Messages.Add(new ChatMessage
+        {
+            Role = ChatRole.User, FromBotId = bot.Id, RoutineName = routine.Name,
+            Content = string.IsNullOrWhiteSpace(routine.HandOffPrompt)
+                ? $"Here's the result of my routine \"{routine.Name}\". Take it from here."
+                : routine.HandOffPrompt.Trim(),
+            EventPayload = Truncate(result, MaxPayloadChars),
+        });
+        conv.Unread = true;
+        if (source.HasOutlookContent) conv.HasOutlookContent = true;
+        await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Message, $"{bot.Name} → {target!.Name}",
+            $"Handed on \"{routine.Name}\"", target.Id, conv.Id));
+        // What the first bot wrote may carry text from the web or an email, so actions that change things need an OK.
+        var next = await chat.RunAgentAsync(conv, target, new SendOptions(model!, false, false, true),
+            () => Task.CompletedTask, ct, autoTitle: false, unattended: true,
+            untrustedInput: $"what {bot.Name} passed on from \"{routine.Name}\"",
+            extraInstruction: Instruction(routine, quiet: false), approvalWait: routine.ApprovalWait);
+        conv.Unread = true;
+        await conversations.SaveAsync(conv);
+        RoutineFinished?.Invoke(conv.Id);
+        await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Routine, $"{target.Name}: {routine.Name} (from {bot.Name})",
+            next?.Error ?? Clip(next?.Content ?? "", 280), target.Id, conv.Id, next?.Error is null));
+        return next?.Error is { } error ? $"Done, but {target.Name} couldn't finish: {error}" : $"Done. Passed to {target.Name}.";
     }
 
     // ------------------------------------------------------------------ webhooks
@@ -119,7 +288,7 @@ public sealed class RoutineRunner(
     /// <summary>Called by the host's HTTP endpoint. Returns immediately; the routine runs in the background.</summary>
     public async Task<WebhookResult> HandleWebhookAsync(string routineId, string? token, string body, string? contentType, string? source)
     {
-        var found = await bots.FindRoutineAsync(routineId);
+        var found = await FindTriggerAsync(routineId);
         if (found is not { } f || f.routine.Trigger != TriggerKind.Webhook) return WebhookResult.NotFound;
         if (!SecretsEqual(token, f.routine.WebhookSecret))
         {
@@ -266,7 +435,7 @@ public sealed class RoutineRunner(
         var settings = await settingsStore.GetAsync();
         if (!settings.OutlookMail.Enabled || !settings.OutlookMail.Calendar)
             throw new InvalidOperationException("Turn on Outlook on this PC, with its calendar, under Connections → Microsoft.");
-        OutlookAllowed(settings, bot);
+        await OutlookAllowedAsync(settings, bot);
         await outlookMail.RefreshCalendarAsync(TimeSpan.FromSeconds(20), CancellationToken.None);
 
         var now = DateTimeOffset.Now;
@@ -302,7 +471,7 @@ public sealed class RoutineRunner(
         var settings = await settingsStore.GetAsync();
         if (!settings.OutlookMail.Enabled)
             throw new InvalidOperationException("Turn on Outlook on this PC under Connections → Microsoft.");
-        OutlookAllowed(settings, bot);
+        await OutlookAllowedAsync(settings, bot);
         await outlookMail.RefreshAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 
         var search = string.IsNullOrWhiteSpace(r.Url) ? "in:inbox" : r.Url.Trim();
@@ -337,6 +506,19 @@ public sealed class RoutineRunner(
     }
 
     /// <summary>Outlook content goes only to a bot on a local model while that's required (checked before anything is read).</summary>
+    /// <summary>The same for a workflow: none of its steps may send Outlook content to a cloud model or an agent.</summary>
+    private async Task OutlookAllowedAsync(AppSettings settings, Bot bot)
+    {
+        if (!bot.Id.StartsWith(WorkflowBotPrefix))
+        {
+            OutlookAllowed(settings, bot);
+            return;
+        }
+        if (await workflows.GetAsync(bot.Id[WorkflowBotPrefix.Length..]) is { } w
+            && WorkflowRunner.OutlookProblem(w, settings, await bots.ListAsync()) is { } problem)
+            throw new InvalidOperationException(problem);
+    }
+
     private static void OutlookAllowed(AppSettings settings, Bot bot)
     {
         if (!Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(bot)))
@@ -404,8 +586,8 @@ public sealed class RoutineRunner(
     {
         if (!platform.CanUseComputer) return; // folder access: desktop only, and only for accounts allowed to use this computer
         var wanted = new Dictionary<string, (Bot bot, Routine routine)>();
-        foreach (var b in await bots.ListAsync())
-            foreach (var r in b.Routines.Where(r => r.Enabled && r.Trigger == TriggerKind.Folder && Directory.Exists(r.FolderPath)))
+        foreach (var (b, r) in await AllTriggersAsync())
+            if (r.Enabled && r.Trigger == TriggerKind.Folder && Directory.Exists(r.FolderPath))
                 wanted[r.Id] = (b, r);
 
         lock (_watchers)
@@ -453,7 +635,7 @@ public sealed class RoutineRunner(
         _ = Task.Run(async () =>
         {
             await Task.Delay(TimeSpan.FromSeconds(2));
-            if (await bots.FindRoutineAsync(routineId) is not { } f || !File.Exists(path)) return;
+            if (await FindTriggerAsync(routineId) is not { } f || !File.Exists(path)) return;
             var info = new FileInfo(path);
             var payload = new StringBuilder($"File {what}: {path}\nSize: {info.Length:N0} bytes, modified {info.LastWriteTime:yyyy-MM-dd HH:mm}\n\n");
             try

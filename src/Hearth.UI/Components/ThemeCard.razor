@@ -12,7 +12,7 @@
             @foreach (var (id, label, icon) in Modes)
             {
                 var mode = id;
-                <button role="radio" aria-checked="@(_t.Mode == mode)" class="@(_t.Mode == mode ? "on" : "")" @onclick="() => SetMode(mode)">
+                <button role="radio" aria-checked="@((_t.Mode == mode) ? "true" : "false")" class="@(_t.Mode == mode ? "on" : "")" @onclick="() => SetMode(mode)">
                     <Icon Name="@icon" Size="15" /> @label
                 </button>
             }
@@ -27,7 +27,7 @@
                 var palette = p;
                 var dark = palette.Swatch(light: false);
                 var light = palette.Swatch(light: true);
-                <button role="radio" aria-checked="@(_t.Palette == palette.Id)" class="theme-option @(_t.Palette == palette.Id ? "on" : "")"
+                <button role="radio" aria-checked="@((_t.Palette == palette.Id) ? "true" : "false")" class="theme-option @(_t.Palette == palette.Id ? "on" : "")"
                         title="@palette.Description" @onclick="() => SetPalette(palette.Id)">
                     <span class="theme-swatch" aria-hidden="true">
                         <span style="background:@dark.bg"><i style="background:@dark.panel"></i><b style="background:@dark.accent"></b></span>
@@ -62,8 +62,8 @@
     <details class="theme-field theme-editor" open="@(_t.Palette == ThemeCatalog.CustomId)">
         <summary class="theme-label">Make your own theme <small class="muted">Change any colour below: it starts from the theme you're on and becomes "Custom".</small></summary>
         <div class="segmented" role="radiogroup" aria-label="Which colours to edit">
-            <button role="radio" aria-checked="@(!_editLight)" class="@(!_editLight ? "on" : "")" @onclick="() => _editLight = false"><Icon Name="moon" Size="15" /> Dark colours</button>
-            <button role="radio" aria-checked="@_editLight" class="@(_editLight ? "on" : "")" @onclick="() => _editLight = true"><Icon Name="sun" Size="15" /> Light colours</button>
+            <button role="radio" aria-checked="@((!_editLight) ? "true" : "false")" class="@(!_editLight ? "on" : "")" @onclick="() => _editLight = false"><Icon Name="moon" Size="15" /> Dark colours</button>
+            <button role="radio" aria-checked="@((_editLight) ? "true" : "false")" class="@(_editLight ? "on" : "")" @onclick="() => _editLight = true"><Icon Name="sun" Size="15" /> Light colours</button>
         </div>
         @{ var colours = ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight); }
         <div class="theme-colors">

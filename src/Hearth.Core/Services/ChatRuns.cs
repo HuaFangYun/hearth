@@ -17,6 +17,9 @@ public sealed class ChatRuns(ChatService chat, ConversationStore store)
 
     private sealed record Run(Conversation Conv, CancellationTokenSource Cts, DateTimeOffset Started);
     private readonly ConcurrentDictionary<string, Run> _runs = new();
+    private sealed record QueuedItem(ChatMessage Message, SendOptions Options);
+    /// <summary>Messages typed while a chat was working, per chat, sent in order as each reply finishes.</summary>
+    private readonly ConcurrentDictionary<string, List<QueuedItem>> _queues = new();
     private volatile bool _stopping;
     private int _started;
 
@@ -73,9 +76,61 @@ public sealed class ChatRuns(ChatService chat, ConversationStore store)
                     run.Cts.Dispose();
                     Raise(RunsChanged);
                     RaiseUpdated(conv.Id);
+                    SendNext(conv);
                 }
             }
         });
+    }
+
+    /// <summary>Messages waiting to be sent in this chat (typed while it was working), oldest first.</summary>
+    public IReadOnlyList<ChatMessage> Queued(string? id)
+    {
+        if (id is null || !_queues.TryGetValue(id, out var q)) return [];
+        lock (q) return q.Select(x => x.Message).ToList();
+    }
+
+    /// <summary>Sends <paramref name="message"/> once the chat's current reply (and anything queued before it) is done.</summary>
+    public void Enqueue(Conversation conv, ChatMessage message, SendOptions opts)
+    {
+        var q = _queues.GetOrAdd(conv.Id, _ => []);
+        lock (q) q.Add(new QueuedItem(message, opts));
+        RaiseUpdated(conv.Id);
+        if (!IsRunning(conv.Id)) SendNext(conv); // finished meanwhile
+    }
+
+    /// <summary>Takes a message back out of the queue. Returns it, or null when it was already sent.</summary>
+    public ChatMessage? Unqueue(string id, string messageId)
+    {
+        if (!_queues.TryGetValue(id, out var q)) return null;
+        QueuedItem? found;
+        lock (q)
+        {
+            found = q.FirstOrDefault(x => x.Message.Id == messageId);
+            if (found is not null) q.Remove(found);
+        }
+        RaiseUpdated(id);
+        return found?.Message;
+    }
+
+    /// <summary>Starts the reply to the next queued message, if any.</summary>
+    private void SendNext(Conversation conv)
+    {
+        if (_stopping || !_queues.TryGetValue(conv.Id, out var q)) return;
+        QueuedItem next;
+        lock (q)
+        {
+            if (q.Count == 0) return;
+            next = q[0];
+            q.RemoveAt(0);
+        }
+        conv.Messages.Add(next.Message);
+        try { _ = ReplyAsync(conv, next.Options); }
+        catch (InvalidOperationException)
+        {
+            // Another reply started first; this one goes when that one finishes.
+            conv.Messages.Remove(next.Message);
+            lock (q) q.Insert(0, next);
+        }
     }
 
     /// <summary>Stops a chat's reply (the Stop button). Not resumed later.</summary>

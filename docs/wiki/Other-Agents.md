@@ -1,7 +1,8 @@
 # Other AI agents
 
 Hearth can drive the coding and personal agents already installed on your computer: **Claude Code**, **Hermes**,
-**OpenClaw**, **Gemini CLI** and **Codex**. You can give them jobs yourself, or let your bots hand work to them.
+**OpenClaw**, **Gemini CLI**, **Codex**, **OpenCode**, **Cursor CLI**, **Cline**, **Devin**, **GitHub Copilot CLI**,
+**Mistral Vibe** and **Kimi Code**. You can give them jobs yourself, or let your bots hand work to them.
 
 ![Bots → Other agents](images/agents.png)
 
@@ -19,10 +20,28 @@ Open **Bots → Other agents**. Hearth looks for installed agents and shows a ca
 | OpenClaw | ACP |
 | Gemini CLI | `gemini --acp` |
 | Codex | via `codex-acp` |
+| OpenCode | `opencode acp` |
+| Cursor CLI | `cursor-agent acp` |
+| Cline | `cline --acp` |
+| Devin | `devin acp` |
+| GitHub Copilot CLI | `copilot --acp` |
+| Mistral Vibe | `vibe-acp` |
+| Kimi Code | `kimi acp` |
 
 Each card's **Setup** line tells you what to run once if it isn't ready yet, for example *Run `claude` once in a
-terminal to sign in* or *Run `hermes setup` once to pick its model*. **How to install** links appear for agents that
-aren't installed.
+terminal to sign in* or *Run `copilot login` once to sign in with GitHub*. **How to install** links appear for agents
+that aren't installed. Each agent uses its own sign-in and its own vendor's models, which Hearth can't hold to this
+computer. So while **Only local models** is on for Outlook (the default), a bot in a chat that has Outlook content
+won't hand work to an agent or send one a follow-up.
+
+A few notes:
+
+- **Cursor CLI**: Hearth looks for the `cursor-agent` command. Newer Cursor installs also add a command named `agent`,
+  which Hearth doesn't use because other programs share that name.
+- **Mistral Vibe**: Hearth starts it with `VIBE_ENABLE_TELEMETRY=false`.
+- **Cline**: Hearth starts it with `CLINE_SESSION_BACKEND_MODE=local`, so no Cline process keeps running after a job.
+- **Cursor CLI, Cline and Kimi Code** have skills but no personal instructions file in their docs, so **Share what
+  Hearth knows** isn't offered for them.
 
 ## Giving an agent a job
 
@@ -45,8 +64,8 @@ On each agent's card:
     can restore.
   - *nothing but look (refuse the rest)*
 
-  Anything beyond this becomes a normal Hearth approval: in the app, on the Inbox, or in Telegram. Routines can't
-  approve, so in a routine those steps are refused.
+  Anything beyond this becomes a normal Hearth approval: in the app, on the Inbox, or in Telegram. In a routine, an
+  agent's own permission requests are refused, even when the routine waits for your OK on its other steps.
 - **Stop after N min** — a time limit per job.
 - **Status** and **Update** — check and update the agent.
 - **What it remembers and its skills** — view and edit the agent's memory files (a backup is kept), copy what Hearth

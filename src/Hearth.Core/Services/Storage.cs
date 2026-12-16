@@ -263,7 +263,7 @@ public sealed class ConversationStore(IAppPaths paths)
         foreach (var file in Directory.EnumerateFiles(Dir, "*.json"))
         {
             var c = await Json.ReadAsync<Conversation>(file);
-            if (c is not null && c.HandoffFrom is null) list.Add(new(c.Id, DisplayTitle(c), c.UpdatedAt, c.Pinned, c.BotIds, c.Unread, c.Topic, c.Code?.Name, c.CreatedAt));
+            if (c is not null && c.HandoffFrom is null) list.Add(new(c.Id, DisplayTitle(c), c.UpdatedAt, c.Pinned, c.BotIds, c.Unread, c.Topic, c.Code?.Name, c.CreatedAt, c.Folder));
         }
         return list.OrderByDescending(c => c.Pinned).ThenByDescending(c => c.UpdatedAt).ToList();
     }
@@ -278,7 +278,13 @@ public sealed class ConversationStore(IAppPaths paths)
         return first.Length > 48 ? first[..48].TrimEnd() + "…" : first;
     }
 
-    public Task<Conversation?> GetAsync(string id) => Json.ReadAsync<Conversation>(FileFor(id));
+    public Task<Conversation?> GetAsync(string id) =>
+        _temporary.TryGetValue(id, out var temp) ? Task.FromResult<Conversation?>(temp) : Json.ReadAsync<Conversation>(FileFor(id));
+
+    /// <summary>Temporary chats: held in memory for this run only, never written to disk or listed.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Conversation> _temporary = new();
+
+    public bool IsTemporary(string? id) => id is not null && _temporary.ContainsKey(id);
 
     /// <summary>Every saved chat with its file's last-write time (cheap: no file is read).</summary>
     public List<(string id, DateTime modified)> Files() =>
@@ -292,6 +298,12 @@ public sealed class ConversationStore(IAppPaths paths)
 
     public async Task SaveAsync(Conversation conversation, bool notify = true)
     {
+        if (conversation.Temporary)
+        {
+            _temporary[conversation.Id] = conversation;
+            Saved?.Invoke(conversation);
+            return;
+        }
         // Saved by work that holds Outlook content (a bot it messaged, a helper, a task it started): it holds some too.
         if (Mail.OutlookPrivacy.Active) conversation.HasOutlookContent = true;
         if (conversation.HasOutlookContent) _outlook[conversation.Id] = true;
@@ -323,7 +335,7 @@ public sealed class ConversationStore(IAppPaths paths)
     {
         var id = HandoffId(from.Id, bot.Id);
         if (await GetAsync(id) is { } conv) return conv;
-        conv = new Conversation { Id = id, Title = $"{bot.Name} (pulled in)", BotIds = [bot.Id], HandoffFrom = from.Id };
+        conv = new Conversation { Id = id, Title = $"{bot.Name} (pulled in)", BotIds = [bot.Id], HandoffFrom = from.Id, Temporary = from.Temporary };
         await SaveAsync(conv, notify: false);
         return conv;
     }
@@ -332,6 +344,7 @@ public sealed class ConversationStore(IAppPaths paths)
 
     public async Task DeleteAsync(string id)
     {
+        _temporary.TryRemove(id, out _);
         var f = FileFor(id);
         if (File.Exists(f)) File.Delete(f);
         if (Directory.Exists(Dir))

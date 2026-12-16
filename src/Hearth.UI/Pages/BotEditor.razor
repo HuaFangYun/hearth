@@ -18,6 +18,8 @@
 @inject Hearth.Core.Services.Meetings.MeetingRecorder Meetings
 @inject Hearth.Core.Services.Mail.OutlookMailIndex OutlookMail
 @inject IAppPaths Paths
+@inject DocumentStore Documents
+@inject LinkedFolders LinkedFolders
 
 <header class="topbar">
     <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
@@ -58,14 +60,14 @@
             @foreach (var pic in BotPictures.All)
             {
                 var choice = pic;
-                <button type="button" role="radio" aria-checked="@(current?.Id == choice.Id)" class="pic-choice @(current?.Id == choice.Id ? "on" : "")"
+                <button type="button" role="radio" aria-checked="@((current?.Id == choice.Id) ? "true" : "false")" class="pic-choice @(current?.Id == choice.Id ? "on" : "")"
                         title="@choice.Label" @onclick="() => _bot.AvatarImage = BotPictures.Prefix + choice.Id">@((MarkupString)BotPictures.Preview(choice, _bot)!.Svg)</button>
             }
             @if (_bot.AvatarImage is { } up && up.StartsWith("data:image/"))
             {
                 <button type="button" role="radio" aria-checked="true" class="pic-choice on" title="Your picture"><img src="@up" alt="Your picture" /></button>
             }
-            <button type="button" role="radio" aria-checked="@(_bot.AvatarImage == "")" class="pic-choice text @(_bot.AvatarImage == "" ? "on" : "")"
+            <button type="button" role="radio" aria-checked="@((_bot.AvatarImage == "") ? "true" : "false")" class="pic-choice text @(_bot.AvatarImage == "" ? "on" : "")"
                     title="Just the emoji" @onclick="() => _bot.AvatarImage = string.Empty">@_bot.Emoji</button>
             <label class="pic-choice text" title="Upload your own picture (PNG, JPEG, WebP or an animated GIF)" style="cursor:pointer">
                 <Icon Name="upload" Size="18" />
@@ -226,11 +228,11 @@
                 </MudSelect>
             <span class="small"><b>Commands and Python run</b></span>
             <div class="seg" role="radiogroup" aria-label="Where commands run">
-                <button class="@(_bot.Abilities.Commands == CommandTarget.Sandbox ? "on" : "")" role="radio" aria-checked="@(_bot.Abilities.Commands == CommandTarget.Sandbox)"
+                <button class="@(_bot.Abilities.Commands == CommandTarget.Sandbox ? "on" : "")" role="radio" aria-checked="@((_bot.Abilities.Commands == CommandTarget.Sandbox) ? "true" : "false")"
                         @onclick="() => _bot.Abilities.Commands = CommandTarget.Sandbox">
                     <b>In the sandbox</b><span class="muted small">A Linux container in Docker that sees only the workspace or this folder. Doesn't ask.</span>
                 </button>
-                <button class="@(_bot.Abilities.Commands == CommandTarget.ThisComputer ? "on" : "")" role="radio" aria-checked="@(_bot.Abilities.Commands == CommandTarget.ThisComputer)"
+                <button class="@(_bot.Abilities.Commands == CommandTarget.ThisComputer ? "on" : "")" role="radio" aria-checked="@((_bot.Abilities.Commands == CommandTarget.ThisComputer) ? "true" : "false")"
                         @onclick="() => _bot.Abilities.Commands = CommandTarget.ThisComputer">
                     <b>On this computer</b><span class="muted small">Your real PC, as you (@(OperatingSystem.IsWindows() ? "cmd and PowerShell" : "your shell")). Asks before each command.</span>
                 </button>
@@ -242,6 +244,47 @@
         </MudPaper>
     }
 
+    @if (_bot.Abilities.Documents)
+    {
+        <MudPaper Class="card" Elevation="0">
+            <h3>Documents</h3>
+            <div class="seg" role="radiogroup" aria-label="Which documents it searches">
+                <button class="@(!_pickDocs ? "on" : "")" role="radio" aria-checked="@((!_pickDocs) ? "true" : "false")" @onclick="() => { _pickDocs = false; _bot.Abilities.DocumentIds.Clear(); }">
+                    <b>Your whole library</b><span class="muted small">Everything on the Documents page, linked folders included</span>
+                </button>
+                <button class="@(_pickDocs ? "on" : "")" role="radio" aria-checked="@((_pickDocs) ? "true" : "false")" @onclick="() => _pickDocs = true">
+                    <b>Only the ones you pick</b><span class="muted small">For example, an HR bot that searches only HR files</span>
+                </button>
+            </div>
+            @if (_pickDocs)
+            {
+                @if (_docChoices.Count == 0)
+                {
+                    <p class="muted small">Your library is empty. Add files on the <a href="documents">Documents</a> page.</p>
+                }
+                else
+                {
+                    <div class="doc-picks" role="group" aria-label="Documents it can search">
+                        @foreach (var (key, label, detail, folder) in _docChoices)
+                        {
+                            var k = key;
+                            <label class="doc-pick">
+                                <input type="checkbox" checked="@_bot.Abilities.DocumentIds.Contains(k)" @onchange="e => PickDoc(k, e.Value is true)" />
+                                <Icon Name="@(folder ? "folder" : "file-text")" Size="16" />
+                                <span class="ellipsis">@label</span>
+                                <small class="muted">@detail</small>
+                            </label>
+                        }
+                    </div>
+                    @if (_bot.Abilities.DocumentIds.Count == 0)
+                    {
+                        <span class="muted small">Nothing picked yet, so it still searches the whole library.</span>
+                    }
+                }
+            }
+        </MudPaper>
+    }
+
     @if (_bot.Abilities.Obsidian)
     {
         var teamVault = Hearth.Core.Services.Obsidian.ObsidianVaults.Clean(State.Settings.Obsidian.VaultPath);
@@ -249,10 +292,10 @@
         <MudPaper Class="card" Elevation="0">
             <h3>Obsidian</h3>
             <div class="seg" role="radiogroup" aria-label="Which vault">
-                <button class="@(!ownVault ? "on" : "")" role="radio" aria-checked="@(!ownVault)" @onclick="() => { _ownVault = false; _bot.Abilities.ObsidianVault = null; }">
+                <button class="@(!ownVault ? "on" : "")" role="radio" aria-checked="@((!ownVault) ? "true" : "false")" @onclick="() => { _ownVault = false; _bot.Abilities.ObsidianVault = null; }">
                     <b>The team vault</b><span class="muted small">@(teamVault ?? "Not set yet: add it in Settings → Notes and meetings")</span>
                 </button>
-                <button class="@(ownVault ? "on" : "")" role="radio" aria-checked="@ownVault" @onclick="() => _ownVault = true">
+                <button class="@(ownVault ? "on" : "")" role="radio" aria-checked="@((ownVault) ? "true" : "false")" @onclick="() => _ownVault = true">
                     <b>Its own vault</b><span class="muted small">Only @(string.IsNullOrWhiteSpace(_bot.Name) ? "this bot" : _bot.Name) works in it</span>
                 </button>
             </div>
@@ -423,7 +466,8 @@
         <h3>Routines and triggers</h3>
         <p class="muted">
             Prompts this bot runs on its own: on a schedule, or when something happens. Results show up in its chat,
-            marked unread. Start a prompt with <code>/skill-name</code> to reuse a skill. Tools that need approval are skipped.
+            marked unread. Start a prompt with <code>/skill-name</code> to reuse a skill. Steps that need your OK are
+            skipped, unless you set a routine to ask you and wait.
         </p>
         @foreach (var r in _bot.Routines)
         {
@@ -435,149 +479,47 @@
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Name" Placeholder="Name, e.g. Morning briefing" />
                     <MudIconButton Size="Size.Small" title="Remove" OnClick="() => _bot.Routines.Remove(routine)">🗑</MudIconButton>
                 </div>
-                <div class="row">
-                    <MudSelect Class="grow" Label="When" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="routine.Trigger">
-                            <MudSelectItem Value="@(TriggerKind.Schedule)">⏰ On a schedule</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.Webhook)" Disabled="@(!Platform.SupportsWebhooks)">🪝 A webhook is called@(Platform.SupportsWebhooks ? "" : " (not on this device)")</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.Folder)" Disabled="@(!Platform.CanUseComputer)">📁 A file appears or changes in a folder@(Platform.CanUseComputer ? "" : Platform.CanRunProcesses ? " (not allowed for this account)" : " (desktop only)")</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.Feed)">📰 A new item appears in an RSS/Atom feed</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.PageChange)">🌐 A web page changes</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.Sheet)" Disabled="@(!_googleConnected)">📊 A Google Sheet changes@(_googleConnected ? "" : " (connect Google first)")</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.Email)" Disabled="@(!_googleConnected)">📧 New email arrives@(_googleConnected ? "" : " (connect Google first)")</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.Calendar)" Disabled="@(!_googleConnected)">📅 A calendar event is coming up@(_googleConnected ? "" : " (connect Google first)")</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.OutlookMail)" Disabled="@(OutlookMailProblem() is not null)">📬 New mail arrives in Outlook (this PC)@(OutlookMailProblem() is { } omp ? $" ({omp})" : "")</MudSelectItem>
-                            <MudSelectItem Value="@(TriggerKind.OutlookCalendar)" Disabled="@(OutlookCalendarProblem() is not null)">📅 An Outlook event is coming up (this PC)@(OutlookCalendarProblem() is { } ocp ? $" ({ocp})" : "")</MudSelectItem>
-                        </MudSelect>
-                </div>
-                @switch (routine.Trigger)
-                {
-                    case TriggerKind.Schedule:
-                        <div class="row">
-                            <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="routine.Schedule">
-                                <MudSelectItem Value="@(RoutineSchedule.Daily)">Every day at</MudSelectItem>
-                                <MudSelectItem Value="@(RoutineSchedule.Weekdays)">Weekdays at</MudSelectItem>
-                                <MudSelectItem Value="@(RoutineSchedule.Weekly)">Every week on</MudSelectItem>
-                                <MudSelectItem Value="@(RoutineSchedule.EveryMinutes)">Every … minutes</MudSelectItem>
-                            </MudSelect>
-                            @if (routine.Schedule == RoutineSchedule.Weekly)
-                            {
-                                <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="routine.Day" aria-label="Day of the week">
-                                    @foreach (var day in Enum.GetValues<DayOfWeek>()) { <MudSelectItem Value="@(day)">@day</MudSelectItem> }
-                                </MudSelect>
-                                <span class="muted">at</span>
-                            }
-                            @if (routine.Schedule == RoutineSchedule.EveryMinutes)
-                            {
-                                <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.IntervalMinutes" Style="width:6rem" />
-                            }
-                            else
-                            {
-                                <input type="time" value="@routine.TimeOfDay" @onchange="e => routine.TimeOfDay = e.Value?.ToString() ?? routine.TimeOfDay" />
-                            }
-                        </div>
-                        break;
-                    case TriggerKind.Webhook:
-                        @if (_isNew)
-                        {
-                            <p class="muted small">Save the bot to get its webhook URL.</p>
-                        }
-                        else
-                        {
-                            var url = WebhookUrl(routine);
-                            <div class="hook">
-                                <div class="row"><code class="grow ellipsis" title="@url">@url</code>
-                                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Copy(url)">Copy</MudButton>
-                                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Invalidates the old URL" OnClick="() => routine.WebhookSecret = Routine.NewSecret()">New secret</MudButton>
-                                </div>
-                                <span class="muted small">POST anything (JSON, text, form) — the body is passed to the bot. Works with GitHub, Home Assistant, IFTTT/Zapier, cron and scripts:</span>
-                                <code class="snippet">curl -X POST "@url" -H "Content-Type: application/json" -d '{"event":"test"}'</code>
-                                @if (Platform.WebhookBaseUrl?.Contains("localhost") == true)
-                                {
-                                    <span class="muted small">The desktop app only accepts webhooks from this computer. Use the web host to receive them from other machines.</span>
-                                }
-                            </div>
-                        }
-                        break;
-                    case TriggerKind.Folder:
-                        <div class="row">
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.FolderPath" Placeholder="Folder, e.g. /Users/me/Downloads/Invoices" />
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.FilePattern" Placeholder="Pattern, e.g. *.pdf" Style="width:9rem" />
-                        </div>
-                        @if (!string.IsNullOrWhiteSpace(routine.FolderPath) && !Directory.Exists(routine.FolderPath))
-                        {
-                            <span class="tiny-error">That folder doesn't exist.</span>
-                        }
-                        <span class="muted small">New and changed files (PDF, text, code…) are read and passed to the bot.</span>
-                        break;
-                    case TriggerKind.Sheet:
-                        <div class="row">
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Url" Placeholder="Spreadsheet URL, ID or name" />
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.SheetRange" Placeholder="Range, e.g. Leads!A:F (default: first tab)" Style="width:16rem" />
-                            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
-                        </div>
-                        <span class="muted small">New and edited rows (with the header row) are passed to the bot.</span>
-                        @if (_states.TryGetValue(routine.Id, out var sst))
-                        {
-                            <span class="muted small">
-                                @(sst.LastPolled is { } slp ? $"Last checked {slp:MMM d, h:mm tt}" : "Not checked yet")
-                                @if (sst.LastError is not null) { <span class="tiny-error"> · @sst.LastError</span> }
-                            </span>
-                        }
-                        break;
-                    case TriggerKind.Email:
-                        <div class="row">
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Url" Placeholder="Gmail search, e.g. in:inbox is:unread from:boss (default: in:inbox is:unread)" />
-                            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
-                        </div>
-                        <span class="muted small">New matching emails (sender, subject and text) are passed to the bot. The first check only notes what's already there.</span>
-                        break;
-                    case TriggerKind.Calendar:
-                        <div class="row">
-                            <label><MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.LeadMinutes" Style="width:5rem" /> minutes before each event</label>
-                            <label>check every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
-                        </div>
-                        <span class="muted small">The event's title, time, attendees and notes are passed to the bot — great for meeting prep.</span>
-                        break;
-                    case TriggerKind.OutlookCalendar:
-                        <div class="row">
-                            <label><MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.LeadMinutes" Style="width:5rem" /> minutes before each event</label>
-                            <label>check every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
-                        </div>
-                        <span class="muted small">
-                            From Outlook (classic) on this computer, while Outlook is open. The event's time, place, attendees and notes
-                            (without join links or passcodes) are passed to the bot. Declined and cancelled events are skipped.
-                        </span>
-                        @if (OutlookCalendarProblem() is { } ocProblem) { <span class="tiny-error">@ocProblem</span> }
-                        break;
-                    case TriggerKind.OutlookMail:
-                        <div class="row">
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Url" Placeholder="Search, e.g. from:boss or subject:proposal is:unread (default: mail you received)" />
-                            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
-                        </div>
-                        <span class="muted small">
-                            From Outlook (classic) on this computer, while Outlook is open, with the same filters as mailbox_search; every
-                            word must match. New matching emails from the last @RoutineRunner.OutlookMailNewDays days (sender, subject and
-                            text) are passed to the bot. The first check only notes what's already there. Mail left out by its markings
-                            never reaches a routine.
-                        </span>
-                        @if (OutlookMailProblem() is { } omProblem) { <span class="tiny-error">@omProblem</span> }
-                        break;
-                    case TriggerKind.Feed:
-                    case TriggerKind.PageChange:
-                        <div class="row">
-                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Url" Placeholder="@(routine.Trigger == TriggerKind.Feed ? "https://github.com/ollama/ollama/releases.atom" : "https://example.com/pricing")" />
-                            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
-                        </div>
-                        @if (_states.TryGetValue(routine.Id, out var st))
-                        {
-                            <span class="muted small">
-                                @(st.LastPolled is { } lp ? $"Last checked {lp:MMM d, h:mm tt}" : "Not checked yet")
-                                @if (st.LastError is not null) { <span class="tiny-error"> · @st.LastError</span> }
-                            </span>
-                        }
-                        break;
-                }
+                <TriggerFields Routine="routine" IsNew="_isNew" PollState="@(_states.GetValueOrDefault(routine.Id))" />
                 <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" @bind-Value="routine.Prompt" Placeholder="@PromptHint(routine)" />
+                <div class="row">
+                    <MudSwitch T="bool" Color="Color.Primary" @bind-Value="routine.QuietWhenNothingNew" Class="check" Label="Stay quiet when there's nothing new"
+                               title="Runs that find nothing new or worth telling post nothing: no chat message, chat-app message or notification" />
+                    <MudSelect T="int" Class="grow" Label="When a step needs your OK" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="routine.ApprovalWaitHours">
+                        <MudSelectItem Value="0">Skip that step</MudSelectItem>
+                        <MudSelectItem Value="1">Ask me, wait up to 1 hour</MudSelectItem>
+                        <MudSelectItem Value="4">Ask me, wait up to 4 hours</MudSelectItem>
+                        <MudSelectItem Value="12">Ask me, wait up to 12 hours</MudSelectItem>
+                        <MudSelectItem Value="24">Ask me, wait up to a day</MudSelectItem>
+                        @if (routine.ApprovalWaitHours is > 0 and not (1 or 4 or 12 or 24))
+                        {
+                            <MudSelectItem Value="@routine.ApprovalWaitHours">@($"Ask me, wait up to {routine.ApprovalWaitHours} hours")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </div>
+                @{ var teammates = State.Bots.Where(b => b.Id != _bot.Id).OrderBy(b => b.Name).ToList(); }
+                @if (teammates.Count > 0 || routine.HandOffBotId is not null)
+                {
+                    <div class="row">
+                        <MudSelect T="string" Class="grow" Label="Then hand the result to" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                   Value="@(routine.HandOffBotId ?? "")" ValueChanged="v => routine.HandOffBotId = string.IsNullOrEmpty(v) ? null : v">
+                            <MudSelectItem Value="@("")">Nobody: the result stays with @_bot.Name</MudSelectItem>
+                            @foreach (var t in teammates)
+                            {
+                                <MudSelectItem Value="@t.Id">@(string.IsNullOrWhiteSpace(t.Title) ? t.Name : $"{t.Name} ({t.Title})")</MudSelectItem>
+                            }
+                            @if (routine.HandOffBotId is { } gone && teammates.All(t => t.Id != gone))
+                            {
+                                <MudSelectItem Value="@gone">(a deleted bot)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    @if (routine.HandOffBotId is not null)
+                    {
+                        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" @bind-Value="routine.HandOffPrompt"
+                                      Placeholder="What should they do with it? e.g. Turn this into a short post for the team channel." />
+                        <span class="muted small">They work in their own chat, and that's the answer you hear about. Anything they'd send or change still needs your OK.</span>
+                    }
+                }
                 <div class="row">
                     <span class="muted small grow">@(routine.LastRun is { } lr ? $"Last run {lr:MMM d, h:mm tt}" : "Never run")</span>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_isNew || _runningRoutine is not null)" OnClick="() => RunNow(routine)">
@@ -645,6 +587,34 @@
     private List<Hearth.Core.Services.Memory> _memories = [];
     private IReadOnlyList<(ITool tool, string? reason)> _catalog = [];
 
+    private bool _pickDocs;
+    /// <summary>What a bot can be limited to: linked folders (all their files), then documents added by hand.</summary>
+    private List<(string key, string label, string detail, bool folder)> _docChoices = [];
+
+    private async Task LoadDocChoicesAsync()
+    {
+        try
+        {
+            var docs = await Documents.ListAsync();
+            var folders = await LinkedFolders.ListAsync();
+            _docChoices =
+            [
+                .. folders.Where(f => docs.Any(d => d.FolderId == f.Id))
+                    .Select(f => (DocumentStore.FolderPrefix + f.Id, Path.GetFileName(f.Path.TrimEnd('/', '\\')) is { Length: > 0 } n ? n : f.Path,
+                        $"Linked folder · {docs.Count(d => d.FolderId == f.Id)} files", true)),
+                .. docs.Where(d => d.FolderId is null).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(d => (d.Id, d.Name, $"Added {d.AddedAt:MMM d}", false)),
+            ];
+        }
+        catch { _docChoices = []; }
+    }
+
+    private void PickDoc(string key, bool on)
+    {
+        _bot!.Abilities.DocumentIds.Remove(key);
+        if (on) _bot.Abilities.DocumentIds.Add(key);
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         _isNew = Id == "new";
@@ -655,6 +625,8 @@
             ? new Bot { Emoji = "🤖", Name = "", Title = "" }
             : System.Text.Json.JsonSerializer.Deserialize<Bot>(System.Text.Json.JsonSerializer.Serialize(existing))!;
         _ownVault = !string.IsNullOrWhiteSpace(_bot.Abilities.ObsidianVault);
+        _pickDocs = _bot.Abilities.DocumentIds.Count > 0;
+        await LoadDocChoicesAsync();
         _recordProblem = Meetings.Problem();
         _outlookProblem = OutlookMail.Problem();
         _catalog = await BuiltIns.CatalogAsync(State.Settings);
@@ -789,14 +761,6 @@
     private readonly Dictionary<string, TriggerState> _states = [];
     private readonly Dictionary<string, string> _runResult = [];
 
-    private string WebhookUrl(Routine r)
-    {
-        var baseUrl = Platform.WebhookBaseUrl is { Length: > 0 } b ? b : Nav.BaseUri;
-        return $"{baseUrl.TrimEnd('/')}/hooks/{r.Id}?token={r.WebhookSecret}";
-    }
-
-    private async Task Copy(string text) => await JS.InvokeVoidAsync("hearth.copy", text);
-
     private static string PromptHint(Routine r) => r.Trigger switch
     {
         TriggerKind.Webhook => "What to do with the webhook body, e.g. /triage — or: Summarize this GitHub event and tell me if it needs action.",
@@ -834,8 +798,9 @@
                 _ => null,
             };
             result = await Routines.RunAsync(_bot!, routine, payload, CancellationToken.None);
-            if (result != "Done.") _error = $"Routine: {result}";
-            else Nav.NavigateTo($"bot/{_bot!.Id}");
+            if (result == RoutineRunner.NothingNewResult) _runResult[routine.Id] = result;
+            else if (!result.StartsWith("Done.")) _error = $"Routine: {result}";
+            else Nav.NavigateTo($"bot/{(result.StartsWith("Done. Passed to") ? routine.HandOffBotId : _bot!.Id)}");
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _runningRoutine = null; }
@@ -846,15 +811,6 @@
     private string? _recordProblem;
     private string? _outlookProblem;
 
-    /// <summary>Why the "new mail arrives in Outlook" trigger can't be used yet; null when it can.</summary>
-    private string? OutlookMailProblem() =>
-        _outlookProblem is not null ? "Outlook (classic) isn't available here"
-        : !State.Settings.OutlookMail.Enabled ? "turn on Outlook on this PC first"
-        : null;
-
-    /// <summary>Why the "Outlook event is coming up" trigger can't be used yet; null when it can.</summary>
-    private string? OutlookCalendarProblem() =>
-        OutlookMailProblem() ?? (!State.Settings.OutlookMail.Calendar ? "turn on its calendar first" : null);
     private bool _googleConnected, _microsoftConnected;
     private string _newMemory = "";
     private string _memoryFilter = "";

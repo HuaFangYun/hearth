@@ -39,13 +39,41 @@
         @if (State.Capabilities is { } caps)
         {
             <span class="caps">
-                @if (caps.Tools) { <span title="Supports tool calling">🛠</span> }
-                @if (caps.Vision) { <span title="Understands images">👁</span> }
-                @if (caps.Thinking) { <span title="Reasoning model">💡</span> }
+                @if (caps.Tools) { <span title="Supports tool calling" role="img" aria-label="Supports tool calling"><Icon Name="wrench" Size="14" /></span> }
+                @if (caps.Vision) { <span title="Understands images" role="img" aria-label="Understands images"><Icon Name="eye" Size="14" /></span> }
+                @if (caps.Thinking) { <span title="Reasoning model" role="img" aria-label="Reasoning model"><Icon Name="lightbulb" Size="14" /></span> }
             </span>
+        }
+        @if (CanCompare)
+        {
+            @if (_compareModel is null)
+            {
+                <button type="button" class="chip compare-btn" title="Ask a second model too, and compare the answers side by side" @onclick="StartCompare"><Icon Name="columns-2" Size="15" /><span class="only-desktop">Compare</span></button>
+            }
+            else
+            {
+                <span class="muted small">vs</span>
+                <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="@_compareModel" ValueChanged="(string v) => _compareModel = v" title="Second model" aria-label="Second model to compare with" T="string">
+                    @foreach (var m in State.Models.Where(x => x.Id != State.SelectedModel))
+                    {
+                        <MudSelectItem Value="@(m.Id)">@m.Id</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudIconButton Size="Size.Small" title="Stop comparing" aria-label="Stop comparing" OnClick="() => _compareModel = null"><Icon Name="x" Size="16" /></MudIconButton>
+            }
         }
     </div>
     <span class="spacer"></span>
+    @if (_conv is null && !IsCodeRoute)
+    {
+        <button type="button" class="chip temp-toggle @(_temporary ? "on" : "")" aria-pressed="@(_temporary ? "true" : "false")" title="@TemporaryHelp" @onclick="() => _temporary = !_temporary">
+            <Icon Name="message-square-dashed" Size="15" /><span class="only-desktop">Temporary</span>
+        </button>
+    }
+    else if (_conv?.Temporary == true)
+    {
+        <span class="chip temp-toggle on" title="@TemporaryHelp"><Icon Name="message-square-dashed" Size="15" /><span class="only-desktop">Temporary</span></span>
+    }
     @if (Members.Count > 0)
     {
         <a class="chat-members" href="@(Members.Count == 1 ? $"bots/{Members[0].Id}" : "bots")" title="@string.Join(", ", Members.Select(m => m.Name))">
@@ -105,8 +133,8 @@
     </div>
 }
 
-<section class="chat" @ref="_scroller">
-    @if (_conv is { Messages.Count: 0 } && Members.Count > 0 && !IsCodeRoute)
+<section class="chat @(EmptyStart ? "is-empty" : "")" @ref="_scroller">
+    @if (BotWelcome)
     {
         <div class="welcome">
             <div class="welcome-avatars">
@@ -114,12 +142,6 @@
             </div>
             <h1>@(Members.Count == 1 ? Members[0].Name : _conv.Title)</h1>
             <p class="muted">@(Members.Count == 1 ? Members[0].Title : string.Join(" · ", Members.Select(m => $"{m.Name} ({m.Title})")))</p>
-            <div class="suggestions">
-                @foreach (var s in BotSuggestions())
-                {
-                    <button class="suggestion" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
-                }
-            </div>
         </div>
     }
     else if (IsCodeRoute && (_conv is null || _conv.Messages.Count == 0))
@@ -129,15 +151,6 @@
             else { <div class="welcome-logo"><Icon Name="terminal" Size="26" /></div> }
             <h1>@(_conv?.Code is { } c ? (Members.Count == 1 ? $"{Members[0].Name} · {c.Name}" : c.Name) : "Code")</h1>
             <p class="muted">@(_conv is null ? "Pick a project folder above to start." : "Ask for a change, a fix or an explanation. Try Plan only first for bigger jobs.")</p>
-            @if (_conv is not null)
-            {
-                <div class="suggestions">
-                    @foreach (var s in CodeSuggestions)
-                    {
-                        <button class="suggestion" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
-                    }
-                </div>
-            }
         </div>
     }
     else if (_conv is null || _conv.Messages.Count == 0)
@@ -145,11 +158,23 @@
         <div class="welcome">
             <div class="welcome-logo flame"><img src="_content/Hearth.UI/hearth-flame.png" alt="" /></div>
             <h1>@Greeting</h1>
+            @if (_temporary)
+            {
+                <p class="muted">Temporary chat: it isn't saved, and nothing is learned from it.</p>
+            }
             @if (State.FallbackNotice is not null)
             {
                 <div class="connect-help"><strong>Using your backup server.</strong> <p>@State.FallbackNotice</p></div>
             }
-            @if (State.ModelError is not null)
+            @if (State.NoModelsInstalled && !State.LoadingModels && State.Settings.ActiveProvider.Kind == ProviderKind.Ollama)
+            {
+                <div class="connect-help">
+                    <strong>Ollama is running, but it has no models yet.</strong>
+                    <p class="plain">Download one to start chatting.</p>
+                    <ModelDownloader Server="State.Settings.ActiveProvider" />
+                </div>
+            }
+            else if (State.ModelError is not null)
             {
                 <div class="connect-help">
                     <strong>Can't reach your model server.</strong>
@@ -163,23 +188,15 @@
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="settings">Open settings</MudButton>
                 </div>
             }
-            else
-            {
-                <div class="suggestions">
-                    @foreach (var s in Suggestions)
-                    {
-                        <button class="suggestion" @onclick="() => Send(new ComposerInput(s.prompt, [], []))">
-                            <Icon Name="@s.icon" Size="17" /> @s.label
-                        </button>
-                    }
-                </div>
-                <a class="teach-link" href="teach"><Icon Name="lightbulb" Size="15" /> How to teach Hearth</a>
-            }
         </div>
     }
     else
     {
         <div class="messages">
+            @if (_conv.Temporary)
+            {
+                <div class="temp-note" role="note"><Icon Name="message-square-dashed" Size="15" /><span>Temporary chat. It isn't saved, nothing is learned from it, and it's gone when you leave it.</span></div>
+            }
             @for (var i = 0; i < _conv.Messages.Count; i++)
             {
                 var m = _conv.Messages[i];
@@ -218,18 +235,55 @@
                             @foreach (var w in work)
                             {
                                 var wi = _conv.Messages.IndexOf(w);
-                                <MessageView @key="w.Id" Message="w" Conv="_conv" IsLast="false" Busy="Busy" OnRegenerate="Regenerate" OnEdit="text => EditAndResend(wi, text)" />
+                                <MessageView @key="w.Id" Message="w" Conv="_conv" IsLast="false" Busy="Busy" OnRegenerate="Regenerate" OnEdit="text => EditAndResend(wi, text)" OnVersion="d => SwitchVersion(wi, d)" />
                             }
                         </div>
                     </details>
                 }
+                else if (m.Compare && m.Versions is { Count: > 0 })
+                {
+                    @* Two models' answers side by side, until one is picked (the other stays as a version: ‹ 1/2 ›). *@
+                    <div class="compare" role="group" aria-label="Answers to compare" @key="@("cmp-" + m.Id)">
+                        @foreach (var v in MessageVersions.All(m))
+                        {
+                            var number = MessageVersions.Number(v);
+                            var shown = ReferenceEquals(v, m);
+                            <div class="compare-col">
+                                <div class="compare-head">
+                                    <b class="ellipsis">@(v.Model ?? "Model")</b>
+                                    @if (!Busy) { <button type="button" class="chip" title="Carry on with this answer" @onclick="() => KeepCompared(index, number)">Keep this one</button> }
+                                </div>
+                                <MessageView Message="v" Conv="@(shown ? _conv : null)" IsLast="false" Busy="true" />
+                            </div>
+                        }
+                    </div>
+                }
+                else if (_comparing is not null && index == _conv.Messages.Count - 1 && m.Role == ChatRole.Assistant)
+                {
+                    @* The second model's answer, streaming: shown next to the first one below. *@
+                }
                 else
                 {
                     <MessageView @key="m.Id" Message="m" Conv="_conv" IsLast="index == _conv.Messages.Count - 1" Busy="Busy"
-                                 OnRegenerate="Regenerate" OnEdit="text => EditAndResend(index, text)" OnDraft="SetDraft" />
+                                 OnRegenerate="Regenerate" OnEdit="text => EditAndResend(index, text)" OnDraft="SetDraft" OnVersion="d => SwitchVersion(index, d)" />
                 }
             }
-            @if (Busy && _conv.Messages.LastOrDefault() is { Role: ChatRole.User } || Busy && _conv.Messages.LastOrDefault() is { Notice: not null, Content.Length: 0, IsStreaming: false, ToolCalls.Count: 0 })
+            @if (_comparing is { } first)
+            {
+                var second = _conv.Messages.LastOrDefault() is { Role: ChatRole.Assistant } l ? l : null;
+                <div class="compare" role="group" aria-label="Answers to compare">
+                    <div class="compare-col">
+                        <div class="compare-head"><b class="ellipsis">@(first.Model ?? "Model")</b></div>
+                        <MessageView Message="first" IsLast="false" Busy="true" />
+                    </div>
+                    <div class="compare-col">
+                        <div class="compare-head"><b class="ellipsis">@(second?.Model ?? _comparingWith)</b></div>
+                        @if (second is not null) { <MessageView Message="second" IsLast="false" Busy="true" /> }
+                        else { <div class="pending-reply"><span class="pending-dot"></span><span>@($"Asking {_comparingWith}…")</span></div> }
+                    </div>
+                </div>
+            }
+            else if (Busy && _conv.Messages.LastOrDefault() is { Role: ChatRole.User } || Busy && _conv.Messages.LastOrDefault() is { Notice: not null, Content.Length: 0, IsStreaming: false, ToolCalls.Count: 0 })
             {
                 // Before the first reply appears (the lead deciding who takes it): show that something is happening.
                 var lead = Members.FirstOrDefault(b => b.IsCoordinator) ?? Members.FirstOrDefault();
@@ -294,11 +348,56 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => StartOnPlan(CodePermissionMode.AcceptEdits)">Go ahead, accept edits</MudButton>
     </div>
 }
+@if (_conv is not null && Runs.Queued(_conv.Id) is { Count: > 0 } queued)
+{
+    var cid = _conv.Id;
+    <div class="queued" role="status" aria-label="Messages waiting to send">
+        @foreach (var q in queued)
+        {
+            var item = q;
+            <div class="queued-item">
+                <Icon Name="clock" Size="14" />
+                <span class="ellipsis" title="@item.Content">@(item.Content.Length > 0 ? item.Content : "Attachment")</span>
+                <button type="button" title="Edit it in the message box" aria-label="Edit the waiting message" @onclick="() => EditQueued(cid, item.Id)"><Icon Name="pencil" Size="14" /></button>
+                <button type="button" title="Don't send it" aria-label="Remove the waiting message" @onclick="() => Runs.Unqueue(cid, item.Id)"><Icon Name="x" Size="14" /></button>
+            </div>
+        }
+        <span class="muted small">@(queued.Count == 1 ? "Sends when this reply finishes." : "Sent one at a time, as each reply finishes.")</span>
+    </div>
+}
 @if (!(IsCodeRoute && _conv is null))
 {
-<Composer @ref="_composer" Busy="Busy" OnSend="Send" OnStop="Stop" Members="Members" OnTalk="ToggleTalk" Talking="Live.Active" />
+<Composer @ref="_composer" Busy="Busy" CanQueue="_conv is not null" Temporary="@(_temporary || _conv?.Temporary == true)" OnSend="Send" OnStop="Stop" Members="Members" OnTalk="ToggleTalk" Talking="Live.Active" />
 }
-<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">🔒 Outlook content: local models only · </span>}@(Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model") ·@State.Settings.ActiveProvider.Name · @(Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" })</div>
+@* Starter prompts sit under the message box on an empty chat, as on Claude and Grok. *@
+@if (EmptyStart)
+{
+    <div class="starters">
+        @if (BotWelcome)
+        {
+            @foreach (var s in BotSuggestions())
+            {
+                <button class="starter" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
+            }
+        }
+        else if (IsCodeRoute)
+        {
+            @foreach (var s in CodeSuggestions)
+            {
+                <button class="starter" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
+            }
+        }
+        else if (State.ModelError is null)
+        {
+            @foreach (var s in Suggestions)
+            {
+                <button class="starter" @onclick="() => Send(new ComposerInput(s.prompt, [], []))"><Icon Name="@s.icon" Size="16" /> @s.label</button>
+            }
+            <a class="teach-link" href="teach"><Icon Name="lightbulb" Size="15" /> How to teach Hearth</a>
+        }
+    </div>
+}
+<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">@("🔒 Outlook content: local models only · ")</span>}@FooterText</div>
 
 @code {
     [Parameter] public string? Id { get; set; }
@@ -392,6 +491,14 @@
         _ => "Good evening.",
     };
 
+    /// <summary>"Runs on your own hardware · Ollama · Regular mode" under the message box (one string, so Razor keeps every space).</summary>
+    private string FooterText => string.Join(" · ",
+        Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model",
+        State.Settings.ActiveProvider.Name,
+        Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" });
+    /// <summary>A new, empty chat: the greeting, message box and starter prompts sit together mid-page.</summary>
+    private bool EmptyStart => (_conv is null || _conv.Messages.Count == 0) && !(IsCodeRoute && _conv is null);
+    private bool BotWelcome => _conv is { Messages.Count: 0 } && Members.Count > 0 && !IsCodeRoute;
     private bool IsCodeRoute => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] is var p && (p == "code" || p.StartsWith("code/"));
 
     private static readonly string[] CodeSuggestions =
@@ -439,6 +546,7 @@
             else _codeSetup = false;
         }
         if (_conv is not null && _conv.Id == Id) return; // same chat (e.g. after first-message navigation)
+        await LeaveTemporaryAsync();
         if (Id is not null) _codeSetup = false;
         if (Live.Active) await Live.StopAsync();
 
@@ -479,26 +587,25 @@
 
     private async Task Send(ComposerInput input)
     {
-        if (Busy) return;
         _codeSetup = false;
         var imagine = input.Text.StartsWith("/imagine", StringComparison.OrdinalIgnoreCase) && State.CanImagine;
         if (!imagine && State.SelectedModel is null) return;
+        if (Busy)
+        {
+            // Typed while it's answering: sent when the reply finishes (pictures to draw wait in the message box).
+            if (imagine || _conv is null) { await SetDraft(input.Text); return; }
+            Runs.Enqueue(_conv, NewMessage(input), Options(_conv));
+            return;
+        }
         if (_conv is null)
         {
-            _conv = new Conversation { PersonaId = State.PersonaId, Model = State.SelectedModel };
+            _conv = new Conversation { PersonaId = State.PersonaId, Model = State.SelectedModel, Temporary = _temporary };
+            _temporary = false;
             await Store.SaveAsync(_conv);
             Nav.NavigateTo($"c/{_conv.Id}");
         }
         _conv.PersonaId = State.PersonaId;
-        var message = new ChatMessage { Role = ChatRole.User, Content = input.Text, Images = input.Images, UntrustedSource = input.UntrustedSource };
-        foreach (var doc in input.Docs)
-        {
-            message.AttachedFiles.Add(doc.Name);
-            message.AttachmentText += doc.Indexed
-                ? $"\n[{doc.Name} was added to the document library; use search_documents to read it]\n"
-                : $"\n--- {doc.Name} ---\n{doc.Text}\n";
-        }
-        _conv.Messages.Add(message);
+        _conv.Messages.Add(NewMessage(input));
         _forceScroll = true;
 
         if (imagine)
@@ -511,14 +618,33 @@
         await Generate();
     }
 
-    private async Task Generate()
+    private ChatMessage NewMessage(ComposerInput input)
+    {
+        var message = new ChatMessage { Role = ChatRole.User, Content = input.Text, Images = input.Images, UntrustedSource = input.UntrustedSource };
+        foreach (var doc in input.Docs)
+        {
+            message.AttachedFiles.Add(doc.Name);
+            message.AttachmentText += doc.Indexed
+                ? $"\n[{doc.Name} was added to the document library; use search_documents to read it]\n"
+                : $"\n--- {doc.Name} ---\n{doc.Text}\n";
+        }
+        return message;
+    }
+
+    /// <summary>How to reply, from the options in the message box (code sessions always work with tools).</summary>
+    private SendOptions Options(Conversation conv) =>
+        new(State.SelectedModel ?? "", State.Think, State.DeepSearch && State.CanSearch, State.UseTools || conv.Code is not null);
+
+    private async Task Generate(bool compare = true)
     {
         if (_conv is null || State.SelectedModel is null) return;
         var conv = _conv;
-        // Code sessions always work with tools.
-        var options = new SendOptions(State.SelectedModel, State.Think, State.DeepSearch && State.CanSearch, State.UseTools || conv.Code is not null);
+        var options = Options(conv);
+        var start = conv.Messages.Count;
         try { await Runs.ReplyAsync(conv, options); }
         catch (InvalidOperationException) { return; } // already working (e.g. started on another device)
+        if (compare && CompareModel is { } other && conv.BotIds.Count == 0 && conv.Code is null)
+            await CompareAsync(conv, start, options with { Model = other });
 
         var last = conv.Messages.LastOrDefault();
         if (State.Settings.Voice.AutoReadAloud && !Live.Active && last is { Role: ChatRole.Assistant, Error: null, Content.Length: > 0 })
@@ -554,19 +680,109 @@
 
     private void Stop() => Runs.Stop(_conv?.Id);
 
+    /// <summary>A new answer to the last question. The old answer is kept as an earlier version (‹ 1/2 ›).</summary>
     private async Task Regenerate()
     {
         if (_conv is null || Busy) return;
-        if (_conv.Messages.LastOrDefault() is { Role: ChatRole.Assistant } last) _conv.Messages.Remove(last);
-        await Generate();
+        var conv = _conv;
+        var old = conv.Messages.LastOrDefault() is { Role: ChatRole.Assistant } last ? last : null;
+        if (old is not null) conv.Messages.Remove(old);
+        var start = conv.Messages.Count;
+        await Generate(compare: false);
+        if (old is null || !IsAnswer(old)) return; // an error or a notice isn't worth keeping
+        if (Replies(conv, start).LastOrDefault() is { } fresh) MessageVersions.Adopt(fresh, old, []);
+        else conv.Messages.Insert(Math.Min(start, conv.Messages.Count), old); // no new answer: put the old one back
+        await Store.SaveAsync(conv);
     }
 
+    /// <summary>Sends an edited question. The original, and everything after it, is kept as an earlier version.</summary>
     private async Task EditAndResend(int index, string text)
     {
         if (_conv is null || Busy) return;
-        _conv.Messages[index].Content = text;
-        _conv.Messages.RemoveRange(index + 1, _conv.Messages.Count - index - 1);
+        var edited = MessageVersions.CopyForEdit(_conv.Messages[index]);
+        edited.Content = text;
+        MessageVersions.Replace(_conv, index, edited);
         await Generate();
+    }
+
+    private async Task SwitchVersion(int index, int delta)
+    {
+        if (_conv is null || Busy || !MessageVersions.Step(_conv, index, delta)) return;
+        await Store.SaveAsync(_conv);
+    }
+
+    private static bool IsAnswer(ChatMessage m) =>
+        m is { Role: ChatRole.Assistant, Error: null } && (m.Content.Length > 0 || m.ToolCalls.Count > 0 || m.GeneratedImages.Count > 0);
+
+    /// <summary>The answers one reply produced: from <paramref name="start"/> up to the next message from the user.</summary>
+    private static List<ChatMessage> Replies(Conversation conv, int start) =>
+        conv.Messages.Skip(start).TakeWhile(m => m.Role != ChatRole.User).Where(m => IsAnswer(m) && !m.Behind).ToList();
+
+    // ---- Compare two models ----
+
+    private string? _compareModel;
+    /// <summary>While the second model answers: the first model's answer (out of the chat meanwhile) and who's next.</summary>
+    private ChatMessage? _comparing;
+    private string _comparingWith = "";
+
+    private bool CanCompare => !IsCodeRoute && Members.Count == 0 && State.Models.Count > 1;
+    private string? CompareModel => CanCompare && _compareModel is { } c && c != State.SelectedModel && State.Models.Any(m => m.Id == c) ? c : null;
+
+    private void StartCompare() => _compareModel = State.Models.FirstOrDefault(m => m.Id != State.SelectedModel)?.Id;
+
+    /// <summary>
+    /// Asks the second model the same question. Its answer becomes version 2 of the first one, and the two show side by
+    /// side until one is picked. The models answer one after the other, so each gets the computer to itself.
+    /// </summary>
+    private async Task CompareAsync(Conversation conv, int start, SendOptions options)
+    {
+        if (Replies(conv, start) is not [var first] || !ReferenceEquals(conv.Messages[^1], first)) return; // a queued message went out meanwhile
+        var at = conv.Messages.Count - 1;
+        conv.Messages.RemoveAt(at);
+        _comparing = first;
+        _comparingWith = options.Model;
+        try
+        {
+            try { await Runs.ReplyAsync(conv, options); }
+            catch (InvalidOperationException) { }
+            if (Replies(conv, at).LastOrDefault() is { } second)
+            {
+                MessageVersions.Adopt(second, first, []);
+                second.Compare = true;
+            }
+            else conv.Messages.Insert(Math.Min(at, conv.Messages.Count), first); // it couldn't answer: keep the first
+            await Store.SaveAsync(conv);
+        }
+        finally
+        {
+            _comparing = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    /// <summary>Carries on with the chosen answer; the other stays as a version.</summary>
+    private async Task KeepCompared(int index, int number)
+    {
+        if (_conv is null || Busy) return;
+        if (MessageVersions.Number(_conv.Messages[index]) != number) MessageVersions.Switch(_conv, index, number);
+        foreach (var v in MessageVersions.All(_conv.Messages[index])) v.Compare = false;
+        await Store.SaveAsync(_conv);
+    }
+
+    // ---- Waiting messages and temporary chats ----
+
+    private async Task EditQueued(string convId, string messageId)
+    {
+        if (Runs.Unqueue(convId, messageId) is { } m) await SetDraft(m.Content);
+    }
+
+    private bool _temporary;
+    private const string TemporaryHelp = "Temporary chat: not saved, not in chat search, and nothing is learned from it";
+
+    /// <summary>Leaving a temporary chat deletes it (unless it's still answering).</summary>
+    private async Task LeaveTemporaryAsync()
+    {
+        if (_conv is { Temporary: true } temp && !Runs.IsRunning(temp.Id)) await Store.DeleteAsync(temp.Id);
     }
 
     private async Task NewChat()
@@ -741,6 +957,7 @@
         Store.Saved -= OnSavedElsewhere;
         Live.Changed -= OnLiveChanged;
         _ = Live.StopAsync();
+        _ = LeaveTemporaryAsync();
         base.Dispose();
     }
 }

@@ -22,6 +22,7 @@ This wiki has two halves:
 | Get more out of a chat (Think, DeepSearch, tools, voice) | [Chatting](Chatting.md) |
 | Build a team of AI helpers | [Bots](Bots.md) |
 | Have bots work on their own on a schedule or event | [Routines and triggers](Routines-and-Triggers.md) |
+| Chain steps: sum up, check, ask you, then send | [Workflows](Workflows.md) |
 | Put Hearth on your phone | [Phone and notifications](Phone-and-Notifications.md) |
 | Run it on a server, always on | [Installation and hosting](Admin-Installation-and-Hosting.md) |
 | Decide what bots may do without asking | [Security and permissions](Admin-Security-and-Permissions.md) |
@@ -33,18 +34,19 @@ This wiki has two halves:
 3. [Chatting](Chatting.md)
 4. [Bots and teams](Bots.md)
 5. [Routines and triggers](Routines-and-Triggers.md)
-6. [Inbox: Overview, heartbeat, tasks and usage](Inbox-and-Tasks.md)
-7. [Code sessions](Code-Sessions.md)
-8. [Other AI agents (Claude Code, Hermes, Codex…)](Other-Agents.md)
-9. [Skills and teaching by showing](Skills.md)
-10. [Memory and teaching Hearth](Memory-and-Teaching.md)
-11. [Documents and files](Documents-and-Files.md)
-12. [Notes and meetings: Obsidian vaults and meeting recording](Notes-and-Meetings.md)
-13. [Voice and images](Voice-and-Images.md)
-14. [Daily routines: morning brief, check-ins, self-check](Daily.md)
-15. [Phone and notifications](Phone-and-Notifications.md)
-16. [Chat apps: Telegram, Discord, Slack, Signal, iMessage](Chat-Apps.md)
-17. [Google, Microsoft 365 and the bot inbox](Google-Microsoft-and-Email.md)
+6. [Workflows: steps that run in order](Workflows.md)
+7. [Inbox: Overview, heartbeat, tasks and usage](Inbox-and-Tasks.md)
+8. [Code sessions](Code-Sessions.md)
+9. [Other AI agents (Claude Code, Hermes, Codex…)](Other-Agents.md)
+10. [Skills and teaching by showing](Skills.md)
+11. [Memory and teaching Hearth](Memory-and-Teaching.md)
+12. [Documents and files](Documents-and-Files.md)
+13. [Notes and meetings: Obsidian vaults and meeting recording](Notes-and-Meetings.md)
+14. [Voice and images](Voice-and-Images.md)
+15. [Daily routines: morning brief, check-ins, self-check](Daily.md)
+16. [Phone and notifications](Phone-and-Notifications.md)
+17. [Chat apps: Telegram, Discord, Slack, Signal, iMessage](Chat-Apps.md)
+18. [Google, Microsoft 365 and the bot inbox](Google-Microsoft-and-Email.md)
 
 ## Admin guide
 

@@ -1,0 +1,23 @@
+@* Pick one of your bots, shown by name and role. *@
+<MudSelect T="string" Class="grow" Label="@Label" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="@(Value ?? "")" ValueChanged="Pick" ToStringFunc="Describe">
+    @if (Value is null) { <MudSelectItem Value="@("")">Pick a bot</MudSelectItem> }
+    @foreach (var b in Bots.OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase))
+    {
+        <MudSelectItem Value="@b.Id">@Describe(b.Id)</MudSelectItem>
+    }
+    @if (Value is { } gone && Bots.All(b => b.Id != gone)) { <MudSelectItem Value="@gone">(a deleted bot)</MudSelectItem> }
+</MudSelect>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Bot> Bots { get; set; } = [];
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "Bot";
+
+    private Task Pick(string value) => ValueChanged.InvokeAsync(string.IsNullOrEmpty(value) ? null : value);
+
+    // The bots can arrive after the first render, so the shown text comes from here rather than the items.
+    private string Describe(string? id) => Bots.FirstOrDefault(b => b.Id == id) is { } b
+        ? $"{b.Emoji} {(string.IsNullOrWhiteSpace(b.Title) ? b.Name : $"{b.Name} ({b.Title})")}"
+        : string.IsNullOrEmpty(id) ? "Pick a bot" : "(a deleted bot)";
+}

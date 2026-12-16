@@ -1,0 +1,47 @@
+@* Where a workflow goes after a check or an "Ask me first" step: on, stop, or skip ahead (never back). *@
+<MudSelect T="string" Label="@Label" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="@Current" ValueChanged="Pick" ToStringFunc="Describe">
+    <MudSelectItem Value="@Continue">@Describe(Continue)</MudSelectItem>
+    <MudSelectItem Value="@Stop">@Describe(Stop)</MudSelectItem>
+    @for (var j = Index + 2; j < Steps.Count; j++)
+    {
+        var value = GoTo + Steps[j].Id;
+        <MudSelectItem Value="@value">@Describe(value)</MudSelectItem>
+    }
+    @if (Jump == StepJump.GoTo && !Later) { <MudSelectItem Value="@Current">@Describe(Current)</MudSelectItem> }
+</MudSelect>
+
+@code {
+    private const string Continue = "continue", Stop = "stop", GoTo = "goto:";
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<WorkflowStep> Steps { get; set; } = [];
+    /// <summary>Where the step this is for sits.</summary>
+    [Parameter] public int Index { get; set; }
+    [Parameter] public StepJump Jump { get; set; }
+    [Parameter] public string? Target { get; set; }
+    [Parameter] public EventCallback<(StepJump jump, string? target)> Changed { get; set; }
+
+    private bool Later => Target is { } t && Steps.ToList().FindIndex(s => s.Id == t) > Index + 1;
+
+    private string Current => Jump switch
+    {
+        StepJump.Stop => Stop,
+        StepJump.GoTo => GoTo + Target,
+        _ => Continue,
+    };
+
+    private string Describe(string? value)
+    {
+        if (value == Continue) return Index >= Steps.Count - 1 ? "Finish (it's the last step)" : "Carry on to the next step";
+        if (value == Stop) return "End the run here";
+        var j = value?.StartsWith(GoTo) == true ? Steps.ToList().FindIndex(s => s.Id == value[GoTo.Length..]) : -1;
+        return j > Index + 1 ? $"Skip to step {j + 1}: {Steps[j].Name}" : "(not a later step: pick again)";
+    }
+
+    private Task Pick(string value) => Changed.InvokeAsync(value switch
+    {
+        Stop => (StepJump.Stop, null),
+        _ when value.StartsWith(GoTo) && value.Length > GoTo.Length => (StepJump.GoTo, value[GoTo.Length..]),
+        _ => (StepJump.Continue, null),
+    });
+}

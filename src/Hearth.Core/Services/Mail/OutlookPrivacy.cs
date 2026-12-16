@@ -79,6 +79,13 @@ public static class OutlookPrivacy
         "service). Use a model on this computer or your network for this bot, or start a new chat. (Connections → " +
         "Microsoft → Outlook on this PC → Only local models.)";
 
+    /// <summary>The error when work holding Outlook content would hand a job to another agent (Claude Code, Copilot…).</summary>
+    public static string AgentBlocked(string agent) =>
+        $"This chat has content from Outlook on this PC, which stays on local models, so it wasn't handed to {agent}: other " +
+        "agents run on their own vendors' models, which Hearth can't hold to this computer. Tell the user: start the job " +
+        "from a new chat without Outlook content, or from Bots → Other agents. (Connections → Microsoft → Outlook on this " +
+        "PC → Only local models.)";
+
     private sealed class Restore(Scope? previous) : IDisposable
     {
         public void Dispose() => Current.Value = previous;
