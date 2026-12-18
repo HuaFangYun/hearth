@@ -15,17 +15,21 @@
             {
                 <div class="thumb">
                     <img src="@img.DataUrl" alt="@img.FileName" />
-                    <button title="Remove" @onclick="() => _images.Remove(img)">✕</button>
+                    <button title="Remove" @onclick="() => Remove(img)">✕</button>
                 </div>
             }
             @foreach (var doc in _docs)
             {
                 <div class="file-chip removable" title="@(doc.Indexed ? "Large file: added to your document library" : "Included in the message")">
                     <Icon Name="file-text" Size="14" /> @doc.Name @(doc.Indexed ? "· library" : "")
-                    <button title="Remove" @onclick="() => _docs.Remove(doc)">✕</button>
+                    <button title="Remove" @onclick="() => Remove(doc)">✕</button>
                 </div>
             }
         </div>
+    }
+    @if (HasScreen && ScreenNote is { } note)
+    {
+        <div class="composer-status" role="status">@note</div>
     }
     @if (_status is not null)
     {
@@ -158,6 +162,8 @@
     /// <summary>A temporary chat: long files go in the message (cut to fit), never into the document library.</summary>
     [Parameter] public bool Temporary { get; set; }
     [Parameter] public EventCallback<ComposerInput> OnSend { get; set; }
+    /// <summary><see cref="HasScreen"/> may have changed.</summary>
+    [Parameter] public EventCallback ScreenChanged { get; set; }
     [Parameter] public EventCallback OnStop { get; set; }
     [Parameter] public EventCallback OnTalk { get; set; }
     [Parameter] public bool Talking { get; set; }
@@ -271,7 +277,32 @@
     private string _beforeVoice = "";
     private readonly List<ImageAttachment> _images = [];
     private readonly List<AttachedDoc> _docs = [];
+    /// <summary>The pictures that came from the screen. A picture the user attached can look the same, so by reference.</summary>
+    private readonly HashSet<ImageAttachment> _screens = new(ReferenceEqualityComparer.Instance);
     private DotNetObjectReference<Composer>? _ref;
+
+    /// <summary>The message being written has a picture of the screen.</summary>
+    public bool HasScreen => _images.Any(_screens.Contains) || _docs.Any(d => d.FromScreen);
+
+    private Task Remove(ImageAttachment image) { _images.Remove(image); return ScreenChanged.InvokeAsync(); }
+    private Task Remove(AttachedDoc doc) { _docs.Remove(doc); return ScreenChanged.InvokeAsync(); }
+
+    /// <summary>Where the picture of the screen will go, and what would stop it being answered.</summary>
+    private string? ScreenNote
+    {
+        get
+        {
+            var s = State.Settings;
+            var localOnly = s.Desktop.ScreenToLocalModelsOnly;
+            var server = s.ActiveProvider;
+            if (localOnly && !Personas.IsLocal(server) && !s.FallbackProviderIds.Any(id => s.Providers.FirstOrDefault(p => p.Id == id) is { } p && Personas.IsLocal(p)))
+                return $"🔒 Pictures of your screen go only to local models, and {server.Name} is a cloud service. Choose a server on this " +
+                       "computer or your network in Settings → Models, or change this in Settings → Desktop app.";
+            if (State.Capabilities is { Vision: false } && string.IsNullOrWhiteSpace(s.ModelRouting.VisionModel) && !_docs.Any(d => d.FromScreen))
+                return $"{State.SelectedModel} can't see pictures. Choose a model that can, such as a vision model.";
+            return localOnly ? "🔒 This picture goes only to local models." : null;
+        }
+    }
 
     private string Placeholder => Busy && CanQueue ? "Type your next message. It sends when this reply finishes."
         : Members.Count > 1 && State.SelectedModel is not null
@@ -333,6 +364,30 @@
         StateHasChanged();
     }
 
+    /// <summary>A picture the user took of part of the screen, with the text in it when that can be read on this computer.</summary>
+    public async Task AddScreenAsync(ScreenPicture picture)
+    {
+        if (_images.Count >= 10) { _error = "A message can have up to 10 pictures."; StateHasChanged(); return; }
+        _error = null;
+        var image = new ImageAttachment(picture.FileName, "image/jpeg", Convert.ToBase64String(picture.Jpeg));
+        _screens.Add(image);
+        _images.Add(image);
+        StateHasChanged();
+        await ScreenChanged.InvokeAsync();
+        await JS.InvokeVoidAsync("hearth.focus", _textarea);
+        if (!Ocr.Available) return;
+        _status = "Reading the text in the picture…";
+        StateHasChanged();
+        try
+        {
+            // From the full-size picture: small text is lost in the one sized for the model.
+            var seen = await Ocr.ReadAsync(picture.FullSize, "screen.png");
+            if (seen.Length > 10 && _images.Contains(image)) _docs.Add(new AttachedDoc(picture.FileName + " (text in the image)", seen, Indexed: false, FromScreen: true));
+        }
+        catch { /* the picture itself is still attached */ }
+        finally { _status = null; StateHasChanged(); }
+    }
+
     private async Task Submit()
     {
         if (_listening) await ToggleVoice();
@@ -350,9 +405,10 @@
             _error = problems.Count > 0 ? string.Join(" ", problems) : null;
             _status = null;
         }
-        var input = new ComposerInput(_text.Trim(), _images.ToList(), _docs.ToList(), untrusted);
+        var input = new ComposerInput(_text.Trim(), _images.ToList(), _docs.ToList(), untrusted, HasScreen);
         _text = "";
         _images.Clear();
+        _screens.Clear();
         _docs.Clear();
         await JS.InvokeVoidAsync("hearth.resetComposer", _textarea);
         await OnSend.InvokeAsync(input);

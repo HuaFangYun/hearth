@@ -83,6 +83,22 @@ On a new chat, click **Temporary** (top right) before you send. A temporary chat
 panel or chat search, and nothing is learned from it. It's deleted when you leave it. Long files you add go into the
 message (cut to fit) instead of your [Documents](Documents-and-Files.md).
 
+## Ask about your screen
+
+In the Windows desktop app, press **Alt+Shift+H** in any app. The screen freezes and dims: drag over the part you want,
+or click for the whole screen. **Esc** or a right-click cancels. Hearth opens a new chat with the picture in the message
+box; type your question and send. (An open temporary chat takes the picture itself.)
+
+Hearth captures nothing until you press the shortcut, and sends nothing until you press **Send**.
+
+- **Use a model that can see pictures.** If [Tesseract](https://github.com/tesseract-ocr/tesseract) is installed in its
+  usual folder, Hearth also reads the text in the picture on this computer and adds it to the message.
+- **Local models only.** Anything could be on your screen, so a chat with one of these pictures goes only to models on
+  this computer or your network ([details](Admin-Security-and-Permissions.md#pictures-of-your-screen-stay-on-local-models)).
+  Screenshots you attach or paste yourself aren't covered.
+- **Settings → Desktop app** changes the shortcut or turns it off. You can also right-click the flame by the clock and
+  choose **Ask about the screen**.
+
 ## Chatting with bots
 
 - **One bot**: click its avatar under the search box (or in **Bots**). The chat header shows its name.

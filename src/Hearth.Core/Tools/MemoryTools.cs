@@ -24,12 +24,13 @@ public sealed class SaveMemoryTool(MemoryStore store) : ITool
         // Bots keep their own memory; facts about the user are also shared when the bot is allowed to share.
         var aboutUser = args.Bool("about_user");
         var shared = ctx.Bot is null || (aboutUser && ctx.Bot.Memory.ShareWhatItLearns);
-        // What's learned in a chat with Outlook content stays with the bot: shared memory reaches every bot and model.
-        if (shared && ctx.Conversation.HasOutlookContent && ctx.Settings.OutlookMail.LocalModelsOnly)
+        // What's learned in a chat with Outlook content or a picture of the screen stays with the bot: shared memory
+        // reaches every bot and model.
+        if (shared && Services.Mail.OutlookPrivacy.KeepsLocal(ctx.Settings, ctx.Conversation))
         {
             if (ctx.Bot is null)
-                return ToolResult.Error("Not saved: this chat has content from Outlook on this PC, and memories from it would be shared " +
-                    "with every bot and model. The user can add it on the Memory page if they want it remembered.");
+                return ToolResult.Error($"Not saved: this chat has {(ctx.Conversation.HasOutlookContent ? "content from Outlook on this PC" : "a picture of the user's screen")}, " +
+                    "and memories from it would be shared with every bot and model. The user can add it on the Memory page if they want it remembered.");
             shared = false;
         }
         var scope = shared ? null : ctx.Bot!.Id;
@@ -119,6 +120,8 @@ public sealed class ReadPastChatTool(ConversationStore store) : ITool
     {
         var c = await store.GetAsync((args.Str("id") ?? "").Trim('[', ']', ' '));
         if (c is null || (ctx.Bot is not null && !c.BotIds.Contains(ctx.Bot.Id))) return ToolResult.Error("No chat with that id that you can read.");
+        if (c.HasScreenContent && ctx.Settings.Desktop.ScreenToLocalModelsOnly)
+            return ToolResult.Error("That chat has a picture of the user's screen, so other chats can't read it. The user can open it themselves.");
         if (c.HasOutlookContent)
         {
             // It holds Outlook content: only for a local model, and this chat then holds some too.

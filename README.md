@@ -46,6 +46,8 @@ Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push
 - Type while it answers: the next message waits and sends itself when the reply finishes
 - **Compare** two models side by side and keep the better answer
 - **Temporary chats**: not saved, not searchable, nothing learned
+- **Ask about your screen** (Windows desktop app): press Alt+Shift+H in any app, drag over part of the screen and ask.
+  These chats use only local models by default ([guide](docs/wiki/Chatting.md#ask-about-your-screen))
 - **Saved prompts** on `/` with `{{blanks}}` (Tab to the next) and `{{date}}`-style fill-ins; keyboard shortcuts
   (Ctrl+/ lists them)
 - **Think** toggle: native Ollama `think` + `<think>` tag / `reasoning_content` parsing, collapsible thought process
@@ -105,7 +107,7 @@ PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up b
 
   Webhooks need the routine's secret (`?token=` or an `X-Hearth-Token` header); a wrong one gets 403.
   Feeds and pages record a baseline on the first check, so you only hear about *new* things.
-  **▶ Test run / Check now** fires one immediately. Triggers run while the app is open; the web host
+  **▶ Test run / Check now** fires one immediately. Triggers run while the app is running; the web host
   runs them whenever the server is up.
 - **Workflows** (their own place in the left bar, [guide](docs/wiki/Workflows.md)): steps that run in order, each able
   to use earlier answers: ask a bot, ask the model, check (and end or skip ahead), ask you first, send (a bot's chat,
@@ -173,6 +175,9 @@ asks before each command by default (🛡 Permissions → Remote computers), and
 On the Computer page, add logins (name, site, username, password). Bots sign in with `browser_fill_login` (bot browser) or `desktop_type_login` (any app) without the password ever reaching the model or the chat. Passwords are encrypted with AES-GCM using a key file in the app data folder (owner-only permissions), which keeps them out of chats and logs but doesn't protect them from someone who can read your user account's files.
 
 ## Always on
+**Windows desktop app** — closing the window leaves Hearth running behind the flame by the clock; right-click it to
+quit, or run `Hearth.exe --quit`. Turn this off in **Settings → Desktop app**.
+
 **Background service** — keeps Hearth running after you close the terminal, starts at login, restarts if it
 crashes. Without a password it only listens on this computer; with `HEARTH_PASSWORD` set, other devices on your
 network can reach it (and must sign in).

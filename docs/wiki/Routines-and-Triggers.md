@@ -105,7 +105,9 @@ accepts webhooks from the same computer; to receive them from other machines, ru
 ## When routines run
 
 Triggers run while Hearth is running. The web host and the background service run them whenever the server is up;
-the desktop app only while it's open. For dependable routines, install Hearth
+the desktop app only while it's running. On Windows it
+[keeps running when you close the window](Tour-of-the-Interface.md#the-flame-by-the-clock-windows-desktop-app), until you
+quit it or sign out; on macOS and Linux, closing the window quits. For dependable routines, install Hearth
 [as a service or in Docker](Admin-Installation-and-Hosting.md).
 
 Failed routines and triggers show under **Needs you** on the [Inbox overview](Inbox-and-Tasks.md).

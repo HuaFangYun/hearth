@@ -4,6 +4,8 @@
 @inject NavigationManager Nav
 @inject SettingsStore SettingsStore
 @inject IJSRuntime JS
+@inject IDesktopShell Shell
+@inject ConversationStore Conversations
 
 <MudThemeProvider Theme="HearthMudTheme.Theme" IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -43,6 +45,7 @@
     {
         State.Changed += OnChanged;
         Nav.LocationChanged += OnLocationChanged;
+        Shell.PictureReady += OnPictureReady;
         await State.EnsureInitializedAsync();
         // First run: walk through setup. Installs already in use are marked as set up.
         var settings = await SettingsStore.GetAsync();
@@ -91,7 +94,16 @@
         catch (InvalidOperationException) { /* prerendering */ }
     }
 
+    // The user picked part of the screen to ask about: a new chat takes it (Chat collects the picture). A temporary chat
+    // that's open takes it itself, since leaving that would delete it.
+    private void OnPictureReady() => InvokeAsync(() =>
+    {
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0];
+        if (path.Length > 0 && !(path.StartsWith("c/") && Conversations.IsTemporary(path[2..]))) Nav.NavigateTo("");
+        State.NotifyChanged();
+    });
+
     private void CloseSidebar() { State.SidebarOpen = false; State.NotifyChanged(); }
     private void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() { State.Changed -= OnChanged; Nav.LocationChanged -= OnLocationChanged; }
+    public void Dispose() { State.Changed -= OnChanged; Nav.LocationChanged -= OnLocationChanged; Shell.PictureReady -= OnPictureReady; }
 }

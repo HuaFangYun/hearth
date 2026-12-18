@@ -52,11 +52,11 @@ public sealed partial class ChatHistoryIndex
     }
 
     /// <summary>
-    /// Chats with Outlook content stay out of chat search (and its embeddings) while Outlook content is kept to local
-    /// models: search results go to any bot, on any model.
+    /// Chats with Outlook content or a picture of the screen stay out of chat search (and its embeddings) while that
+    /// content is kept to local models: search results go to any bot, on any model.
     /// </summary>
-    private async Task<bool> KeptOutAsync(Conversation c) =>
-        c.HasOutlookContent && (_settings is null || (await _settings.GetAsync()).OutlookMail.LocalModelsOnly);
+    private async Task<bool> KeptOutAsync(Conversation c) => _settings is null ? c.HasOutlookContent || c.HasScreenContent
+        : Mail.OutlookPrivacy.KeepsLocal(await _settings.GetAsync(), c);
 
     /// <summary>Brings the index up to date with the chat files (new, changed and deleted chats).</summary>
     public async Task SyncAsync()

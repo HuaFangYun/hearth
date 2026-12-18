@@ -6,7 +6,7 @@ namespace Hearth.Core.Llm;
 
 /// <summary>
 /// The last line of <see cref="OutlookPrivacy"/>: every client <see cref="LlmClientFactory"/> makes refuses to send a
-/// chat or an embedding to a cloud server while work that holds Outlook content runs. (<see cref="FailoverLlmClient"/>
+/// chat or an embedding to a cloud server while work that holds Outlook content or a picture of the screen runs. (<see cref="FailoverLlmClient"/>
 /// skips such servers before it gets here.)
 /// </summary>
 public sealed class OutlookGuardClient(ILlmClient inner, ProviderProfile profile) : ILlmClient

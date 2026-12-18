@@ -14,6 +14,7 @@
 @inject ChatRuns Runs
 @inject CodeTools CodeTools
 @inject LinkedFolders Folders
+@inject IDesktopShell Shell
 
 <header class="topbar">
     <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
@@ -367,7 +368,7 @@
 }
 @if (!(IsCodeRoute && _conv is null))
 {
-<Composer @ref="_composer" Busy="Busy" CanQueue="_conv is not null" Temporary="@(_temporary || _conv?.Temporary == true)" OnSend="Send" OnStop="Stop" Members="Members" OnTalk="ToggleTalk" Talking="Live.Active" />
+<Composer @ref="_composer" Busy="Busy" CanQueue="_conv is not null" Temporary="@(_temporary || _conv?.Temporary == true)" OnSend="Send" ScreenChanged="StateHasChanged" OnStop="Stop" Members="Members" OnTalk="ToggleTalk" Talking="Live.Active" />
 }
 @* Starter prompts sit under the message box on an empty chat, as on Claude and Grok. *@
 @if (EmptyStart)
@@ -397,7 +398,7 @@
         }
     </div>
 }
-<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">@("🔒 Outlook content: local models only · ")</span>}@FooterText</div>
+<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">@("🔒 Outlook content: local models only · ")</span>}else if (_conv?.HasScreenContent == true && State.Settings.Desktop.ScreenToLocalModelsOnly) {<span title="This chat has a picture of your screen, so it uses only models on this computer or your network.">@("🔒 Picture of your screen: local models only · ")</span>}@FooterText</div>
 
 @code {
     [Parameter] public string? Id { get; set; }
@@ -492,10 +493,14 @@
     };
 
     /// <summary>"Runs on your own hardware · Ollama · Regular mode" under the message box (one string, so Razor keeps every space).</summary>
-    private string FooterText => string.Join(" · ",
-        Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model",
-        State.Settings.ActiveProvider.Name,
-        Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" });
+    private string FooterText => string.Join(" · ", new[]
+    {
+        // A chat held to local models doesn't go to the cloud server that's active, so it isn't named here.
+        Personas.IsLocal(State.Settings.ActiveProvider) ? $"Runs on your own hardware · {State.Settings.ActiveProvider.Name}"
+            : Hearth.Core.Services.Mail.OutlookPrivacy.KeepsLocal(State.Settings, _conv)
+              || (_composer?.HasScreen == true && State.Settings.Desktop.ScreenToLocalModelsOnly) ? null : $"Sent to a cloud model · {State.Settings.ActiveProvider.Name}",
+        Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" },
+    }.OfType<string>());
     /// <summary>A new, empty chat: the greeting, message box and starter prompts sit together mid-page.</summary>
     private bool EmptyStart => (_conv is null || _conv.Messages.Count == 0) && !(IsCodeRoute && _conv is null);
     private bool BotWelcome => _conv is { Messages.Count: 0 } && Members.Count > 0 && !IsCodeRoute;
@@ -581,6 +586,9 @@
             _draftApplied = Draft;
             await _composer.SetTextAsync(Draft);
         }
+        // Part of the screen the user just picked goes in a new chat, or the temporary one that's open.
+        if (_composer is not null && !IsCodeRoute && (Id is null || _conv?.Temporary == true) && Shell.TakePicture() is { } picture)
+            await _composer.AddScreenAsync(picture);
     }
 
     private async Task OnModelChanged(ChangeEventArgs e) => await State.SelectModelAsync(e.Value?.ToString());
@@ -590,6 +598,7 @@
         _codeSetup = false;
         var imagine = input.Text.StartsWith("/imagine", StringComparison.OrdinalIgnoreCase) && State.CanImagine;
         if (!imagine && State.SelectedModel is null) return;
+        if (input.FromScreen && _conv is not null) _conv.HasScreenContent = true;
         if (Busy)
         {
             // Typed while it's answering: sent when the reply finishes (pictures to draw wait in the message box).
@@ -599,7 +608,7 @@
         }
         if (_conv is null)
         {
-            _conv = new Conversation { PersonaId = State.PersonaId, Model = State.SelectedModel, Temporary = _temporary };
+            _conv = new Conversation { PersonaId = State.PersonaId, Model = State.SelectedModel, Temporary = _temporary, HasScreenContent = input.FromScreen };
             _temporary = false;
             await Store.SaveAsync(_conv);
             Nav.NavigateTo($"c/{_conv.Id}");

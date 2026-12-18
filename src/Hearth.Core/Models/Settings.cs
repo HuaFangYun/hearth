@@ -92,6 +92,7 @@ public sealed class AppSettings
     public ObsidianSettings Obsidian { get; set; } = new();
     public MeetingSettings Meetings { get; set; } = new();
     public OutlookMailSettings OutlookMail { get; set; } = new();
+    public DesktopAppSettings Desktop { get; set; } = new();
     public ModelRoutingSettings ModelRouting { get; set; } = new();
     /// <summary>"Always allow": bot id (or "hearth") → tools that bot may run without asking, chosen on approval cards.</summary>
     public Dictionary<string, List<string>> AlwaysAllow { get; set; } = [];
@@ -370,6 +371,26 @@ public sealed class OutlookMailSettings
     /// local network, and not to chat apps (<see cref="Services.Mail.OutlookPrivacy"/>).
     /// </summary>
     public bool LocalModelsOnly { get; set; } = true;
+}
+
+/// <summary>The desktop app on Windows: its icon by the clock, and asking about part of the screen.</summary>
+public sealed class DesktopAppSettings
+{
+    /// <summary>H for Hearth. (Not Alt+Q: that's the search box in Office.)</summary>
+    public const string DefaultShortcut = "Alt+Shift+H";
+
+    /// <summary>Closing the window leaves Hearth running behind its icon, so routines and replies carry on.</summary>
+    public bool KeepRunning { get; set; } = true;
+    /// <summary>The "still running" message was shown once.</summary>
+    public bool KeepRunningExplained { get; set; }
+    /// <summary>The shortcut to ask about part of the screen is on.</summary>
+    public bool AskAboutScreen { get; set; } = true;
+    public string Shortcut { get; set; } = DefaultShortcut;
+    /// <summary>
+    /// Chats with a picture of the screen go only to models on this computer or the local network, since anything could
+    /// be in view (<see cref="Services.Mail.OutlookPrivacy"/>).
+    /// </summary>
+    public bool ScreenToLocalModelsOnly { get; set; } = true;
 }
 
 public sealed class ObsidianSettings

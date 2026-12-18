@@ -58,6 +58,15 @@ Along the top of a chat:
   [Chatting](Chatting.md#temporary-chats)).
 - **Copy chat as Markdown** (the download icon) and **New chat**.
 
+## The flame by the clock (Windows desktop app)
+
+Closing the window leaves Hearth running, so routines, replies and chat apps carry on. Click the flame by the clock, or
+start Hearth again, to bring the window back. Right-click it to [ask about your screen](Chatting.md#ask-about-your-screen)
+or to **quit**. If you don't see the flame, it's behind the **^** arrow; drag it out to keep it in view.
+
+To have closing the window quit Hearth, turn off **Settings → Desktop app → Keep running when the window is closed**.
+On macOS and Linux, closing the window always quits.
+
 ## Keyboard
 
 | Keys | Does |
@@ -74,5 +83,6 @@ Along the top of a chat:
 | Ctrl+Shift+S | Show or hide the side panel |
 | Ctrl+Shift+; | Copy the last code block |
 | Ctrl+/ | Show these shortcuts (also **Settings → Keyboard shortcuts**) |
+| Alt+Shift+H | [Ask about your screen](Chatting.md#ask-about-your-screen), from any app (Windows desktop app) |
 
 On a Mac, use ⌘ instead of Ctrl.

@@ -40,7 +40,7 @@ public sealed class ChatService(
     /// <summary>Entry point from the chat UI: replies to the last user message in any kind of conversation.</summary>
     public async Task GenerateAsync(Conversation conv, SendOptions opts, Func<Task> onUpdate, CancellationToken ct)
     {
-        // A chat with Outlook content stays on local models: planning, routing, titles and topics included.
+        // A chat with Outlook content or a picture of the screen stays on local models: planning, routing, titles and topics included.
         using var outlookPrivacy = Services.Mail.OutlookPrivacy.Enter(await settingsStore.GetAsync(), conv);
         try
         {
@@ -275,6 +275,8 @@ public sealed class ChatService(
         var settings = await settingsStore.GetAsync();
         if (!settings.Teamwork.Plan || !coordinator.Abilities.MessageBots || !opts.UseTools) return null;
         if (lastUser.Content.TrimStart().StartsWith('/')) return null;
+        // A question about the screen is quick, and the plan is made from the text alone, without the picture.
+        if (conv.HasScreenContent && lastUser.Images.Count > 0) return null;
         var team = (await bots.ListAsync()).Where(b => b.Id != coordinator.Id).ToList();
         if (team.Count == 0) return null;
         using var usageScope = UsageScope.Begin("Routing", coordinator.Id, conv.Id);
@@ -949,9 +951,9 @@ public sealed class ChatService(
                 reply.ToolCalls.Count, checkRan, reply.Checked is not null, reply.Error is not null));
         }
 
-        // Nothing is learned automatically from a chat with Outlook content: memories, people notes and skills reach
-        // every bot and model.
-        if (conv.HasOutlookContent && settings.OutlookMail.LocalModelsOnly) learn = false;
+        // Nothing is learned automatically from a chat with Outlook content or a picture of the screen: memories, people
+        // notes and skills reach every bot and model.
+        if (Services.Mail.OutlookPrivacy.KeepsLocal(settings, conv)) learn = false;
         // Nor from a temporary chat: it's meant to leave nothing behind.
         if (conv.Temporary) learn = false;
         // Helpers count too: delegated bots often do the real multi-step work.

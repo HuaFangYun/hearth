@@ -148,6 +148,11 @@ public sealed class Conversation
     /// (<see cref="Services.Mail.OutlookPrivacy"/>).
     /// </summary>
     public bool HasOutlookContent { get; set; }
+    /// <summary>
+    /// Has had a picture of the screen (taken with the desktop app's shortcut). Once set it stays set, and the chat is
+    /// kept private the same way as one with Outlook content.
+    /// </summary>
+    public bool HasScreenContent { get; set; }
     /// <summary>Set when a bot posts here on its own (routines, bot-to-bot messages).</summary>
     public bool Unread { get; set; }
     /// <summary>Set while a reply is being worked on, so a restart can pick it up again.</summary>

@@ -94,6 +94,17 @@ AI agents), and
 backups to a folder you choose (chats are included; the Outlook index isn't). Turn off abilities an email bot doesn't
 need; Iris has none of them.
 
+### Pictures of your screen stay on local models
+
+With **Only local models** on (Settings → Desktop app, the default), a chat with a picture taken by
+[Ask about your screen](Chatting.md#ask-about-your-screen) is marked 🔒 and follows the same rules: local model servers
+only, nothing sent to other agents, chat apps, notifications or webhooks, no chat search, and nothing learned
+automatically. Other chats can't read it, and routines and other bots' messages never land in it. The same limits apply:
+a local model's other tools, and backups to a folder you choose, aren't covered.
+
+Hearth doesn't check the picture for CUI, ITAR or other markings. Turn this off only if your screen never shows
+controlled information, or your cloud service is approved for it.
+
 ### What bots did (audit log)
 
 Every tool call is logged. Filter by bot (or *Hearth (no bot)*), by text, and by **Today / 7 days / 30 days**.

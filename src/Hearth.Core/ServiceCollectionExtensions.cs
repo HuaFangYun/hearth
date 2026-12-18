@@ -57,6 +57,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.Meetings.MeetingRecorder>();
         services.AddSingleton<IToolProvider, MeetingToolProvider>();
         services.AddSingleton<IToolProvider, ObsidianToolProvider>();
+        services.TryAddSingleton<IDesktopShell, NoDesktopShell>();
         services.TryAddSingleton<Services.Mail.IOutlookClassic, Services.Mail.NoOutlookClassic>();
         services.AddSingleton<Services.Mail.OutlookMailIndex>();
         services.AddSingleton<Services.Mail.CalendarInsights>();

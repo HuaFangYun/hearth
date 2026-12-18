@@ -76,9 +76,9 @@ public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory
             var settings = await settingsStore.GetAsync();
             var s = settings.Notifications;
             if (!s.Enabled || !wanted(s)) return;
-            // A chat with Outlook content: nothing from it leaves Hearth, details or task titles.
-            if (conversationId is not null && settings.OutlookMail.LocalModelsOnly && conversations is not null
-                && (await conversations.GetAsync(conversationId))?.HasOutlookContent == true)
+            // A chat with Outlook content or a picture of the screen: nothing from it leaves Hearth, details or task titles.
+            if (conversationId is not null && conversations is not null
+                && Mail.OutlookPrivacy.KeepsLocal(settings, await conversations.GetAsync(conversationId)))
             {
                 if (title.StartsWith("Task: ")) title = "Task update";
                 await SendAsync(s, title, "Open Hearth to see more.", tag, conversationId, priority);

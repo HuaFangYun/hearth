@@ -32,7 +32,8 @@ Restore everything from a Hearth backup file, for example on a new computer:
 
 1. Install Hearth on the new machine and open **Settings → Backup and restore**.
 2. Under **Restore**, choose the backup zip.
-3. Click **Restart Hearth now** (or, in the desktop app, quit and reopen it).
+3. Click **Restart Hearth now** (or, in the desktop app, quit and reopen it; on Windows, quit by right-clicking the
+   flame by the clock).
 
 Your current data is **kept aside, not deleted**, in a `hearth-before-restore-…` folder inside the data folder.
 **Cancel restore** backs out before restarting.

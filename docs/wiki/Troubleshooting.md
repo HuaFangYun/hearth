@@ -61,6 +61,14 @@ on).
 Click **Install browser** on the Computer page, or choose installed Chrome/Edge. In Docker, make sure `shm_size` is
 `1gb`.
 
+**The shortcut to ask about your screen does nothing (Windows)**
+Another app may use the same keys. **Settings → Desktop app** says so; choose a different shortcut there. The shortcut
+works only while Hearth is running (look for the flame by the clock).
+
+**Windows says Hearth's files are in use (updating or deleting it)**
+Closing the window leaves Hearth running. Right-click the flame by the clock and choose **Quit Hearth**, or run
+`Hearth.exe --quit`.
+
 **Computer use does nothing on macOS**
 Grant **Screen Recording** and **Accessibility** to the app running Hearth (for the service: `dotnet`), then restart
 Hearth. Use **📸 Test screenshot**.

@@ -4,6 +4,7 @@
 @inject ProjectContext Soul
 @inject SettingsStore Store
 @inject IServiceProvider Services
+@inject IDesktopShell Shell
 @inherits StatefulComponent
 @inject ILlmClientFactory Factory
 @inject ConversationStore Conversations
@@ -414,6 +415,10 @@
     <CheckInCard />
     <SelfCheckCard />
     }
+    @if (Show("desktop"))
+    {
+    <DesktopAppCard />
+    }
     @if (Show("data"))
     {
     <MudPaper Class="card danger" Elevation="0">
@@ -457,6 +462,7 @@
     [
         new("models", "Models", "server"), new("web", "Web and images", "globe"), new("appearance", "Appearance", "palette"),
         new("voice", "Voice", "mic"), new("notes", "Notes and meetings", "book-open"), new("daily", "Daily", "clock"),
+        .. Shell.Available ? [new TabBar.Item("desktop", "Desktop app", "monitor")] : Array.Empty<TabBar.Item>(),
         new("data", "Data", "hard-drive-download"),
         .. Services.GetService<AccountStore>() is null ? Array.Empty<TabBar.Item>() : [new("accounts", "Accounts", "users")],
     ];
@@ -468,7 +474,8 @@
     private string? _searched;
     private DotNetObjectReference<Settings>? _self;
     private bool Searching => !string.IsNullOrWhiteSpace(_query);
-    private bool Show(string tab) => tab == "accounts" && Services.GetService<AccountStore>() is null ? false : Searching || _tab == tab;
+    private bool Show(string tab) => (Searching || _tab == tab)
+        && !(tab == "accounts" && Services.GetService<AccountStore>() is null) && !(tab == "desktop" && !Shell.Available);
 
     private void QueryChanged() { if (!Searching) _matches = null; }
     private void ClearSearch() { _query = ""; _matches = null; }
