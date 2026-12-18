@@ -31,6 +31,7 @@ public sealed class WorkflowRunner(WorkflowStore store, BotStore bots, Conversat
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _stops = new();
+    private readonly ConcurrentDictionary<string, WorkflowRun> _active = new();
     private readonly ConcurrentDictionary<string, WorkflowRun> _byChat = new();
     private int _listening;
 
@@ -75,6 +76,17 @@ public sealed class WorkflowRunner(WorkflowStore store, BotStore bots, Conversat
     }
 
     public bool IsRunning(string runId) => _stops.ContainsKey(runId);
+
+    /// <summary>Runs going on now (for "Running now" in the top bar).</summary>
+    public IReadOnlyList<WorkflowRun> Active => _active.Values.OrderBy(r => r.Started).ToList();
+
+    /// <summary>A run started or finished.</summary>
+    public event Action? RunsChanged;
+
+    private void RaiseRunsChanged()
+    {
+        try { RunsChanged?.Invoke(); } catch { /* a listener's problem */ }
+    }
 
     /// <summary>Deletes a workflow: stops its runs and removes them, with their behind-the-scenes chats.</summary>
     public async Task DeleteAsync(string workflowId)
@@ -155,6 +167,8 @@ public sealed class WorkflowRunner(WorkflowStore store, BotStore bots, Conversat
         }
         var stop = new CancellationTokenSource();
         _stops[run.Id] = stop;
+        _active[run.Id] = run;
+        RaiseRunsChanged();
         var gate = _gates.GetOrAdd(workflow.Id, _ => new SemaphoreSlim(1, 1));
         if (gate.CurrentCount == 0) run.Summary = "Waiting for the run before it to finish.";
         await SaveAsync(run);
@@ -182,6 +196,8 @@ public sealed class WorkflowRunner(WorkflowStore store, BotStore bots, Conversat
                 if (run.ConversationId is { } chatId) _byChat.TryRemove(chatId, out _);
                 stop.Dispose();
                 await FinishAsync(run);
+                _active.TryRemove(run.Id, out _);
+                RaiseRunsChanged();
             }
         });
         return run;
@@ -413,7 +429,7 @@ public sealed class WorkflowRunner(WorkflowStore store, BotStore bots, Conversat
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return ("cancelled", false);
+            return ("canceled", false);
         }
         catch (OperationCanceledException)
         {
@@ -453,13 +469,13 @@ public sealed class WorkflowRunner(WorkflowStore store, BotStore bots, Conversat
                 var sent = await hub.BroadcastAsync($"⚡ {workflow.Name}\n\n{(keepHere ? ChannelHub.OutlookKeptHere : text)}");
                 if (sent.sent > 0) return $"Sent to {sent.sent} chat{(sent.sent == 1 ? "" : "s")}.";
                 if (sent.quiet > 0) return "Not sent: it's quiet hours in the chats that get routine messages.";
-                throw new InvalidOperationException("No linked chat is connected and gets routine messages. Turn them on for a chat under Connections → Chat apps.");
+                throw new InvalidOperationException("No linked chat is connected and gets routine messages. Turn them on for a chat under Settings → Chat apps.");
             }
             case SendTarget.Phone:
             {
                 var push = services.GetService<PushNotifier>() ?? throw new InvalidOperationException("Phone notifications aren't available here.");
                 if (!settings.Notifications.Enabled)
-                    throw new InvalidOperationException("Phone notifications are off. Turn them on under Connections → Phone → Notifications.");
+                    throw new InvalidOperationException("Phone notifications are off. Turn them on in Settings → Notifications.");
                 var problem = await push.SendAsync(settings.Notifications, workflow.Name,
                     keepHere ? "New results. They use Outlook content, so they stay in Hearth." : Clip(text, 3500), "zap", run.ConversationId);
                 if (problem is not null) throw new InvalidOperationException(problem);

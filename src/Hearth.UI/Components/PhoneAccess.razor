@@ -10,7 +10,7 @@
 
 <MudPaper Class="card" Elevation="0">
     <div class="row">
-        <span class="conn-logo">📱</span>
+        <span class="conn-logo"><Icon Name="smartphone" Size="20" /></span>
         <span class="grow">
             <b>Phone access</b><br />
             <span class="muted small">Open the full Hearth app on your phone — chats, bots, tasks, approvals. Add it to your home screen and it works like an app.</span>
@@ -61,7 +61,7 @@
         }
 
         <details class="steps" open="@(_https is null && _tailscale is not null)">
-            <summary>🔒 Secure link from anywhere with Tailscale (free, private, HTTPS, no port forwarding)</summary>
+            <summary><Icon Name="lock" Size="16" /> Secure link from anywhere with Tailscale (free, private, HTTPS, no port forwarding)</summary>
             <ol>
                 <li>Install <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> on this computer and on your phone, signed in to the same account.</li>
                 <li>On this computer, run once: <code class="snippet">tailscale serve --bg @_port</code>
@@ -76,7 +76,7 @@
         </details>
 
         <details class="steps" open="@(Tunnel.Running || Tunnel.Problem is not null)">
-            <summary>🌐 Public link with Cloudflare (completely free, no account, nothing to install on the phone)</summary>
+            <summary><Icon Name="globe" Size="16" /> Public link with Cloudflare (completely free, no account, nothing to install on the phone)</summary>
             <p class="small">Hearth starts a Cloudflare quick tunnel and gets an <b>https://…trycloudflare.com</b> link that opens Hearth from any browser,
                 anywhere. Nothing changes on your router. The link is new every time the tunnel starts (when Hearth restarts, say),
                 so Hearth can send it to you.</p>
@@ -109,7 +109,7 @@
         </details>
 
         <details class="steps" open="@(_netbird is not null && !networkOn)">
-            <summary>🐦 Private link with NetBird (open source, free plan or run it yourself)</summary>
+            <summary><Icon Name="link" Size="16" /> Private link with NetBird (open source, free plan or run it yourself)</summary>
             <ol>
                 <li>Install <a href="https://netbird.io/download" target="_blank" rel="noopener">NetBird</a> on this computer and on your phone, signed in to the same account
                     (or your own NetBird server).</li>
@@ -122,7 +122,7 @@
         </details>
 
         <details class="steps">
-            <summary>🛡️ Your own VPN with WireGuard (free and open source, no company in between)</summary>
+            <summary><Icon Name="shield" Size="16" /> Your own VPN with WireGuard (free and open source, no company in between)</summary>
             <ol>
                 <li>Easiest: turn on the <b>WireGuard VPN server</b> in your router if it has one (many do: UniFi, GL.iNet, ASUS, OPNsense,
                     pfSense, FRITZ!Box, OpenWrt). It makes a QR code for the phone.</li>

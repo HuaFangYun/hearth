@@ -39,7 +39,7 @@ internal sealed class ScreenPicker : IDisposable
     private Rectangle _area;
     private bool _finished;
 
-    /// <summary>Starts picking; <paramref name="done"/> gets the picked part, or null when it was cancelled.</summary>
+    /// <summary>Starts picking; <paramref name="done"/> gets the picked part, or null when it was canceled.</summary>
     public static void Open(Action<Bitmap?> done)
     {
         if (_open is { } already) { already.Finish(null); return; } // the shortcut again: never mind

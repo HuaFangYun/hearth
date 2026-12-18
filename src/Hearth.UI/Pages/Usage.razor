@@ -3,8 +3,7 @@
 @implements IDisposable
 @inject UsageStore UsageLog
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Usage</h2>
     <span class="spacer"></span>
     <div class="seg-mini" role="group" aria-label="Period">
@@ -14,7 +13,7 @@
             <button class="@(_days == days ? "on" : "")" @onclick="() => SetDays(days)">@(days == 1 ? "Today" : $"{days} days")</button>
         }
     </div>
-</header>
+</PageBar>
 
 <div class="settings usage">
     <div class="metric-row">
@@ -35,7 +34,7 @@
     else
     {
         <MudPaper Class="card" Elevation="0">
-            <h3 class="section-title">By day <span class="muted small">tokens · bar colour = cost</span></h3>
+            <h3 class="section-title">By day <span class="muted small">tokens · bar color = cost</span></h3>
             <div class="day-bars">
                 @foreach (var day in Days())
                 {

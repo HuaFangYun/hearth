@@ -141,7 +141,7 @@ public sealed class SignalAdapter(IHttpClientFactory http) : IChannelAdapter
     public Task SendApprovalAsync(string chatId, string approvalId, string text, string? alwaysFor = null) =>
         SendTextAsync(chatId, text, alwaysFor is null
             ? [("Allow", "a:" + approvalId), ("Deny", "d:" + approvalId)]
-            : [("Allow", "a:" + approvalId), ("Deny", "d:" + approvalId), ($"Always allow for {alwaysFor}", "A:" + approvalId)]);
+            : [("Allow", "a:" + approvalId), ("Deny", "d:" + approvalId), ("Allow for this request", "r:" + approvalId), ($"Always allow for {alwaysFor}", "A:" + approvalId)]);
 
     public async Task TypingAsync(string chatId)
     {

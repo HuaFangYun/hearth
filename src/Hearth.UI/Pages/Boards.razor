@@ -1,0 +1,285 @@
+@page "/boards"
+@page "/boards/{Id}"
+@inherits StatefulComponent
+@using System.Globalization
+@using Hearth.Core.Services.Mail
+@inject BoardStore Store
+@inject NavigationManager Nav
+@inject IDialogService Dialogs
+
+<PageBar>
+    @if (_board is { } head)
+    {
+        <a class="muted small" href="boards">Dashboards</a><span class="muted small" aria-hidden="true">›</span>
+        <h2 class="topbar-title ellipsis">@head.Name</h2>
+    }
+    else
+    {
+        <h2 class="topbar-title">Dashboards</h2>
+    }
+</PageBar>
+
+<div class="settings boards-page">
+    @if (Id is null)
+    {
+        <p class="muted">Pages of numbers, charts, tables and notes that your bots build and keep up to date. Ask a bot for one in a chat, for example:</p>
+        <div class="row wrap">
+            @foreach (var idea in Ideas)
+            {
+                <a class="chip" href="@($"{Nav.BaseUri}?draft={Uri.EscapeDataString(idea)}")">@idea</a>
+            }
+        </div>
+        @if (_boards.Count == 0)
+        {
+            <p class="muted small">No dashboards yet.</p>
+        }
+        <div class="board-cards">
+            @foreach (var b in _boards)
+            {
+                <a class="board-card" href="boards/@b.Id">
+                    <b>@b.Name</b>
+                    @if (b.Description.Length > 0) { <span class="muted small">@b.Description</span> }
+                    <span class="muted small">@b.Widgets.Count @(b.Widgets.Count == 1 ? "tile" : "tiles") · @Updated(b)</span>
+                </a>
+            }
+        </div>
+    }
+    else if (_board is null)
+    {
+        <p class="muted">@(_loaded ? "This dashboard was deleted." : "Loading…") <a href="boards">All dashboards</a></p>
+    }
+    else
+    {
+        var board = _board;
+        <div class="board-head">
+            <div class="grow">
+                @if (board.Description.Length > 0) { <p class="muted">@board.Description</p> }
+                <p class="muted small" role="status">
+                    @if (Store.IsRefreshing(board.Id)) { <text>Updating now…</text> }
+                    else { <text>@Updated(board)</text> }
+                    @if (board.LastRefreshed is not null) { <text> · </text><a href="c/@board.ChatId">How it was updated</a> }
+                </p>
+                @if (board.LastProblem is { } problem && !Store.IsRefreshing(board.Id))
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">The last update failed: @problem</MudAlert>
+                }
+                @if (board.Private != PrivateContent.None)
+                {
+                    <p class="muted small"><Icon Name="shield" Size="14" /> It holds @(board.Private.HasFlag(PrivateContent.Outlook) ? "content from Outlook on this PC" : "a picture of your screen"), so its updates run on local models, and chats on cloud models can't read it.</p>
+                }
+            </div>
+            <div class="row">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Refresh" Disabled="@(Store.IsRefreshing(board.Id) || board.RefreshPrompt.Trim().Length == 0)"
+                           title="@(board.RefreshPrompt.Trim().Length == 0 ? "Say how to update it first, under Keeping it up to date" : "Have its bot update it now")">Update now</MudButton>
+                <MudIconButton Size="Size.Small" title="Delete this dashboard" aria-label="Delete this dashboard" OnClick="Delete"><Icon Name="trash-2" /></MudIconButton>
+            </div>
+        </div>
+
+        @if (board.Widgets.Count == 0)
+        {
+            <p class="muted">No tiles yet. The bot adds them when it builds or updates the dashboard.</p>
+        }
+        <div class="board-grid">
+            @foreach (var w in board.Widgets)
+            {
+                var widget = w;
+                var showTable = _tables.Contains(widget.Id);
+                <section class="tile w@(Math.Clamp(widget.Width, 1, 3)) @(widget.Kind == WidgetKind.Number ? "stat" : "")" aria-label="@widget.Title">
+                    <div class="tile-head">
+                        <h3>@widget.Title</h3>
+                        @if (widget.Kind == WidgetKind.Chart)
+                        {
+                            <button type="button" class="tile-btn @(showTable ? "on" : "")" aria-pressed="@showTable" title="Show the values as a table" @onclick="() => ToggleTable(widget.Id)">Table</button>
+                        }
+                        <button type="button" class="tile-btn" title="Remove this tile" aria-label="Remove @widget.Title" @onclick="() => RemoveTile(widget.Id)"><Icon Name="x" Size="13" /></button>
+                    </div>
+                    @switch (widget.Kind)
+                    {
+                        case WidgetKind.Number:
+                            <div class="stat-value">@widget.Value</div>
+                            @if (!string.IsNullOrEmpty(widget.Note) || widget.Trend is "up" or "down")
+                            {
+                                <div class="stat-note">
+                                    @if (widget.Trend == "up") { <span aria-label="Up">▲</span> }
+                                    else if (widget.Trend == "down") { <span aria-label="Down">▼</span> }
+                                    @widget.Note
+                                </div>
+                            }
+                            break;
+                        case WidgetKind.Chart when showTable:
+                            <div class="tile-table">
+                                <table>
+                                    <thead><tr><th></th>@foreach (var s in widget.Series) { <th>@(s.Name.Length > 0 ? s.Name : "Value")</th> }</tr></thead>
+                                    <tbody>
+                                        @for (var i = 0; i < widget.Labels.Count; i++)
+                                        {
+                                            var row = i;
+                                            <tr><th>@widget.Labels[row]</th>@foreach (var s in widget.Series) { <td>@(row < s.Values.Count ? BoardChart.Format(s.Values[row]) : "")</td> }</tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            break;
+                        case WidgetKind.Chart:
+                            <BoardChart Widget="widget" />
+                            break;
+                        case WidgetKind.Table:
+                            <div class="tile-table">
+                                <table>
+                                    @if (widget.Columns.Count > 0) { <thead><tr>@foreach (var c in widget.Columns) { <th>@c</th> }</tr></thead> }
+                                    <tbody>@foreach (var r in widget.Rows) { <tr>@foreach (var c in r) { <td>@c</td> }</tr> }</tbody>
+                                </table>
+                            </div>
+                            break;
+                        case WidgetKind.List:
+                            <ul class="tile-list">@foreach (var item in widget.Items) { <li>@item</li> }</ul>
+                            break;
+                        default:
+                            <div class="md"><Markdown Text="@widget.Note" /></div>
+                            break;
+                    }
+                    <span class="tile-time muted">@Ago(widget.Updated)</span>
+                </section>
+            }
+        </div>
+
+        @if (_refresh is { } refresh)
+        {
+            <MudPaper Class="card" Elevation="0">
+                @* Keyed by dashboard: moving to another one saves this one's changes to it first. *@
+                <AutoSave @key="refresh.BoardId" For="refresh" Save="() => SaveSettings(refresh)" />
+                <h3>Keeping it up to date</h3>
+                <div class="row wrap">
+                    <MudSelect T="string" Label="Bot" Variant="Variant.Outlined" Margin="Margin.Dense" Value="@(refresh.BotId ?? Bot.PlainId)" ValueChanged="v => refresh.BotId = v == Bot.PlainId ? null : v" Class="grow">
+                        <MudSelectItem Value="@Bot.PlainId">Hearth (no bot)</MudSelectItem>
+                        @foreach (var b in State.Bots) { <MudSelectItem Value="@b.Id">@b.Name</MudSelectItem> }
+                    </MudSelect>
+                    <MudSelect T="int" Label="How often" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="refresh.Hours" Class="grow">
+                        <MudSelectItem Value="0">Only when I click Update now</MudSelectItem>
+                        <MudSelectItem Value="1">Every hour</MudSelectItem>
+                        <MudSelectItem Value="4">Every 4 hours</MudSelectItem>
+                        <MudSelectItem Value="24">Once a day</MudSelectItem>
+                        <MudSelectItem Value="168">Once a week</MudSelectItem>
+                        @if (refresh.Hours is not (0 or 1 or 4 or 24 or 168)) { <MudSelectItem Value="@refresh.Hours">Every @refresh.Hours hours</MudSelectItem> }
+                    </MudSelect>
+                </div>
+                <MudTextField T="string" Label="Update with" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" @bind-Value="refresh.Prompt"
+                              HelperText="What the bot does to bring it up to date, with its tools. Updates follow the bot's permissions, and approvals it would need are skipped." />
+            </MudPaper>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private static readonly string[] Ideas =
+    [
+        "Build me a dashboard of my week: meetings, tasks due and unread mail, updated every morning",
+        "Make a dashboard that tracks open issues in my GitHub repo by label, updated daily",
+        "Build a dashboard of my bots' usage and cost this month",
+    ];
+
+    private List<Board> _boards = [];
+    private Board? _board;
+    private bool _loaded;
+    /// <summary>The open dashboard's update settings, as edited here.</summary>
+    private RefreshSettings? _refresh;
+    private readonly HashSet<string> _tables = [];
+
+    private sealed class RefreshSettings
+    {
+        public string BoardId { get; init; } = "";
+        public string? BotId { get; set; }
+        public int Hours { get; set; }
+        public string Prompt { get; set; } = "";
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Store.Changed += OnChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync(settingsToo: true);
+    }
+
+    private async Task LoadAsync(bool settingsToo)
+    {
+        _boards = await Store.ListAsync();
+        _board = Id is null ? null : _boards.FirstOrDefault(b => b.Id == Id);
+        _loaded = true;
+        if (_board is { } b && (settingsToo || _refresh?.BoardId != b.Id))
+        {
+            _refresh = new RefreshSettings { BoardId = b.Id, BotId = b.BotId, Hours = b.RefreshHours, Prompt = b.RefreshPrompt };
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () => { await LoadAsync(settingsToo: false); StateHasChanged(); });
+
+    private async Task Refresh()
+    {
+        if (_board is not { } b) return;
+        // With what's on screen, even if it hasn't saved yet.
+        if (_refresh is { } r && r.BoardId == b.Id)
+        {
+            try { await SaveSettings(r); }
+            catch { /* AutoSave tries again and shows the problem */ }
+        }
+        _ = Store.RefreshAsync(b.Id);
+    }
+
+    /// <summary>Saves a dashboard's update settings (AutoSave calls it).</summary>
+    private async Task SaveSettings(RefreshSettings r)
+    {
+        if (await Store.GetAsync(r.BoardId) is null) return; // deleted: nothing to save
+        var prompt = (r.Prompt ?? "").Trim();
+        await Store.UpdateAsync(r.BoardId, b =>
+        {
+            b.BotId = r.BotId;
+            b.RefreshPrompt = prompt;
+            b.RefreshHours = prompt.Length == 0 ? 0 : r.Hours;
+        });
+    }
+
+    private async Task RemoveTile(string widgetId)
+    {
+        if (_board is null) return;
+        await Store.UpdateAsync(_board.Id, b => b.Widgets.RemoveAll(w => w.Id == widgetId));
+    }
+
+    private void ToggleTable(string widgetId)
+    {
+        if (!_tables.Remove(widgetId)) _tables.Add(widgetId);
+    }
+
+    private async Task Delete()
+    {
+        if (_board is null) return;
+        var ok = await Dialogs.ShowMessageBoxAsync("Delete this dashboard?", $"\"{_board.Name}\" and its tiles are deleted. Its bot stops updating it.",
+            yesText: "Delete", cancelText: "Cancel");
+        if (ok != true) return;
+        await Store.DeleteAsync(_board.Id);
+        Nav.NavigateTo("boards");
+    }
+
+    private static string Updated(Board b) => b.LastRefreshed is { } when ? $"Updated {Ago(when)}"
+        : b.RefreshHours > 0 ? "Not updated yet" : $"Built {Ago(b.Created)}";
+
+    private static string Ago(DateTimeOffset when)
+    {
+        var span = DateTimeOffset.Now - when;
+        return span.TotalMinutes < 1 ? "just now" : span.TotalHours < 1 ? $"{(int)span.TotalMinutes} min ago"
+            : span.TotalDays < 1 ? $"{(int)span.TotalHours} h ago" : when.LocalDateTime.ToString("MMM d, h:mm tt", CultureInfo.CurrentCulture);
+    }
+
+    private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
+
+    public override void Dispose()
+    {
+        Store.Changed -= OnChanged;
+        base.Dispose();
+    }
+}

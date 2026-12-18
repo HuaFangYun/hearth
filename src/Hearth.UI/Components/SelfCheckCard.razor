@@ -4,6 +4,7 @@
 @inject SettingsStore SettingsStore
 
 <MudPaper Class="card" Elevation="0">
+    <AutoSave For="_s" Save="Save" />
     <h3>Self-check</h3>
     <p class="muted small">Each night Hearth asks the default model quick questions: math and date tools, a unit conversion, a follow-up, a plain answer, and its own features (people notes, plans, undo, skills, contacts when connected). If more fail than last time, or replies get much slower, it reports a problem on the Activity feed and sends a phone notification if those are set up. Anything a check creates is removed afterwards.</p>
     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Enabled" Class="check" Label="Run the self-check every night" />
@@ -12,8 +13,7 @@
         <label>At <input type="time" value="@_s.Time" @onchange="e => _s.Time = e.Value?.ToString() ?? _s.Time" /></label>
         <span class="grow"></span>
         @if (_message is not null) { <span class="muted small">@_message</span> }
-        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RunNow" Disabled="@_running">@(_running ? "Checking…" : "▶ Run now")</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RunNow" Disabled="@_running" StartIcon="@Icon.Mud("play")">@(_running ? "Checking…" : "Run now")</MudButton>
     </div>
     @if (_history.Count > 0)
     {
@@ -55,12 +55,12 @@
         await InvokeAsync(StateHasChanged);
     }
 
+    /// <summary>AutoSave calls it.</summary>
     private async Task Save()
     {
         var s = await SettingsStore.GetAsync();
         s.SelfCheck = new SelfCheckSettings { Enabled = _s.Enabled, Time = TimeOnly.TryParse(_s.Time, out var t) ? t.ToString("HH:mm") : "03:30", Alert = _s.Alert, Thorough = _s.Thorough };
         await SettingsStore.SaveAsync(s);
-        _message = _s.Enabled ? $"Runs nightly at {s.SelfCheck.Time}." : "Self-check is off.";
     }
 
     private async Task RunNow()
@@ -69,6 +69,7 @@
         _message = "Asking the model… (about a minute)";
         try
         {
+            await Save(); // with what's on screen (Thorough), even if it hasn't saved yet
             var run = await Check.RunAsync();
             _message = run is null ? "A check is already running." : $"{run.Passed}/{run.Total} passed, {run.AverageSeconds}s average.";
         }

@@ -28,7 +28,7 @@
 
 ![Usage and cost](images/usage.png)
 
-**Inbox → Usage and cost** counts every model call: chat replies, routines, tasks, heartbeat, memory learning, skill
+**Settings → Usage and cost** counts every model call: chat replies, routines, tasks, heartbeat, memory learning, skill
 learning, checks. Choose **Today**, **7**, **30** or **90 days**.
 
 | Tile | Meaning |

@@ -1,0 +1,190 @@
+@* A dashboard chart tile: bars, lines, or one whole split into parts. Plain SVG drawn from the theme's series colors.
+   Every value is also in the table view (the Table button), so hover tooltips never hold the only copy. *@
+@using System.Globalization
+
+@if (Widget.ChartType == "pie")
+{
+    var parts = Parts();
+    var total = parts.Sum(p => p.value);
+    <div class="split-bar" role="img" aria-label="@string.Join(", ", parts.Select(p => $"{p.name}: {Share(p.value, total)}"))">
+        @for (var i = 0; i < parts.Count; i++)
+        {
+            var (name, value) = parts[i];
+            var share = Share(value, total);
+            var width = total <= 0 ? 0 : value / total * 100;
+            if (width <= 0) continue;
+            <div class="split-part series-@(i + 1)" style="flex-basis:@width.ToString("0.###", CultureInfo.InvariantCulture)%" title="@name: @Format(value) (@share)"></div>
+        }
+    </div>
+    <ul class="chart-legend" aria-hidden="true">
+        @for (var i = 0; i < parts.Count; i++) { <li><i class="key rect series-@(i + 1)"></i>@parts[i].name <span class="share">@Share(parts[i].value, total)</span></li> }
+    </ul>
+}
+else
+{
+    var (lo, hi, step) = Scale();
+    <svg class="board-chart @Widget.ChartType" viewBox="0 0 @Width @Height" role="img" aria-label="@Widget.Title: @Widget.ChartType chart. The Table button shows its values.">
+        @* Gridlines and ticks *@
+        @for (var v = lo; v <= hi + step / 2; v += step)
+        {
+            var y = Y(v, lo, hi);
+            <line class="grid @(Math.Abs(v) < step / 1000 ? "base" : "")" x1="@Left" x2="@(Width - Right)" y1="@N(y)" y2="@N(y)" />
+            <g><text class="tick" x="@(Left - 6)" y="@N(y + 3.5)" text-anchor="end">@Compact(v)</text></g>
+        }
+        @* Category labels, thinned out so they don't collide *@
+        @for (var i = 0; i < Count; i++)
+        {
+            if (i % LabelEvery != 0 && i != Count - 1) continue;
+            <g><text class="tick" x="@N(BandCenter(i))" y="@(Height - 8)" text-anchor="middle">@Short(Widget.Labels[i])</text></g>
+        }
+
+        @if (Widget.ChartType == "line")
+        {
+            @for (var s = 0; s < Widget.Series.Count; s++)
+            {
+                var series = Widget.Series[s];
+                var points = Enumerable.Range(0, Math.Min(Count, series.Values.Count)).Select(i => $"{N(BandCenter(i))},{N(Y(series.Values[i], lo, hi))}");
+                <polyline class="line series-@(s + 1)" points="@string.Join(" ", points)" />
+                var last = Math.Min(Count, series.Values.Count) - 1;
+                if (last >= 0)
+                {
+                    <circle class="end-dot series-@(s + 1)" cx="@N(BandCenter(last))" cy="@N(Y(series.Values[last], lo, hi))" r="4" />
+                    @if (Widget.Series.Count == 1)
+                    {
+                        <g><text class="value" x="@N(BandCenter(last))" y="@N(Y(series.Values[last], lo, hi) - 9)" text-anchor="end">@Format(series.Values[last])</text></g>
+                    }
+                }
+            }
+        }
+        else
+        {
+            var thick = BarThickness();
+            var zero = Y(0, lo, hi);
+            @for (var i = 0; i < Count; i++)
+            {
+                var groupWidth = Widget.Series.Count * thick + (Widget.Series.Count - 1) * 2;
+                var x0 = BandCenter(i) - groupWidth / 2;
+                @for (var s = 0; s < Widget.Series.Count; s++)
+                {
+                    if (i >= Widget.Series[s].Values.Count) continue;
+                    var value = Widget.Series[s].Values[i];
+                    var y = Y(value, lo, hi);
+                    <path class="bar series-@(s + 1)" d="@Bar(x0 + s * (thick + 2), thick, zero, y)" />
+                    @if (Widget.Series.Count == 1 && Count <= 12 * Width / 320)
+                    {
+                        <g><text class="value" x="@N(x0 + thick / 2)" y="@N(value >= 0 ? y - 5 : y + 12)" text-anchor="middle">@Format(value)</text></g>
+                    }
+                }
+            }
+        }
+
+        @* One hover target per category, the full height: its tooltip lists every series there. *@
+        @for (var i = 0; i < Count; i++)
+        {
+            var band = (Width - Left - Right) / (double)Count;
+            <g class="hit">
+                <rect x="@N(Left + i * band)" y="@Top" width="@N(band)" height="@(Height - Top - Bottom)" />
+                @if (Widget.ChartType == "line") { <line x1="@N(BandCenter(i))" x2="@N(BandCenter(i))" y1="@Top" y2="@(Height - Bottom)" /> }
+                <title>@Tooltip(i)</title>
+            </g>
+        }
+    </svg>
+    @if (Widget.Series.Count > 1)
+    {
+        <ul class="chart-legend" aria-hidden="true">
+            @for (var s = 0; s < Widget.Series.Count; s++)
+            {
+                <li><i class="key @(Widget.ChartType == "line" ? "line" : "rect") series-@(s + 1)"></i>@Widget.Series[s].Name</li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public BoardWidget Widget { get; set; } = default!;
+
+    private const int Height = 200, Left = 40, Right = 12, Top = 14, Bottom = 26;
+    private int Width => 320 * Math.Clamp(Widget.Width, 1, 3);
+    private int Count => Widget.Labels.Count;
+
+    /// <summary>Show every nth label, so they fit side by side.</summary>
+    private int LabelEvery
+    {
+        get
+        {
+            var widest = Widget.Labels.Select(l => Short(l).Length).DefaultIfEmpty(1).Max() * 6.2 + 10;
+            var band = (Width - Left - Right) / (double)Math.Max(1, Count);
+            return Math.Max(1, (int)Math.Ceiling(widest / band));
+        }
+    }
+
+    private double BandCenter(int i) => Left + (i + 0.5) * (Width - Left - Right) / (double)Math.Max(1, Count);
+
+    /// <summary>At most 24 wide, leaving air in the band; 2 between bars side by side.</summary>
+    private double BarThickness()
+    {
+        var band = (Width - Left - Right) / (double)Math.Max(1, Count);
+        var n = Math.Max(1, Widget.Series.Count);
+        return Math.Max(2, Math.Min(24, (band * 0.72 - (n - 1) * 2) / n));
+    }
+
+    private (double lo, double hi, double step) Scale()
+    {
+        var values = Widget.Series.SelectMany(s => s.Values).DefaultIfEmpty(0).ToList();
+        var lo = Math.Min(0, values.Min());
+        var hi = Math.Max(0, values.Max());
+        if (hi == lo) hi = lo + 1;
+        var step = Nice((hi - lo) / 4);
+        return (Math.Floor(lo / step) * step, Math.Ceiling(hi / step) * step, step);
+    }
+
+    private static double Nice(double raw)
+    {
+        var power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        var f = raw / power;
+        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * power;
+    }
+
+    private double Y(double v, double lo, double hi) => Top + (hi - v) / (hi - lo) * (Height - Top - Bottom);
+
+    /// <summary>A bar from the baseline: square there, 4 rounded at the data end.</summary>
+    private static string Bar(double x, double w, double zero, double y)
+    {
+        var h = Math.Abs(zero - y);
+        if (h < 0.5) return "";
+        var r = Math.Min(4, Math.Min(w / 2, h));
+        var tip = y; // the data end
+        return y < zero
+            ? $"M{N(x)},{N(zero)} V{N(tip + r)} Q{N(x)},{N(tip)} {N(x + r)},{N(tip)} H{N(x + w - r)} Q{N(x + w)},{N(tip)} {N(x + w)},{N(tip + r)} V{N(zero)} Z"
+            : $"M{N(x)},{N(zero)} V{N(tip - r)} Q{N(x)},{N(tip)} {N(x + r)},{N(tip)} H{N(x + w - r)} Q{N(x + w)},{N(tip)} {N(x + w)},{N(tip - r)} V{N(zero)} Z";
+    }
+
+    private string Tooltip(int i) => Widget.Labels[i] + "\n" + string.Join("\n",
+        Widget.Series.Where(s => i < s.Values.Count).Select(s => $"{Format(s.Values[i])}  {(Widget.Series.Count > 1 ? s.Name : "")}".TrimEnd()));
+
+    /// <summary>A whole split into parts: at most 6, the rest folded into "Other".</summary>
+    private List<(string name, double value)> Parts()
+    {
+        var values = Widget.Series.FirstOrDefault()?.Values ?? [];
+        var parts = Widget.Labels.Zip(values, (l, v) => (name: l, value: Math.Max(0, v))).ToList();
+        if (parts.Count <= 6) return parts;
+        return [.. parts.Take(5), ("Other", parts.Skip(5).Sum(p => p.value))];
+    }
+
+    private static string Share(double value, double total) => total <= 0 ? "0%" : (value / total).ToString("0%", CultureInfo.CurrentCulture);
+
+    public static string Format(double v) => Math.Abs(v) >= 10_000 ? Compact(v) : v.ToString(Math.Abs(v) < 10 && v != Math.Round(v) ? "#,##0.##" : "#,##0.#", CultureInfo.CurrentCulture);
+
+    /// <summary>1,200 → 1.2K; 3,400,000 → 3.4M.</summary>
+    public static string Compact(double v)
+    {
+        var a = Math.Abs(v);
+        return a >= 1e9 ? (v / 1e9).ToString("0.#", CultureInfo.CurrentCulture) + "B"
+            : a >= 1e6 ? (v / 1e6).ToString("0.#", CultureInfo.CurrentCulture) + "M"
+            : a >= 1e4 ? (v / 1e3).ToString("0.#", CultureInfo.CurrentCulture) + "K"
+            : v.ToString("#,##0.##", CultureInfo.CurrentCulture);
+    }
+
+    private static string Short(string label) => label.Length <= 12 ? label : label[..11] + "…";
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

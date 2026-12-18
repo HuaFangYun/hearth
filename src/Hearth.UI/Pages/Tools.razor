@@ -6,16 +6,13 @@
 @inject PlatformInfo Platform
 @inject CodeSandbox Sandbox
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Tools</h2>
-    <span class="spacer"></span>
-    @if (_saved) { <span class="ok-text">Saved ✓</span> }
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
-</header>
+</PageBar>
 
 @if (_s is not null)
 {
+<AutoSave For="_s" Save="Save" />
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
         <h3>Tool calling</h3>
@@ -139,7 +136,7 @@
                 }
                 <div class="row">
                     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="server.AutoApprove" Class="check grow" Label="Run this server's tools without asking" />
-                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => Connect(server)">Save & connect</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => Connect(server)">Connect</MudButton>
                 </div>
                 @if (status is not null)
                 {
@@ -172,7 +169,6 @@
 
 @code {
     private AppSettings? _s;
-    private bool _saved;
     private bool _showImport;
     private string _importJson = "";
     private string? _importError;
@@ -231,19 +227,24 @@
 
     private async Task Connect(McpServerConfig server)
     {
-        await Save();
+        await Save(); // what's on screen, even if it hasn't saved yet
         var st = await Mcp.ReconnectAsync(server, CancellationToken.None);
         _status = Mcp.Status(_s!).Select(x => x.Id == st.Id ? st : x).ToList();
     }
 
+    /// <summary>Saves what this page edits (AutoSave calls it).</summary>
     private async Task Save()
     {
         if (_s is null) return;
-        await Store.SaveAsync(SettingsCopy.Of(_s));
-        _catalog = await BuiltIns.CatalogAsync(_s);
-        _saved = true;
+        // Only this page's part: other pages may have changed the rest since it opened, and the old copy mustn't undo that.
+        var current = SettingsCopy.Of(await Store.GetAsync());
+        var mine = SettingsCopy.Of(_s);
+        mine.Tools.GuardUntrustedContent = current.Tools.GuardUntrustedContent; // set on the Permissions page
+        current.Tools = mine.Tools;
+        current.McpServers = mine.McpServers;
+        await Store.SaveAsync(current);
+        _catalog = await BuiltIns.CatalogAsync(current);
         StateHasChanged();
-        _ = Task.Delay(2000).ContinueWith(_ => { _saved = false; InvokeAsync(StateHasChanged); });
     }
 
     private static string Pairs(Dictionary<string, string> d, string sep = "=") => string.Join("\n", d.Select(kv => kv.Key + sep + kv.Value));

@@ -30,7 +30,7 @@ public sealed class GraphClient(MicrosoftAuth auth, IHttpClientFactory http)
         try { message = JsonNode.Parse(text)?["error"]?["message"]?.ToString() ?? text; } catch { message = text; }
         throw new InvalidOperationException(res.StatusCode switch
         {
-            System.Net.HttpStatusCode.Forbidden => $"Microsoft refused this ({message}). Your account or organisation may not allow it.",
+            System.Net.HttpStatusCode.Forbidden => $"Microsoft refused this ({message}). Your account or organization may not allow it.",
             System.Net.HttpStatusCode.NotFound => $"Not found ({message}). Check the id.",
             _ => $"Microsoft Graph: {message}",
         });

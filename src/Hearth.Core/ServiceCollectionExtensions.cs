@@ -43,7 +43,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<BotInbox>();
         services.AddSingleton<ChatHistoryIndex>();
         services.AddSingleton<HeartbeatRunner>();
+        services.AddSingleton<NotificationCenter>();
         services.AddSingleton<PushNotifier>();
+        services.AddSingleton<UpdateService>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<BotCheckRunner>();
         services.TryAddSingleton<IAppRestarter, NoRestarter>();
@@ -56,6 +58,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.Meetings.MeetingStore>();
         services.AddSingleton<Services.Meetings.MeetingRecorder>();
         services.AddSingleton<IToolProvider, MeetingToolProvider>();
+        services.AddSingleton<BoardStore>();
+        services.AddSingleton<IToolProvider, BoardToolProvider>();
         services.AddSingleton<IToolProvider, ObsidianToolProvider>();
         services.TryAddSingleton<IDesktopShell, NoDesktopShell>();
         services.TryAddSingleton<Services.Mail.IOutlookClassic, Services.Mail.NoOutlookClassic>();
@@ -70,6 +74,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IToolProvider, PlanToolProvider>();
         services.AddSingleton<IToolProvider, UndoToolProvider>();
         services.AddSingleton<SelfCheck>();
+        services.AddSingleton<Diagnostics>();
         services.AddSingleton<SkillTeacher>();
         services.AddSingleton<Services.Channels.ChannelStore>();
         services.AddSingleton<Services.Channels.ChannelHub>();

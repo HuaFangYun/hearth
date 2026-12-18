@@ -1,0 +1,158 @@
+@page "/schedule"
+@inherits StatefulComponent
+@using System.Globalization
+@using Hearth.Core.Services.Workflows
+@inject BotStore Bots
+@inject WorkflowStore Workflows
+@inject ActivityLog Activity
+
+<PageBar>
+    <h2 class="topbar-title">Schedule</h2>
+    <div class="row week-nav">
+        <MudIconButton Size="Size.Small" title="Previous week" aria-label="Previous week" OnClick="() => Move(-7)"><Icon Name="chevron-left" /></MudIconButton>
+        <span class="small" aria-live="polite">@WeekLabel</span>
+        <MudIconButton Size="Size.Small" title="Next week" aria-label="Next week" OnClick="() => Move(7)"><Icon Name="chevron-right" /></MudIconButton>
+        @if (_start != ThisWeek) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Move(0)">This week</MudButton> }
+    </div>
+</PageBar>
+
+<div class="settings schedule-page">
+    <p class="muted small">What your bots' routines and your workflows did, and what they'll do next. Planned times assume Hearth is running then; a run more than 6 hours late is skipped.</p>
+
+    @if (_loading)
+    {
+        <p class="muted" role="status">Loading…</p>
+    }
+    else
+    {
+        <div class="week-grid">
+            @foreach (var day in Days)
+            {
+                var items = _items.Where(i => i.At.LocalDateTime.Date == day).OrderBy(i => i.At).ToList();
+                var today = day == DateTime.Today;
+                <section class="week-day @(today ? "today" : "") @(day < DateTime.Today ? "past" : "")" aria-label="@day.ToString("dddd, MMMM d")">
+                    <h3>@day.ToString("ddd") <span>@day.ToString("MMM d")</span></h3>
+                    @foreach (var r in _repeating.Where(r => day >= DateTime.Today))
+                    {
+                        <a class="run planned repeat" href="@r.Href" title="@r.Title">
+                            <span class="run-time">@r.Detail</span><span class="run-name">@r.Title</span>
+                        </a>
+                    }
+                    @foreach (var i in items)
+                    {
+                        <a class="run @(i.Planned ? "planned" : i.Ok ? "ok" : "failed")" href="@i.Href" title="@(i.Detail ?? i.Title)">
+                            <span class="run-time">@i.At.LocalDateTime.ToString("h:mm tt")
+                                @if (!i.Planned) { <span class="run-mark" aria-label="@(i.Ok ? "Ran" : "Failed")">@(i.Ok ? "✓" : "✗")</span> }
+                            </span>
+                            <span class="run-name">@i.Title</span>
+                        </a>
+                    }
+                    @if (items.Count == 0 && (day < DateTime.Today || _repeating.Count == 0)) { <span class="muted small empty">Nothing</span> }
+                </section>
+            }
+        </div>
+
+        <div class="schedule-key small muted" aria-hidden="true">
+            <span><i class="key planned"></i>Planned</span><span><i class="key ok"></i>Ran</span><span><i class="key failed"></i>Failed</span>
+        </div>
+
+        @if (_onEvents.Count > 0)
+        {
+            <MudPaper Class="card" Elevation="0">
+                <h3>Run when something happens</h3>
+                <p class="muted small">These don't run at set times, so they show on the calendar only once they've run.</p>
+                <ul class="plain-list">
+                    @foreach (var e in _onEvents) { <li><a href="@e.Href">@e.Title</a> <span class="muted small">· @e.Detail</span></li> }
+                </ul>
+            </MudPaper>
+        }
+    }
+</div>
+
+@code {
+    private sealed record Item(DateTimeOffset At, string Title, string? Detail, string Href, bool Planned, bool Ok = true);
+
+    private DateTime _start = ThisWeek;
+    private List<Item> _items = [];
+    private List<Item> _repeating = [];
+    private List<Item> _onEvents = [];
+    private bool _loading = true;
+
+    private static DateTime ThisWeek
+    {
+        get
+        {
+            var first = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+            var today = DateTime.Today;
+            return today.AddDays(-(((int)today.DayOfWeek - (int)first + 7) % 7));
+        }
+    }
+
+    private IEnumerable<DateTime> Days => Enumerable.Range(0, 7).Select(d => _start.AddDays(d));
+    private string WeekLabel => $"{_start:MMM d} – {_start.AddDays(6):MMM d, yyyy}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        base.OnInitialized();
+        Activity.Added += OnActivity;
+        await LoadAsync();
+    }
+
+    private async Task Move(int days)
+    {
+        _start = days == 0 ? ThisWeek : _start.AddDays(days);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var from = new DateTimeOffset(_start);
+        var to = new DateTimeOffset(_start.AddDays(7));
+        var now = DateTimeOffset.Now;
+        var items = new List<Item>();
+        var repeating = new List<Item>();
+        var onEvents = new List<Item>();
+
+        // What ran: routines, follow-ups and check-ins from the activity log; workflows from their runs.
+        foreach (var a in await Activity.SinceAsync(from))
+            if (a.Kind == ActivityKind.Routine && a.Time < to)
+                items.Add(new Item(a.Time, a.Title, a.Detail, a.ConversationId is { } c ? $"c/{c}" : "inbox", false, a.Ok));
+
+        var workflows = await Workflows.ListAsync();
+        foreach (var w in workflows)
+            foreach (var run in await Workflows.RunsAsync(w.Id))
+                if (run.Started >= from && run.Started < to)
+                    items.Add(new Item(run.Started, $"Workflow: {run.WorkflowName}", $"{run.StartedBy} · {run.Status}", $"workflows/{w.Id}?run={run.Id}",
+                        false, run.Status is not (WorkflowRunStatus.Failed or WorkflowRunStatus.Stopped)));
+
+        // What's planned: from now (or the week's start) to the week's end.
+        var since = from > now ? from : now;
+        var triggers = new List<(Routine r, string title, string href)>();
+        foreach (var b in await Bots.ListAsync())
+            foreach (var r in b.Routines) triggers.Add((r, $"{b.Name}: {r.Name}", $"bots/{b.Id}"));
+        foreach (var w in workflows)
+            if (w.Trigger is { } t) triggers.Add((t, $"Workflow: {w.Name}", $"workflows/{w.Id}"));
+        foreach (var (r, title, href) in triggers)
+        {
+            if (!r.Enabled || string.IsNullOrWhiteSpace(r.Prompt)) continue;
+            if (r.Trigger != TriggerKind.Schedule) onEvents.Add(new Item(now, title, r.Describe(), href, true));
+            else if (r.Repeats) repeating.Add(new Item(now, title, r.Describe(), href, true));
+            else if (since < to) items.AddRange(r.PlannedBetween(since, to).Select(at => new Item(at, title, r.Describe(), href, true)));
+        }
+
+        (_items, _repeating, _onEvents, _loading) = (items, repeating, onEvents.OrderBy(e => e.Title).ToList(), false);
+    }
+
+    private void OnActivity(Activity a)
+    {
+        if (a.Kind == ActivityKind.Routine) _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    }
+
+    private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
+
+    public override void Dispose()
+    {
+        Activity.Added -= OnActivity;
+        base.Dispose();
+    }
+}

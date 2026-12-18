@@ -44,7 +44,7 @@ public static class BotPictures
     }
 
     /// <summary>
-    /// Job symbols for the default avatars: a solid circle in the bot's own colour with a clean line symbol.
+    /// Job symbols for the default avatars: a solid circle in the bot's own color with a clean line symbol.
     /// Drawn from Lucide (lucide-static 0.460.0, ISC License; see THIRD-PARTY-NOTICES.md).
     /// </summary>
     private static readonly (string Id, string Label, string Paths)[] JobSymbols =
@@ -70,10 +70,10 @@ public static class BotPictures
 
     private const string Neutral = "#64748b";
 
-    /// <summary>True for avatars drawn from the bot itself (its colour, its initial) rather than a fixed picture.</summary>
+    /// <summary>True for avatars drawn from the bot itself (its color, its initial) rather than a fixed picture.</summary>
     public static bool IsBadge(string id) => id == Initial || id.StartsWith("job-", StringComparison.Ordinal);
 
-    /// <summary>A badge avatar drawn for this bot: its colour, with a job symbol or its initial.</summary>
+    /// <summary>A badge avatar drawn for this bot: its color, with a job symbol or its initial.</summary>
     private static BotPicture Badge(string id, string label, string? color, string? name)
     {
         var bg = SafeColor(color);
@@ -92,7 +92,7 @@ public static class BotPictures
         return new BotPicture(id, label, Svg(bg, mark));
     }
 
-    /// <summary>Only a plain hex colour goes into the picture (it is drawn as markup).</summary>
+    /// <summary>Only a plain hex color goes into the picture (it is drawn as markup).</summary>
     private static string SafeColor(string? color) =>
         color is { Length: 4 or 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit) ? color : Neutral;
 
@@ -108,7 +108,7 @@ public static class BotPictures
         return luminance > 0.45;
     }
 
-    /// <summary>The professional avatars, as the picker lists them (drawn in a neutral colour; <see cref="Preview"/> uses the bot's).</summary>
+    /// <summary>The professional avatars, as the picker lists them (drawn in a neutral color; <see cref="Preview"/> uses the bot's).</summary>
     public static readonly IReadOnlyList<BotPicture> Badges =
         [Badge(Initial, "Initial", Neutral, "A"), .. JobSymbols.Select(j => Badge(j.Id, j.Label, Neutral, null))];
 
@@ -278,7 +278,7 @@ public static class BotPictures
     /// <summary>
     /// The built-in picture a bot shows: the one it picked, or (when it never picked a picture or an emoji) the
     /// symbol for its job, going by its name and then its title, or else its initial. Professional avatars are drawn
-    /// in the bot's own colour. Null when it uses an upload or an emoji.
+    /// in the bot's own color. Null when it uses an upload or an emoji.
     /// </summary>
     public static BotPicture? For(Bot bot)
     {
@@ -290,7 +290,7 @@ public static class BotPictures
         return id is null ? null : Preview(Find(id), bot);
     }
 
-    /// <summary>How a picture looks for this bot (professional avatars take its colour and initial).</summary>
+    /// <summary>How a picture looks for this bot (professional avatars take its color and initial).</summary>
     public static BotPicture? Preview(BotPicture? picture, Bot bot) =>
         picture is not null && IsBadge(picture.Id) ? Badge(picture.Id, picture.Label, bot.Color, bot.Name) : picture;
 

@@ -199,7 +199,10 @@ public sealed partial class TelegramAdapter(IHttpClientFactory http) : IChannelA
             new JsonObject { ["text"] = "✖ Deny", ["callback_data"] = "d:" + approvalId });
         var keyboard = new JsonArray(row);
         if (alwaysFor is not null)
+        {
+            keyboard.Add(new JsonArray(new JsonObject { ["text"] = "Allow for this request", ["callback_data"] = "r:" + approvalId }));
             keyboard.Add(new JsonArray(new JsonObject { ["text"] = $"♾ Always allow for {alwaysFor}", ["callback_data"] = "A:" + approvalId }));
+        }
         return CallAsync("sendMessage", new JsonObject
         {
             ["chat_id"] = chatId,

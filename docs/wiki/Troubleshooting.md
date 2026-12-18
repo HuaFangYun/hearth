@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Start with the **Inbox → Overview**: most problems are listed under **Needs you** with a reason. The dot at the bottom of
-the side panel shows whether the model server answers.
+Start with the **Inbox → Overview**: most problems are listed under **Needs you** with a reason. The bell in the top bar
+keeps every alert, problems included. The dot at the bottom of the side panel shows whether the model server answers.
 
 ## Models
 
@@ -48,8 +48,9 @@ Did you send the pairing code? Only the paired person is answered. Discord needs
 needs both the `xoxb-` and `xapp-` tokens.
 
 **No phone notifications**
-In the ntfy app, check you subscribed to the same topic and server; use **Send test**. On iPhone, allow notifications
-for ntfy.
+In the ntfy app, check you subscribed to the same topic and server; use **Send test** in **Settings → Notifications**.
+On iPhone, allow notifications for ntfy. Also check **Quiet hours** and **Daily summary** there: during quiet hours, or
+with the daily summary on, alerts don't arrive one by one. The bell in the top bar keeps them all.
 
 ## Local tools
 
@@ -113,14 +114,23 @@ an inserted answer from a step that isn't above it, or a skip to a step that isn
 model, and coding agent steps aren't allowed.
 
 **A workflow run failed or stopped**
-Open the run under **Runs**: the failed step shows its error and what it got. Fix the step, **Save**, then **Retry
-from here**. A run cut off by Hearth closing is marked stopped; retry it the same way.
+Open the run under **Runs**: the failed step shows its error and what it got. Fix the step (it saves by itself), then
+**Retry from here**. A run cut off by Hearth closing is marked stopped; retry it the same way.
 
 ## Data
+
+**"Couldn't save" in the top bar**
+The page says what's wrong, for example a bot with no name, or a workflow turned on with steps to fix. Fix it and it
+saves by itself, or click **Try again**.
 
 **I deleted something by mistake**
 Restore from a backup (Settings → Backup and restore). Your current data is kept in `hearth-before-restore-…`.
 Memories have **Undo** on *What Hearth learned*; skills keep previous versions (↶).
+
+**An update didn't install**
+Hearth starts again on the version you had and says why. Common causes: Hearth's folder is read-only (move it to a
+folder you own, such as `%LOCALAPPDATA%\Programs\Hearth`), or antivirus held a file (try again). The version before
+the update is in `updates\previous` in the data folder.
 
 **Reset Hearth completely**
 Stop Hearth and move the [data folder](Admin-Installation-and-Hosting.md#the-data-folder) somewhere else. Hearth
@@ -129,3 +139,9 @@ starts fresh with the Welcome wizard.
 ## Still stuck?
 
 Check the [logs](Admin-Monitoring.md#logs), and click ⏱ under a failing reply to see which step went wrong.
+
+To get help from IT, open **Settings → About and updates → Diagnostics for IT support** and click **Make a report**. It
+lists Hearth's version, your system, settings that change how Hearth behaves, model servers and problems from the last
+7 days. It leaves out chats, notes, files, memories, passwords and keys, and hides email addresses, file paths, phone
+numbers, links, quoted names and key-like text in problem messages. Your account name is taken out of the data folder's
+path. Read it, then **Save as a file** or **Copy** it.

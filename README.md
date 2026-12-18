@@ -41,13 +41,27 @@ Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push
 (`.github/workflows/release.yml` builds and publishes it).
 
 ## Features
+- **One top bar on every page**: the page's title and buttons, **Search** (Ctrl+K: pages, settings, chats and what
+  was said in them, bots, workflows, documents, files and actions), what's **running now** with Stop buttons, and a
+  **bell** that keeps every alert (approve or deny right there; quiet hours and a daily summary in Settings →
+  Notifications)
+- Settings, bots and workflows **save themselves**; the top bar says Saving…, Saved or Couldn't save
+- Optional **marking banner** such as CUI across every page and on chats copied as Markdown (Settings → Appearance,
+  or `HEARTH_MARKING` set by IT)
 - Streaming replies with tokens/sec stats, stop (Esc), regenerate, edit-and-resend; earlier answers and edits are
   kept as versions (‹ 1 / 2 ›)
 - Type while it answers: the next message waits and sends itself when the reply finishes
 - **Compare** two models side by side and keep the better answer
 - **Temporary chats**: not saved, not searchable, nothing learned
+- **Branch from here**: continue any reply in a new chat without changing the original
+- **Suggested next message**: the model guesses your next question; Tab takes it
 - **Ask about your screen** (Windows desktop app): press Alt+Shift+H in any app, drag over part of the screen and ask.
   These chats use only local models by default ([guide](docs/wiki/Chatting.md#ask-about-your-screen))
+- **Hide parts of a picture** before sending: drag over anything private and it's covered in black, in the picture and
+  in the text read from it
+- **Allow for this request** on approvals: a tool runs without asking again until the reply is finished
+- **Diagnostics for IT support**: a report without chats, files or keys, with email addresses and paths in problem
+  messages hidden, shown in full before you save it
 - **Saved prompts** on `/` with `{{blanks}}` (Tab to the next) and `{{date}}`-style fill-ins; keyboard shortcuts
   (Ctrl+/ lists them)
 - **Think** toggle: native Ollama `think` + `<think>` tag / `reasoning_content` parsing, collapsible thought process
@@ -61,8 +75,9 @@ Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push
 - Multiple server profiles (switch between your PC's Ollama, a GPU box's vLLM, etc.)
 - Markdown with tables, math (KaTeX) and Mermaid diagrams, and code blocks with copy buttons; model HTML and
   non-http links are blocked
-- Dark/light themes (default: the flame icon's orange on warm charcoal), built-in colour themes, your own theme
-  (Settings → Appearance, with copy and paste to share it); mobile drawer layout, safe-area aware
+- Dark/light themes (default: the flame icon's orange on warm charcoal), built-in color themes, your own theme
+  (Settings → Appearance, with copy and paste to share it); text size, line spacing, a legible font and underlined
+  links for easier reading; mobile drawer layout, safe-area aware
 
 ## Bots (AI teammates)
 Inspired by xAI's Grok Bot, rebuilt for local models. Open **Bots** in the sidebar (or **✨ Add starter team**).
@@ -71,7 +86,7 @@ The starter team: **Mai** (chief of staff and coordinator), **Rhea** (researcher
 **Mika** (writer), **Vera** (reviewer), **Nora** (meeting note-taker) and **Iris** (email assistant for Outlook on this
 PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up before the bots had people's names keeps its bots and isn't given duplicates.
 
-- **A bot** has a name, emoji avatar and colour, a role, its own instructions, an optional model override,
+- **A bot** has a name, emoji avatar and color, a role, its own instructions, an optional model override,
   which tools it may use, its own memory, and routines. Up to 50 bots.
 - **1:1 chats**: click a bot in the sidebar.
 - **Group chats** (2–6 bots): you write normally and Hearth picks who answers (a quick routing call to the
@@ -115,6 +130,9 @@ PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up b
   branches drawn in. Start from a template, from scratch, or by describing it to a bot (`draft_workflow`); drafts are
   saved turned off for you to check. Run one by hand or with any routine trigger. Each run is kept with every step's
   input and answer, and can be retried from any step.
+- **Schedule** (Workflows → Schedule): a week of what routines and workflows ran (✓ / ✗) and what's planned.
+- **Dashboards** (Inbox → Dashboards): pages of numbers, charts, tables and notes that a bot builds from real data
+  (`dashboard_create`, `dashboard_set_widget`) and keeps up to date on a schedule.
 
 **Parallel helpers**: a coordinator can message several bots in one turn; they work at the same time.
 
@@ -172,11 +190,12 @@ but it can't see your screen or files, so its actions don't ask first (typing a 
 asks before each command by default (🛡 Permissions → Remote computers), and **Test** checks the connection.
 
 ### Saved logins
-On the Computer page, add logins (name, site, username, password). Bots sign in with `browser_fill_login` (bot browser) or `desktop_type_login` (any app) without the password ever reaching the model or the chat. Passwords are encrypted with AES-GCM using a key file in the app data folder (owner-only permissions), which keeps them out of chats and logs but doesn't protect them from someone who can read your user account's files.
+On the Computer page, add logins (name, site, username, password). Bots sign in with `browser_fill_login` (bot browser) or `desktop_type_login` (any app) without the password ever reaching the model or the chat. Each login can be limited to the bots you pick. Passwords are encrypted with AES-GCM using a key file in the app data folder (owner-only permissions), which keeps them out of chats and logs but doesn't protect them from someone who can read your user account's files.
 
 ## Always on
 **Windows desktop app** — closing the window leaves Hearth running behind the flame by the clock; right-click it to
-quit, or run `Hearth.exe --quit`. Turn this off in **Settings → Desktop app**.
+quit, or run `Hearth.exe --quit`. It can start when you sign in to Windows, shows alerts by the clock while the window
+is out of sight, and installs updates itself (**Settings → About and updates**). Change these in **Settings → Desktop app**.
 
 **Background service** — keeps Hearth running after you close the terminal, starts at login, restarts if it
 crashes. Without a password it only listens on this computer; with `HEARTH_PASSWORD` set, other devices on your
@@ -200,7 +219,7 @@ with the next one (using its default model) and says so in the reply. Connecting
 after 10 seconds.
 
 **Health alerts** — Hearth checks the model server every 2 minutes and messages your linked Telegram/Discord
-chats when it goes down or comes back (also on the Today dashboard). `GET /health` reports status for Docker or
+chats when it goes down or comes back (also in the Inbox and under the bell). `GET /health` reports status for Docker or
 uptime monitors.
 
 **Password** — set `Hearth:Password` (env `Hearth__Password`) to require a sign-in for the web UI. `/health` and
@@ -216,7 +235,7 @@ CLI**, **Mistral Vibe** and **Kimi Code**. All but Claude Code run over the Agen
 - **Bots hand work over** with `hand_off_to_agent` (in the chat's code folder or a linked folder) and continue it
   with `follow_up_agent`, so the coordinator can split work between your bots and these agents.
 - **Permissions**: per agent, choose what it may do without asking (look only, change files, anything, or read only).
-  Anything else becomes a normal Hearth approval, in the app, the dashboard or Telegram. In a routine, an agent's own
+  Anything else becomes a normal Hearth approval, in the app, the Inbox or Telegram. In a routine, an agent's own
   permission requests are refused.
 - **Other computers**: add a machine you can SSH into (key login) under Agents → Other computers, and Hearth finds the
   agents installed there and runs them over SSH (ACP and Claude Code's stream pass straight through), with the same
@@ -277,7 +296,7 @@ step-by-step trace (each model call and tool, with time and tokens).
 
 ## Files
 **Library → Files** collects everything bots made: files in the workspace and images from chats, with filters,
-previews and downloads. In chat, `html`/`svg` code blocks get a **Preview** (sandboxed) and `csv` blocks a **Table**.
+previews (Word and Excel included) and downloads. In chat, `html`/`svg` code blocks get a **Preview** (sandboxed) and `csv` blocks a **Table**.
 
 ## Backup and moving machines
 **Settings → Backup and restore**: **Download backup** (a zip of chats, bots, memory, settings and keys; downloaded
@@ -296,8 +315,8 @@ a model judges the answer. Failing checks show on the tab.
 (here and on your linked chats) **only when something needs your attention**. Quiet check-ins leave no trace; quiet hours
 are respected; **Check in now** runs one immediately.
 
-## Today dashboard
-**📊 Today** in the sidebar: what needs your OK (approve or deny right there), problems (failed
+## Inbox
+**Inbox** in the left bar (`/inbox`): a **Get started** checklist until you hide it, then what needs your OK (approve or deny right there), problems (failed
 routines and triggers, MCP servers that won't connect, no model), unread bot chats, each bot's replies
 today and next scheduled routine, and a live activity feed. The sidebar shows a red badge when
 something is waiting on you.
@@ -327,7 +346,7 @@ Buttons, approvals, images and files work the same way.
 **Connections → Bot inbox** gives a bot its own email address (use a separate mailbox; for Gmail, an
 app password with imap/smtp.gmail.com). Only **allowed senders** (addresses or `@domain.com`) get answers;
 everything else is marked read and ignored. Each email thread is one conversation. Replies wait for your OK
-(on the dashboard, Telegram…) unless you set **Bot inbox → change** to Allow under 🛡 Permissions.
+(under the bell, in the Inbox, Telegram…) unless you set **Bot inbox → change** to Allow under 🛡 Permissions.
 
 ## iMessage & Signal
 - **iMessage** (Hearth on a Mac): sign the Mac's Messages app in to its own Apple ID, give the app running Hearth

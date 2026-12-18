@@ -434,7 +434,7 @@ public sealed class RoutineRunner(
             throw new InvalidOperationException(outlookMail?.Problem() ?? "Outlook on this PC isn't available here.");
         var settings = await settingsStore.GetAsync();
         if (!settings.OutlookMail.Enabled || !settings.OutlookMail.Calendar)
-            throw new InvalidOperationException("Turn on Outlook on this PC, with its calendar, under Connections → Microsoft.");
+            throw new InvalidOperationException("Turn on Outlook on this PC, with its calendar, under Settings → Microsoft 365 and Outlook.");
         await OutlookAllowedAsync(settings, bot);
         await outlookMail.RefreshCalendarAsync(TimeSpan.FromSeconds(20), CancellationToken.None);
 
@@ -470,7 +470,7 @@ public sealed class RoutineRunner(
             throw new InvalidOperationException(outlookMail?.Problem() ?? "Outlook on this PC isn't available here.");
         var settings = await settingsStore.GetAsync();
         if (!settings.OutlookMail.Enabled)
-            throw new InvalidOperationException("Turn on Outlook on this PC under Connections → Microsoft.");
+            throw new InvalidOperationException("Turn on Outlook on this PC under Settings → Microsoft 365 and Outlook.");
         await OutlookAllowedAsync(settings, bot);
         await outlookMail.RefreshAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 

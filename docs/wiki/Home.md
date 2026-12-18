@@ -35,7 +35,7 @@ This wiki has two halves:
 4. [Bots and teams](Bots.md)
 5. [Routines and triggers](Routines-and-Triggers.md)
 6. [Workflows: steps that run in order](Workflows.md)
-7. [Inbox: Overview, heartbeat, tasks and usage](Inbox-and-Tasks.md)
+7. [Inbox: overview, heartbeat, tasks and dashboards](Inbox-and-Tasks.md)
 8. [Code sessions](Code-Sessions.md)
 9. [Other AI agents (Claude Code, Hermes, Codex…)](Other-Agents.md)
 10. [Skills and teaching by showing](Skills.md)

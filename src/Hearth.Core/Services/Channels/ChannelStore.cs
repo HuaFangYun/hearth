@@ -19,7 +19,7 @@ public sealed class ChannelLink
     /// <summary>"A bot wants to run…" with Allow/Deny buttons.</summary>
     public bool NotifyApprovals { get; set; } = true;
     // A new link starts quiet: approvals, routine results, and replies/progress for what you start from the chat.
-    // Everything else is opt-in (/notify on, or Connections → Chat apps).
+    // Everything else is opt-in (/notify on, or Settings → Chat apps).
     /// <summary>Progress of background tasks started elsewhere (tasks started from this chat always report here).</summary>
     public bool NotifyTasks { get; set; }
     /// <summary>Heartbeat check-ins that found something.</summary>

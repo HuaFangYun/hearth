@@ -16,20 +16,45 @@
             aria-expanded="@(_panelHidden ? "false" : "true")" @onclick="TogglePanel">
         <Icon Name="@(_panelHidden ? "panel-left-open" : "panel-left-close")" Size="18" />
     </button>
-    @foreach (var s in ShellSections.All.Where(s => s.Id != "settings" && (s.Id != "code" || Code.Available) && (s.Id != "meetings" || _showMeetings) && (s.Id != "calendar" || Outlook.Problem() is null)))
+    @foreach (var s in Shown.Where(s => s.Id != "settings"))
     {
         @Item(s)
     }
-    @* Settings sits at the bottom of the rail (on phones it stays last in the bottom bar). *@
+    @* Settings sits at the bottom of the rail. *@
     <span class="rail-spacer"></span>
-    @foreach (var s in ShellSections.All.Where(s => s.Id == "settings"))
+    @foreach (var s in Shown.Where(s => s.Id == "settings"))
     {
         @Item(s)
     }
+    @* Phones: the bottom bar keeps the main places; the rest are under More. *@
+    <button type="button" class="rail-item rail-more @(Extras.Any(x => x.Id == ShellSections.Current(Nav)) ? "active" : "")" title="More" aria-label="More places"
+            aria-haspopup="menu" aria-expanded="@(_more ? "true" : "false")" @onclick="() => _more = !_more">
+        <Icon Name="ellipsis" Size="20" />
+        <span class="rail-label">More</span>
+    </button>
 </nav>
+@if (_more)
+{
+    <div class="menu-backdrop" @onclick="() => _more = false"></div>
+    <div class="more-sheet" role="menu" aria-label="More places">
+        @foreach (var s in Extras)
+        {
+            <a role="menuitem" class="@(ShellSections.Current(Nav) == s.Id ? "active" : "")" href="@s.Href" @onclick="() => _more = false"><Icon Name="@s.Icon" Size="18" /> @s.Title</a>
+        }
+    </div>
+}
 
 @code {
-    private RenderFragment Item(ShellSection section) => @<a class="rail-item @(ShellSections.Current(Nav) == section.Id ? "active" : "")" href="@section.Href" title="@ItemTitle(section)" aria-label="@ItemTitle(section)">
+    /// <summary>The places on the bottom bar on phones; the others are under More there.</summary>
+    private static readonly HashSet<string> Main = ["chats", "bots", "workflows", "inbox"];
+    private bool _more;
+
+    private IEnumerable<ShellSection> Shown => ShellSections.All.Where(s => (s.Id != "code" || Code.Available) && (s.Id != "meetings" || _showMeetings)
+        && (s.Id != "calendar" || Outlook.Problem() is null));
+
+    private IEnumerable<ShellSection> Extras => Shown.Where(s => !Main.Contains(s.Id));
+
+    private RenderFragment Item(ShellSection section) => @<a class="rail-item @(Main.Contains(section.Id) ? "" : "rail-extra") @(ShellSections.Current(Nav) == section.Id ? "active" : "")" href="@section.Href" title="@ItemTitle(section)" aria-label="@ItemTitle(section)">
         <Icon Name="@section.Icon" Size="20" />
         <span class="rail-label">@section.Title</span>
         @if (section.Id == "inbox" && Approvals.Pending.Count > 0)
@@ -86,10 +111,8 @@
                 else await TogglePanel();
                 break;
             case "search":
-                // The chat list's search box: on the Chats (or Code) page, with the side panel showing.
-                if (ShellSections.Current(Nav) is not ("chats" or "code")) Nav.NavigateTo("");
-                if (phone) { State.SidebarOpen = true; State.NotifyChanged(); }
-                else if (_panelHidden) await TogglePanel();
+                // Search everything (the palette in the top bar).
+                State.RequestSearch();
                 break;
         }
         StateHasChanged();
@@ -111,7 +134,7 @@
         r.Dispose();
     }
 
-    private void OnChange(object? s, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    private void OnChange(object? s, LocationChangedEventArgs e) => InvokeAsync(() => { _more = false; StateHasChanged(); });
     private void OnApproval(PendingApproval _) => InvokeAsync(StateHasChanged);
     private void OnResolved(PendingApproval _, bool __) => InvokeAsync(StateHasChanged);
     private void OnRecorder() => InvokeAsync(() => { _showMeetings = _showMeetings || Recorder.Recording is not null; StateHasChanged(); });

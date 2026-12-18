@@ -7,7 +7,7 @@ namespace Hearth.Core.Tools;
 
 /// <summary>
 /// Microsoft 365 through Microsoft Graph: Outlook mail and calendar, OneDrive (Word, Excel, PDF, text) and To Do.
-/// Offered once an account is connected (Connections → Microsoft). Reading runs; changing things asks first
+/// Offered once an account is connected (Settings → Microsoft 365 and Outlook). Reading runs; changing things asks first
 /// (Permissions can change that), and sending email always asks unless allowed there.
 /// </summary>
 public sealed class MicrosoftToolProvider(MicrosoftAuth auth, GraphClient graph) : IToolProvider

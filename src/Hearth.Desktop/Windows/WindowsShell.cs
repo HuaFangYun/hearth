@@ -4,18 +4,25 @@ using System.Runtime.Versioning;
 using Hearth.Computer.Desktop;
 using Hearth.Core.Models;
 using Hearth.Core.Services;
+using Microsoft.Win32;
 using Photino.NET;
 using static Hearth.Desktop.Windows.Native;
 
 namespace Hearth.Desktop.Windows;
 
 /// <summary>
-/// The flame by the clock: it keeps Hearth running when the window is closed, and holds the shortcut that asks about part
-/// of the screen from any app. It has its own thread and message loop, so it stays responsive while the window is busy.
+/// The flame by the clock: it keeps Hearth running when the window is closed, holds the shortcut that asks about part
+/// of the screen from any app, and shows alerts while the window is out of sight. It has its own thread and message
+/// loop, so it stays responsive while the window is busy.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDisposable
+internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, ConversationStore conversations, IAppPaths paths)
+    : IDesktopShell, IDisposable
 {
+    /// <summary>Alerts worth interrupting for. Finished routines and the weekly recap wait in Hearth.</summary>
+    private static readonly HashSet<string> AlertKinds = ["approvals", "problems", "tasks", "followups", "heartbeat"];
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
     private const uint TrayMessage = WM_APP + 1, RunMessage = WM_APP + 2;
     private const int HotkeyId = 1, AskTimer = 1;
     private const int MenuOpen = 1, MenuAsk = 2, MenuQuit = 3;
@@ -30,23 +37,36 @@ internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDis
     private volatile DesktopAppSettings _now = new();
     private string? _registered;
     private ScreenPicture? _picture;
+    /// <summary>The chat the last alert was about, opened when it's clicked.</summary>
+    private volatile string? _alertChat;
 
     public bool Available => true;
     public string? ShortcutProblem { get; private set; }
     public event Action? Changed;
     public event Action? PictureReady;
+    public event Action<string>? OpenChat;
 
     public ScreenPicture? TakePicture() => Interlocked.Exchange(ref _picture, null);
     public void AskAboutScreen() => Run(Pick);
 
-    /// <summary>Adds the icon and shortcut to <paramref name="window"/>, before it opens.</summary>
-    public void Start(PhotinoWindow window, SingleInstance instance)
+    /// <summary>
+    /// Adds the icon and shortcut to <paramref name="window"/>, before it opens. <paramref name="background"/>: started at
+    /// sign-in, so the window stays out of sight (behind the icon) until it's wanted.
+    /// </summary>
+    public void Start(PhotinoWindow window, SingleInstance instance, bool background)
     {
         _now = Task.Run(settings.GetAsync).GetAwaiter().GetResult().Desktop;
-        window.RegisterWindowCreatedHandler((_, _) => _main = window.WindowHandle);
+        background &= _now.KeepRunning;
+        if (background) window.SetMinimized(true);
+        window.RegisterWindowCreatedHandler((_, _) =>
+        {
+            _main = window.WindowHandle;
+            if (background && _iconShown) Native.ShowWindow(_main, SW_HIDE);
+        });
         window.RegisterWindowClosingHandler((_, _) => StayBehindIcon());
         instance.Listen(() => Run(ShowWindow), Quit);
         settings.Changed += OnSettingsChanged;
+        alerts.Alerted += OnAlert;
 
         _thread = new Thread(Loop) { IsBackground = true, Name = "Hearth tray icon" };
         _thread.SetApartmentState(ApartmentState.STA);
@@ -72,6 +92,24 @@ internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDis
         }
         return true;
     }
+
+    /// <summary>An alert, shown by the clock while the window is closed or behind other apps.</summary>
+    private void OnAlert(HearthAlert alert)
+    {
+        if (!_now.Alerts || !AlertKinds.Contains(alert.Kind) || _main == 0) return;
+        if (Native.IsWindowVisible(_main) && !IsIconic(_main) && GetForegroundWindow() == _main) return; // it's in front of the user
+        _ = Task.Run(async () =>
+        {
+            var text = alert.Detail;
+            // Notifications can show on the lock screen: what a private chat says stays in Hearth.
+            if (alert.ConversationId is not null && OutlookPrivacy(await settings.GetAsync(), await conversations.GetAsync(alert.ConversationId)))
+                text = "Open Hearth to see more.";
+            Run(() => Say(Clip(alert.Title, 63), Clip(text.Length > 0 ? text : "Open Hearth to see more.", 255), alert.ConversationId));
+        });
+    }
+
+    private static bool OutlookPrivacy(AppSettings s, Conversation? c) => Core.Services.Mail.OutlookPrivacy.KeepsLocal(s, c);
+    private static string Clip(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
 
     private void OnSettingsChanged() => _ = Task.Run(async () =>
     {
@@ -128,7 +166,11 @@ internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDis
                 case TrayMessage:
                     switch ((uint)(l & 0xFFFF))
                     {
-                        case NIN_SELECT or NIN_KEYSELECT or NIN_BALLOONUSERCLICK: ShowWindow(); break;
+                        case NIN_SELECT or NIN_KEYSELECT: ShowWindow(); break;
+                        case NIN_BALLOONUSERCLICK:
+                            ShowWindow();
+                            if (_alertChat is { } chat) OpenChat?.Invoke(chat);
+                            break;
                         case WM_CONTEXTMENU: Menu(Native.Coordinates(w)); break;
                     }
                     return 0;
@@ -162,9 +204,10 @@ internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDis
         if (_iconShown) Shell_NotifyIconW(NIM_SETVERSION, ref data);
     }
 
-    /// <summary>A short message from the icon.</summary>
-    private void Say(string title, string text)
+    /// <summary>A short message from the icon. Clicking it opens <paramref name="chat"/>, if there is one.</summary>
+    private void Say(string title, string text, string? chat = null)
     {
+        _alertChat = chat;
         var data = Icon(NIF_INFO);
         (data.InfoTitle, data.Info, data.InfoFlags) = (title, text, NIIF_USER);
         Shell_NotifyIconW(NIM_MODIFY, ref data);
@@ -197,7 +240,7 @@ internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDis
         SetForegroundWindow(_main);
     }
 
-    private void Quit()
+    public void Quit()
     {
         _quitting = true;
         PostMessageW(_main, WM_CLOSE, 0, 0);
@@ -252,8 +295,45 @@ internal sealed class WindowsShell(SettingsStore settings) : IDesktopShell, IDis
         });
     }
 
+    // ------------------------------------------------------------------ starting at sign-in
+
+    /// <summary>The name in the Run key: one per data folder, as each folder has its own Hearth.</summary>
+    private string RunName => OwnDataFolder ? $"Hearth ({Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths.DataDirectory)))})" : "Hearth";
+
+    /// <summary>Started with a data folder other than the usual one (HEARTH_DATA_DIR or --data-dir).</summary>
+    private static bool OwnDataFolder => LegacyNames.Env("DATA_DIR") is { Length: > 0 };
+
+    public bool? StartsAtSignIn
+    {
+        get
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+                return key?.GetValue(RunName) is string command && command.Contains(Environment.ProcessPath ?? "Hearth.exe", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return null; }
+        }
+    }
+
+    public string? SetStartAtSignIn(bool on)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (!on) { key.DeleteValue(RunName, throwOnMissingValue: false); return null; }
+            var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Hearth couldn't find its own program file.");
+            var command = $"\"{exe}\" --background";
+            if (OwnDataFolder) command += $" --data-dir \"{Path.GetFullPath(paths.DataDirectory)}\"";
+            key.SetValue(RunName, command);
+            return null;
+        }
+        catch (Exception ex) { return "Windows didn't allow that: " + ex.Message; }
+    }
+
     public void Dispose()
     {
+        alerts.Alerted -= OnAlert;
         settings.Changed -= OnSettingsChanged;
         if (_tray != 0) PostMessageW(_tray, WM_CLOSE, 0, 0); // takes the icon away
         _thread?.Join(TimeSpan.FromSeconds(2));

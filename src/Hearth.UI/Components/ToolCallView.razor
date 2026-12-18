@@ -62,6 +62,10 @@
             {
                 <MudButton Variant="Variant.Text" Color="Color.Primary" title="@($"Don't ask again when {Call.AlwaysAllowFor} uses {Label} (undo on the Permissions page)")" OnClick="AllowAlways">Always allow for @Call.AlwaysAllowFor</MudButton>
             }
+            @if (Call.AllowForRequest is not null)
+            {
+                <MudButton Variant="Variant.Text" Color="Color.Primary" title="@($"Don't ask again for {Label} until this reply is finished")" OnClick="AllowForRequest">Allow for this request</MudButton>
+            }
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Decide(true)">Allow</MudButton>
         </div>
     }
@@ -111,44 +115,44 @@
 
     private static readonly Dictionary<string, (string icon, string label)> Known = new()
     {
-        ["continue_workflow"] = ("⚡", "Continue a workflow"), ["draft_workflow"] = ("⚡", "Draft a workflow"),
-        ["calculate"] = ("🧮", "Calculator"), ["get_current_datetime"] = ("🕒", "Date & time"),
-        ["convert_units"] = ("📏", "Unit converter"), ["web_search"] = ("🔎", "Web search"),
-        ["fetch_url"] = ("🌐", "Read page"), ["search_documents"] = ("📚", "Documents"),
-        ["save_memory"] = ("🧠", "Remembered"), ["delete_memory"] = ("🧽", "Forgot"),
-        ["generate_image"] = ("🎨", "Image"), ["run_python"] = ("🐍", "Python"),
-        ["message_bot"] = ("💬", "Message bot"), ["use_skill"] = ("⚡", "Skill"),
-        ["save_skill"] = ("📒", "Save skill"), ["improve_skill"] = ("🛠️", "Improve skill"),
-        ["search_past_chats"] = ("🗂️", "Search past chats"), ["read_past_chat"] = ("📜", "Read past chat"),
-        ["run_remote"] = ("🛰️", "Remote computer"),
-        ["browser_open"] = ("🧭", "Browser: open"), ["browser_snapshot"] = ("👀", "Browser: look"),
-        ["browser_click"] = ("🖱️", "Browser: click"), ["browser_type"] = ("⌨️", "Browser: type"),
-        ["browser_scroll"] = ("↕️", "Browser: scroll"), ["browser_back"] = ("↩️", "Browser: back"),
-        ["browser_screenshot"] = ("📸", "Screenshot"), ["list_files"] = ("🗂️", "Files"),
-        ["read_file"] = ("📖", "Read file"), ["write_file"] = ("💾", "Write file"), ["run_command"] = ("⌨️", "Command"),
-        ["browser_fill_login"] = ("🔑", "Browser: sign in"),
-        ["sheets_find"] = ("📊", "Sheets: find"), ["sheets_info"] = ("📋", "Sheets: info"), ["sheets_read"] = ("📖", "Sheets: read"),
-        ["sheets_write"] = ("✏️", "Sheets: write"), ["sheets_append"] = ("➕", "Sheets: add rows"),
-        ["sheets_create"] = ("🆕", "Sheets: create"), ["sheets_add_tab"] = ("🗂️", "Sheets: add tab"), ["sheets_clear"] = ("🧹", "Sheets: clear"),
-        ["gmail_search"] = ("📧", "Gmail: search"), ["gmail_read"] = ("📨", "Gmail: read"), ["gmail_draft"] = ("📝", "Gmail: draft"),
-        ["gmail_send"] = ("📤", "Gmail: send"), ["gmail_organize"] = ("🗂️", "Gmail: organize"),
-        ["calendar_events"] = ("📅", "Calendar"), ["calendar_create"] = ("🗓️", "Calendar: add"), ["calendar_delete"] = ("🗑️", "Calendar: delete"),
-        ["calendar_free_time"] = ("🕒", "Calendar: free time"), ["calendar_update"] = ("✏️", "Calendar: change"),
-        ["outlook_free_time"] = ("🕒", "Outlook: free time"), ["outlook_update_event"] = ("✏️", "Outlook: change event"),
-        ["desktop_screenshot"] = ("🖥️", "Screen"), ["desktop_click"] = ("🖱️", "Desktop: click"),
-        ["desktop_type"] = ("⌨️", "Desktop: type"), ["desktop_key"] = ("⌘", "Desktop: keys"),
-        ["desktop_scroll"] = ("↕️", "Desktop: scroll"), ["desktop_drag"] = ("✋", "Desktop: drag"),
-        ["desktop_open"] = ("🚀", "Desktop: open"), ["desktop_type_login"] = ("🔑", "Desktop: login"),
-        ["edit_project_file"] = ("✏️", "Edit file"), ["write_project_file"] = ("💾", "Write file"),
-        ["run_in_project"] = ("⌨️", "Run in project"), ["undo_project_change"] = ("↩️", "Undo change"),
-        ["list_project_changes"] = ("🕘", "Recent changes"), ["read_linked_file"] = ("📄", "Read file"),
-        ["list_linked_files"] = ("🗂️", "List folder"), ["follow_up"] = ("⏰", "Follow up later"),
-        ["glob"] = ("🗂️", "Find files"), ["grep"] = ("🔎", "Search code"), ["read"] = ("📄", "Read"), ["edit"] = ("✏️", "Edit"),
-        ["write"] = ("💾", "Write"), ["bash"] = ("⌨️", "Bash"), ["todo_write"] = ("📋", "Update tasks"), ["undo_edit"] = ("↩️", "Undo edit"),
-        ["run_tools_script"] = ("🧩", "Tools script"), ["delegate_task"] = ("👥", "Helpers"), ["start_task"] = ("🎯", "Start task"), ["propose_new_bot"] = ("🧑‍💼", "Hire a bot"), ["rename_chat"] = ("🏷️", "Name chat"), ["undo_change"] = ("↶", "Undo change"),
+        ["continue_workflow"] = ("workflow", "Continue a workflow"), ["draft_workflow"] = ("workflow", "Draft a workflow"),
+        ["calculate"] = ("calculator", "Calculator"), ["get_current_datetime"] = ("clock", "Date & time"),
+        ["convert_units"] = ("calculator", "Unit converter"), ["web_search"] = ("search", "Web search"),
+        ["fetch_url"] = ("globe", "Read page"), ["search_documents"] = ("file-text", "Documents"),
+        ["save_memory"] = ("brain", "Remembered"), ["delete_memory"] = ("brain", "Forgot"),
+        ["generate_image"] = ("image", "Image"), ["run_python"] = ("terminal", "Python"),
+        ["message_bot"] = ("users", "Message bot"), ["use_skill"] = ("zap", "Skill"),
+        ["save_skill"] = ("zap", "Save skill"), ["improve_skill"] = ("zap", "Improve skill"),
+        ["search_past_chats"] = ("message-circle", "Search past chats"), ["read_past_chat"] = ("message-circle", "Read past chat"),
+        ["run_remote"] = ("terminal", "Remote computer"),
+        ["browser_open"] = ("globe", "Browser: open"), ["browser_snapshot"] = ("globe", "Browser: look"),
+        ["browser_click"] = ("globe", "Browser: click"), ["browser_type"] = ("globe", "Browser: type"),
+        ["browser_scroll"] = ("globe", "Browser: scroll"), ["browser_back"] = ("globe", "Browser: back"),
+        ["browser_screenshot"] = ("globe", "Screenshot"), ["list_files"] = ("folder", "Files"),
+        ["read_file"] = ("folder", "Read file"), ["write_file"] = ("folder", "Write file"), ["run_command"] = ("terminal", "Command"),
+        ["browser_fill_login"] = ("globe", "Browser: sign in"),
+        ["sheets_find"] = ("sheet", "Sheets: find"), ["sheets_info"] = ("sheet", "Sheets: info"), ["sheets_read"] = ("sheet", "Sheets: read"),
+        ["sheets_write"] = ("sheet", "Sheets: write"), ["sheets_append"] = ("sheet", "Sheets: add rows"),
+        ["sheets_create"] = ("sheet", "Sheets: create"), ["sheets_add_tab"] = ("sheet", "Sheets: add tab"), ["sheets_clear"] = ("sheet", "Sheets: clear"),
+        ["gmail_search"] = ("mail", "Gmail: search"), ["gmail_read"] = ("mail", "Gmail: read"), ["gmail_draft"] = ("mail", "Gmail: draft"),
+        ["gmail_send"] = ("mail", "Gmail: send"), ["gmail_organize"] = ("mail", "Gmail: organize"),
+        ["calendar_events"] = ("calendar", "Calendar"), ["calendar_create"] = ("calendar", "Calendar: add"), ["calendar_delete"] = ("calendar", "Calendar: delete"),
+        ["calendar_free_time"] = ("calendar", "Calendar: free time"), ["calendar_update"] = ("calendar", "Calendar: change"),
+        ["outlook_free_time"] = ("calendar", "Outlook: free time"), ["outlook_update_event"] = ("calendar", "Outlook: change event"),
+        ["desktop_screenshot"] = ("monitor", "Screen"), ["desktop_click"] = ("monitor", "Desktop: click"),
+        ["desktop_type"] = ("monitor", "Desktop: type"), ["desktop_key"] = ("monitor", "Desktop: keys"),
+        ["desktop_scroll"] = ("monitor", "Desktop: scroll"), ["desktop_drag"] = ("monitor", "Desktop: drag"),
+        ["desktop_open"] = ("monitor", "Desktop: open"), ["desktop_type_login"] = ("monitor", "Desktop: login"),
+        ["edit_project_file"] = ("folder", "Edit file"), ["write_project_file"] = ("folder", "Write file"),
+        ["run_in_project"] = ("terminal", "Run in project"), ["undo_project_change"] = ("folder", "Undo change"),
+        ["list_project_changes"] = ("folder", "Recent changes"), ["read_linked_file"] = ("folder", "Read file"),
+        ["list_linked_files"] = ("folder", "List folder"), ["follow_up"] = ("clock", "Follow up later"),
+        ["glob"] = ("folder", "Find files"), ["grep"] = ("search", "Search code"), ["read"] = ("folder", "Read"), ["edit"] = ("folder", "Edit"),
+        ["write"] = ("folder", "Write"), ["bash"] = ("terminal", "Bash"), ["todo_write"] = ("check", "Update tasks"), ["undo_edit"] = ("folder", "Undo edit"),
+        ["run_tools_script"] = ("puzzle", "Tools script"), ["delegate_task"] = ("users", "Helpers"), ["start_task"] = ("target", "Start task"), ["propose_new_bot"] = ("bot", "Hire a bot"), ["rename_chat"] = ("tag", "Name chat"), ["undo_change"] = ("undo", "Undo change"),
     };
 
-    private string Icon => Known.TryGetValue(Call.Name, out var k) ? k.icon : "🔌";
+    private string Icon => Known.TryGetValue(Call.Name, out var k) ? k.icon : "plug";
     private string Label => Known.TryGetValue(Call.Name, out var k) ? k.label : Call.Name;
 
     private string Preview
@@ -249,6 +253,12 @@
     private async Task AllowAlways()
     {
         if (Call.AlwaysAllow is { } remember) await remember();
+        Decide(true);
+    }
+
+    private void AllowForRequest()
+    {
+        Call.AllowForRequest?.Invoke();
         Decide(true);
     }
 }

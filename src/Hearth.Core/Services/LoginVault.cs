@@ -14,6 +14,14 @@ public sealed class SavedLogin
     /// <summary>AES-GCM: nonce(12) | tag(16) | ciphertext, base64.</summary>
     public string PasswordSealed { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
+    /// <summary>The bots that may use it (<see cref="Models.Bot.PlainId"/>: Hearth itself). Empty: every bot.</summary>
+    public List<string> AllowedBotIds { get; set; } = [];
+
+    /// <summary>Whether <paramref name="botId"/> may use it (null: a chat with Hearth itself).</summary>
+    public bool AllowedFor(string? botId) => AllowedBotIds.Count == 0 || AllowedBotIds.Contains(botId ?? Models.Bot.PlainId);
+
+    /// <summary>How bots see it in the tool's list.</summary>
+    public string Describe() => $"\"{Name}\"{(Site.Length > 0 ? $" ({Site})" : "")}{(AllowedBotIds.Count > 0 ? " [only some bots]" : "")}";
 }
 
 /// <summary>
@@ -37,9 +45,30 @@ public sealed class LoginVault(IAppPaths paths)
         finally { _lock.Release(); }
     }
 
-    public async Task<SavedLogin?> FindAsync(string nameOrSite)
+    public async Task<SavedLogin?> FindAsync(string nameOrSite) => Find(await ListAsync(), nameOrSite);
+
+    /// <summary>
+    /// The saved login a bot asked for, when it may use it (<paramref name="botId"/> null: Hearth itself). Throws with
+    /// a message for the bot when there's none, or it's kept for other bots.
+    /// </summary>
+    public async Task<SavedLogin> FindForAsync(string nameOrSite, string? botId, string? botName)
     {
         var all = await ListAsync();
+        return Find(all.Where(l => l.AllowedFor(botId)).ToList(), nameOrSite)
+            ?? throw new InvalidOperationException(Find(all, nameOrSite) is { } kept
+                ? $"The saved login \"{kept.Name}\" is set aside for other bots, so {botName ?? "Hearth"} can't use it. The user can change that on the Computer page."
+                : "No saved login with that name. Ask the user to add it on the Computer page.");
+    }
+
+    /// <summary>Why this bot can't use that login, or null when it can.</summary>
+    public async Task<string?> RefusalForAsync(string nameOrSite, string? botId, string? botName)
+    {
+        try { await FindForAsync(nameOrSite, botId, botName); return null; }
+        catch (InvalidOperationException ex) { return ex.Message; }
+    }
+
+    private static SavedLogin? Find(List<SavedLogin> all, string nameOrSite)
+    {
         var q = nameOrSite.Trim();
         return all.FirstOrDefault(l => l.Name.Equals(q, StringComparison.OrdinalIgnoreCase))
             ?? all.FirstOrDefault(l => l.Site.Equals(q, StringComparison.OrdinalIgnoreCase))

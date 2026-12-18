@@ -6,17 +6,22 @@
 @inject IJSRuntime JS
 @inject IDesktopShell Shell
 @inject ConversationStore Conversations
+@inject UpdateService Updates
+@inject ISnackbar Snackbar
 
 <MudThemeProvider Theme="HearthMudTheme.Theme" IsDarkMode="_dark" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
+<div class="app-frame">
+<MarkingBanner />
 <div class="shell @(State.SidebarOpen ? "sidebar-open" : "")">
     <NavRail />
     <Sidebar />
     <div class="scrim" @onclick="CloseSidebar"></div>
     <main class="main">
+        <TopBar />
         <RecordingBar />
         @* A page that breaks shows its error here instead of taking the whole app (menus, sidebar) down with it. *@
         <ErrorBoundary @ref="_boundary">
@@ -30,7 +35,9 @@
         </ErrorBoundary>
     </main>
 </div>
+</div>
 <ShortcutsDialog />
+<SearchPalette />
 
 @code {
     private ErrorBoundary? _boundary;
@@ -46,6 +53,14 @@
         State.Changed += OnChanged;
         Nav.LocationChanged += OnLocationChanged;
         Shell.PictureReady += OnPictureReady;
+        Shell.OpenChat += OnOpenChat;
+        Updates.Changed += OnChanged;
+        // Just updated: say how it went, once.
+        if (Updates.LastResult is { } result && !Updates.ResultShown)
+        {
+            Updates.ResultShown = true;
+            Snackbar.Add(result.Message, result.Ok ? Severity.Success : Severity.Error);
+        }
         await State.EnsureInitializedAsync();
         // First run: walk through setup. Installs already in use are marked as set up.
         var settings = await SettingsStore.GetAsync();
@@ -61,7 +76,7 @@
     }
 
     // The theme from settings (Settings → Appearance), re-applied whenever it changes, here or on another device.
-    private string? _themeKey;
+    private string? _themeKey, _readingKey;
     private bool _themeChecked;
     private bool _dark = true;
 
@@ -81,6 +96,12 @@
                 settings.Theme.Chosen = true;
                 await SettingsStore.SaveAsync(settings);
                 theme = settings.Theme;
+            }
+            var reading = (await SettingsStore.GetAsync()).Reading;
+            if (reading.Key != _readingKey)
+            {
+                _readingKey = reading.Key;
+                await JS.InvokeVoidAsync("hearth.applyReading", reading.ForJs());
             }
             var key = ThemeCatalog.Key(theme);
             if (key == _themeKey) return;
@@ -103,7 +124,9 @@
         State.NotifyChanged();
     });
 
+    private void OnOpenChat(string id) => InvokeAsync(() => Nav.NavigateTo($"c/{id}"));
+
     private void CloseSidebar() { State.SidebarOpen = false; State.NotifyChanged(); }
     private void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() { State.Changed -= OnChanged; Nav.LocationChanged -= OnLocationChanged; Shell.PictureReady -= OnPictureReady; }
+    public void Dispose() { State.Changed -= OnChanged; Nav.LocationChanged -= OnLocationChanged; Shell.PictureReady -= OnPictureReady; Shell.OpenChat -= OnOpenChat; Updates.Changed -= OnChanged; }
 }

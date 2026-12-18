@@ -67,6 +67,29 @@ public static class OutlookPrivacy
         return In(conv);
     }
 
+    /// <summary>The private content <paramref name="conv"/> and the current work hold (to mark what they write).</summary>
+    public static PrivateContent Holding(Conversation? conv) => In(conv) | Held;
+
+    /// <summary>
+    /// Content of <paramref name="kinds"/> read back into this work (from a dashboard that holds some): the chat and the
+    /// work waiting on it hold it now, like <see cref="Mark(AppSettings, Conversation)"/>.
+    /// </summary>
+    public static void Mark(AppSettings settings, Conversation conv, PrivateContent kinds)
+    {
+        Add(conv, kinds);
+        for (var s = Current.Value; s is not null; s = s.Parent)
+        {
+            if (s.Conversation is { } c) Add(c, kinds);
+            s.Held |= kinds & (s.LocalOnly | LocalOnly(settings));
+        }
+    }
+
+    /// <summary>Why content of <paramref name="kinds"/> can't go to <paramref name="server"/>; null when it may.</summary>
+    public static string? Refusal(AppSettings settings, ProviderProfile? server, PrivateContent kinds) =>
+        (kinds & LocalOnly(settings)) == PrivateContent.None || Personas.IsLocal(server) ? null
+        : $"It holds {(kinds.HasFlag(PrivateContent.Outlook) ? "content from Outlook on this PC" : "a picture of the user's screen")}, " +
+          $"which stays on local models, and this chat runs on {server?.Name ?? "a cloud model"}. The user can open it in Hearth themselves.";
+
     /// <summary>Marks a chat that an older copy of was marked with <paramref name="kinds"/>.</summary>
     public static void MarkAgain(Conversation conv, PrivateContent kinds) => Add(conv, kinds);
 
@@ -116,13 +139,13 @@ public static class OutlookPrivacy
     public static string? Refusal(AppSettings settings, ProviderProfile? server) => Allows(settings, server) ? null
         : $"Outlook on this PC is limited to local models, and this chat runs on {server?.Name ?? "a cloud model"}, which is " +
           "a cloud service. Tell the user: to use their Outlook mail or calendar, give this bot a model on this computer or " +
-          "their network (Bots → bot → Profile → Model), or turn off \"Only local models\" under Connections → Microsoft → " +
+          "their network (Bots → bot → Profile → Model), or turn off \"Only local models\" under Settings → Microsoft 365 and Outlook → " +
           "Outlook on this PC if their organization allows that model for their mail.";
 
     /// <summary>What the current work holds, and where its switch is: for messages. Outlook first when it holds both.</summary>
     private static (string what, string where, string without) Why => Held == PrivateContent.Screen
         ? ("a picture of your screen", "Settings → Desktop app → Only local models", "a picture of the screen")
-        : ("content from Outlook on this PC", "Connections → Microsoft → Outlook on this PC → Only local models", "Outlook content");
+        : ("content from Outlook on this PC", "Settings → Microsoft 365 and Outlook → Outlook on this PC → Only local models", "Outlook content");
 
     /// <summary>The error when work holding private content would reach a cloud server.</summary>
     public static string CloudBlocked(string server) =>

@@ -6,8 +6,7 @@
 @inject ConversationStore Conversations
 @inject NavigationManager Nav
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Calendar</h2>
     <span class="spacer"></span>
     @if (_problem is null)
@@ -17,7 +16,7 @@
         <MudIconButton Size="Size.Small" title="Next week" aria-label="Next week" OnClick="() => Go(7)" Disabled="@(_start.AddDays(7) > _last)"><Icon Name="chevron-right" /></MudIconButton>
         <MudIconButton Size="Size.Small" title="Read the calendar again" aria-label="Read the calendar again" OnClick="Refresh" Disabled="@_refreshing"><Icon Name="refresh-cw" /></MudIconButton>
     }
-</header>
+</PageBar>
 
 <div class="settings calendar">
     @if (_problem is not null)
@@ -81,7 +80,7 @@
             </div>
             @if (_briefProblem is not null)
             {
-                <span class="muted small">⚠ @_briefProblem</span>
+                <span class="muted small"><Icon Name="circle-alert" Size="14" /> @_briefProblem</span>
                 @if (_writer is not null) { <a class="small" href="bots/@_writer.Id">Change @_writer.Name's model</a> }
             }
             else if (_writing)
@@ -134,7 +133,7 @@
                                 @if (_noBreak.Contains(ev.Id)) { <span class="cal-badge warn" title="Starts as the meeting before it ends">no break</span> }
                                 @if (ev.Meeting && ev.Response == 5 && !ev.Cancelled && ev.End > DateTimeOffset.Now) { <span class="cal-badge warn" title="You haven't answered">answer</span> }
                                 @if (ev.Response == 2) { <span class="cal-badge" title="You said tentative">tentative</span> }
-                                @if (ev.Cancelled) { <span class="cal-badge" title="Cancelled">cancelled</span> }
+                                @if (ev.Cancelled) { <span class="cal-badge" title="Canceled">canceled</span> }
                                 @if (ev.Response == 4) { <span class="cal-badge" title="You declined">declined</span> }
                                 @if (ev.Online) { <span class="cal-badge" title="Online meeting">online</span> }
                             </span>
@@ -159,7 +158,7 @@
         <span class="muted small">
             From Outlook (classic) on this computer, @OutlookMailIndex.CalendarDaysBack days back to @OutlookMailIndex.CalendarDaysAhead days ahead,
             read while Outlook is open. Events with markings you leave out aren't shown. Overlaps, back-to-back runs and focus
-            time count meetings shown as busy, tentative or out of office, and leave out declined and cancelled ones.
+            time count meetings shown as busy, tentative or out of office, and leave out declined and canceled ones.
         </span>
     }
 </div>

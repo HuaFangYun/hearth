@@ -2,12 +2,11 @@
 @inherits StatefulComponent
 @inject PromptStore Store
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Saved prompts</h2>
     <span class="spacer"></span>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="New">＋ New prompt</MudButton>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">

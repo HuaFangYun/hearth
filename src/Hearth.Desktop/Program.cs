@@ -14,7 +14,12 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // An update putting itself in place (UpdateService.PrepareInstallAsync started it): no window, no data.
+        if (OperatingSystem.IsWindows() && args.Contains("--apply-update")) { UpdateApplier.Run(args); return; }
         var os = OperatingSystem.IsLinux() ? "Linux" : OperatingSystem.IsWindows() ? "Windows" : "macOS";
+        // --data-dir: a data folder other than the usual one (starting at sign-in can't set HEARTH_DATA_DIR).
+        if (Array.IndexOf(args, "--data-dir") is var at and >= 0 && at + 1 < args.Length)
+            Environment.SetEnvironmentVariable("HEARTH_DATA_DIR", args[at + 1]);
         var data = new DefaultAppPaths().DataDirectory;
 
         // Windows: one Hearth per data folder. Opening it again shows the window of the one that's running.
@@ -43,6 +48,7 @@ internal static class Program
 
         // Routines, folder watchers and a localhost-only webhook endpoint run while the app is open.
         app.Services.GetRequiredService<RoutineRunner>().EnsureStarted();
+        app.Services.GetRequiredService<UpdateService>().EnsureStarted();
         app.Services.GetRequiredService<WebhookListener>().Start(webhookPort, onNetwork: false);
         var icon = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "hearth.ico" : "hearth.png");
         if (File.Exists(icon)) app.MainWindow.SetIconFile(icon);
@@ -62,7 +68,7 @@ internal static class Program
             using var shell = (WindowsShell)app.Services.GetRequiredService<IDesktopShell>();
             using (instance)
             {
-                shell.Start(app.MainWindow, instance!);
+                shell.Start(app.MainWindow, instance!, background: args.Contains("--background"));
                 app.Run();
             }
             return;

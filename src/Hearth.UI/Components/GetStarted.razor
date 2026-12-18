@@ -1,0 +1,69 @@
+@* "Get started": the first few things that make Hearth useful, ticked off as they're done. The full card sits at the
+   top of the Inbox; Compact is the one-line link under the chat welcome. Gone once everything is done or it's closed. *@
+@inherits StatefulComponent
+@inject Hearth.Core.Services.Workflows.WorkflowStore Workflows
+@inject SettingsStore Settings
+
+@if (Steps is var steps && !State.Settings.GetStartedHidden && steps.Any(s => !s.Done))
+{
+    var done = steps.Count(s => s.Done);
+    @if (Compact)
+    {
+        <a class="teach-link" href="inbox"><Icon Name="list-checks" Size="15" /> Get started: @done of @steps.Count done</a>
+    }
+    else
+    {
+        <MudPaper Class="card get-started" Elevation="0">
+            <div class="row">
+                <h3 class="section-title grow">Get started <span class="muted small">@done of @steps.Count done</span></h3>
+                <button type="button" class="icon-btn" title="Hide this" aria-label="Hide Get started" @onclick="HideAsync"><Icon Name="x" Size="16" /></button>
+            </div>
+            <div class="progress-line" role="progressbar" aria-label="Get started" aria-valuemin="0" aria-valuemax="@steps.Count" aria-valuenow="@done">
+                <span style="width:@((done * 100 / steps.Count).ToString())%"></span>
+            </div>
+            <ol class="start-steps">
+                @foreach (var step in steps)
+                {
+                    <li class="@(step.Done ? "done" : "")">
+                        <span class="start-check" aria-hidden="true">@if (step.Done) { <Icon Name="check" Size="14" /> }</span>
+                        <span class="grow-text">@step.Title<small>@step.Why</small></span>
+                        @if (step.Done) { <span class="visually-hidden">Done</span> }
+                        else { <a class="btn small" href="@step.Href">@step.Action</a> }
+                    </li>
+                }
+            </ol>
+        </MudPaper>
+    }
+}
+
+@code {
+    /// <summary>The one-line link (chat welcome) instead of the card.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private sealed record Step(string Title, string Why, string Action, string Href, bool Done);
+
+    private bool _hasWorkflows;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _hasWorkflows = (await Workflows.ListAsync()).Count > 0; } catch { /* counts as not yet */ }
+    }
+
+    // Worked out on each render, so it ticks off as soon as a model connects or a bot is made.
+    private List<Step> Steps =>
+    [
+        new("Connect a model", "Hearth needs a model server to answer.", "Connect", "settings?tab=models", State.Models.Count > 0),
+        new("Make a bot", "A helper with its own job, like a researcher or a writer.", "Make one", "bots", State.Bots.Count > 0),
+        new("Automate something", "A routine or workflow that runs on its own.", "Start", "workflows?new=1",
+            _hasWorkflows || State.Bots.Any(b => b.Routines.Count > 0)),
+        new("Get alerts on your phone", "Approvals and results reach you away from the computer.", "Set up", "settings?tab=notifications",
+            State.Settings.Notifications.Enabled),
+    ];
+
+    private async Task HideAsync()
+    {
+        var settings = await Settings.GetAsync();
+        settings.GetStartedHidden = true;
+        await Settings.SaveAsync(settings);
+    }
+}

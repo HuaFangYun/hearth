@@ -15,7 +15,7 @@ public sealed class AppState : IDisposable
     private Task? _init;
 
     public AppState(SettingsStore settings, ConversationStore conversations, ILlmClientFactory factory,
-        BotStore bots, RoutineRunner routines, SkillStore skills, Hearth.Core.Services.Channels.ChannelHub channels, TaskRunner tasks, BotInbox inbox, HeartbeatRunner heartbeat, SkillPorter porter, MemoryCurator curator, ChatHistoryIndex history, PushNotifier notifier, BackupService backups, ChatRuns runs, FollowUpRunner followUps, LinkedFolders folders, EventWebhooks webhooks,
+        BotStore bots, RoutineRunner routines, SkillStore skills, Hearth.Core.Services.Channels.ChannelHub channels, TaskRunner tasks, BotInbox inbox, HeartbeatRunner heartbeat, SkillPorter porter, MemoryCurator curator, ChatHistoryIndex history, PushNotifier notifier, BoardStore boards, BackupService backups, ChatRuns runs, FollowUpRunner followUps, LinkedFolders folders, EventWebhooks webhooks,
         Hearth.Core.Services.Mail.OutlookMailIndex outlookMail)
     {
         _settings = settings;
@@ -35,6 +35,7 @@ public sealed class AppState : IDisposable
         _curator = curator;
         _history = history;
         _notifier = notifier;
+        _boards = boards;
         _backups = backups;
         _runs = runs;
         _followUps = followUps;
@@ -54,6 +55,7 @@ public sealed class AppState : IDisposable
     private readonly MemoryCurator _curator;
     private readonly ChatHistoryIndex _history;
     private readonly PushNotifier _notifier;
+    private readonly BoardStore _boards;
     private readonly BackupService _backups;
     private readonly ChatRuns _runs;
     private readonly FollowUpRunner _followUps;
@@ -113,6 +115,10 @@ public sealed class AppState : IDisposable
     public event Action? Changed;
     public void NotifyChanged() => Changed?.Invoke();
 
+    /// <summary>Search everything (Ctrl+K, or the search button in the top bar) was asked for.</summary>
+    public event Action? SearchRequested;
+    public void RequestSearch() => SearchRequested?.Invoke();
+
     public Task EnsureInitializedAsync() => _init ??= InitAsync();
 
     private async Task InitAsync()
@@ -131,6 +137,7 @@ public sealed class AppState : IDisposable
         _curator.EnsureStarted();
         _history.EnsureStarted();
         _notifier.EnsureStarted();
+        _boards.EnsureStarted();
         _backups.EnsureStarted();
         _runs.EnsureStarted(); // replies cut off by a restart carry on
         _followUps.EnsureStarted();

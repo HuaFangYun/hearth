@@ -6,21 +6,18 @@
 @inject CloudFolders Cloud
 @inject ProjectHistory History
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Documents</h2>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
+        <AutoSave For="_docSettings" Save="SaveModel" />
         <p class="muted">
             Add PDFs, notes and code. They're split into passages and indexed with a local embedding model, so the
             <b>Search my documents</b> tool can find relevant parts. The files and index are stored on this device; passages the model reads are sent to whichever model provider is active.
         </p>
-        <div class="row">
-            <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_embedModel" Placeholder="nomic-embed-text" Label="Embedding model (on the active server)" />
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="SaveModel">Save</MudButton>
-        </div>
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_docSettings.EmbeddingModel" Placeholder="nomic-embed-text" Label="Embedding model (on the active server)" />
         <p class="muted small">Ollama: <code>ollama pull nomic-embed-text</code>. Changing the model means re-adding documents.</p>
         <label class="btn primary upload">
             ＋ Add documents
@@ -118,9 +115,9 @@
         {
             var doc = d;
             <div class="memory-row">
-                <span class="grow">📄 <b>@doc.Name</b></span>
+                <span class="grow"><Icon Name="file-text" Size="15" /> <b>@doc.Name</b></span>
                 <span class="muted small">@doc.Chunks passages · @(doc.Characters / 1000)k chars · @(doc.KeywordOnly ? "keyword search" : doc.EmbeddingModel)</span>
-                <MudIconButton Size="Size.Small" title="Remove" OnClick="() => Store.DeleteAsync(doc.Id)">🗑</MudIconButton>
+                <MudIconButton Size="Size.Small" title="Remove document" aria-label="Remove document" OnClick="() => Store.DeleteAsync(doc.Id)"><Icon Name="trash-2" Size="16" /></MudIconButton>
             </div>
         }
         @if (!_docs.Any(d => d.FolderId is null)) { <p class="muted">No documents added one by one yet.</p> }
@@ -131,7 +128,8 @@
     private List<DocumentInfo> _docs = [];
     private string? _progress;
     private string? _error;
-    private string _embedModel = "";
+    /// <summary>This page's copy of the document settings (only the embedding model is edited here).</summary>
+    private DocumentSettings _docSettings = new();
     private List<LinkedFolder> _folders = [];
     private List<ProjectChange> _changes = [];
     private string? _undoError;
@@ -153,7 +151,7 @@
         _docs = await Store.ListAsync();
         _folders = await Folders.ListAsync();
         _changes = await History.ListAsync();
-        _embedModel = (await Settings.GetAsync()).Documents.EmbeddingModel;
+        _docSettings = new DocumentSettings { EmbeddingModel = (await Settings.GetAsync()).Documents.EmbeddingModel };
     }
 
     private async void Reload()
@@ -195,10 +193,11 @@
         _cloudAdding = false;
     }
 
+    /// <summary>Saves the embedding model (AutoSave calls it).</summary>
     private async Task SaveModel()
     {
         var s = SettingsCopy.Of(await Settings.GetAsync());
-        s.Documents.EmbeddingModel = _embedModel.Trim();
+        s.Documents.EmbeddingModel = (_docSettings.EmbeddingModel ?? "").Trim();
         await Settings.SaveAsync(s);
     }
 

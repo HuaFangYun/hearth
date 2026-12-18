@@ -75,7 +75,8 @@ Bots are AI teammates with their own role, abilities and memory.
 ![Welcome step 3: take Hearth with you](images/welcome-phone.png)
 
 Links to set up the phone app, notifications and chat apps. These are all optional; click **Start using Hearth** to
-finish. You can come back to them later from **Settings → Connections**.
+finish. You can come back to them later in **Settings**: **Phone and remote access**, **Notifications** and **Chat
+apps**.
 
 ## 4. Ask your first question
 
@@ -86,5 +87,12 @@ suggestions to see what Hearth can do.
 
 The line under the box tells you where your message goes, for example *Sent to a cloud model · Claude Code · Regular
 mode*, so you always know whether your words leave your computer.
+
+## 5. Finish setting up
+
+The **Get started** checklist at the top of the **Inbox** has four steps: **Connect a model**, **Make a bot**,
+**Automate something** and **Get alerts on your phone**. Each step is ticked when it's done, and **×** hides the
+list. On wider screens, the chat welcome shows how far you are (*Get started: 2 of 4 done*); click it to open the
+list.
 
 Next: [Tour of the interface](Tour-of-the-Interface.md) or straight to [Chatting](Chatting.md).

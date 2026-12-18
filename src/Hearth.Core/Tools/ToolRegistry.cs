@@ -62,10 +62,16 @@ public sealed class ToolRegistry(BuiltInToolProvider builtIn, McpManager mcp, IE
 {
     public IEnumerable<IToolProvider> Extras => extras;
 
-    public async Task<IReadOnlyList<ITool>> GetToolsAsync(AppSettings settings, CancellationToken ct)
+    /// <param name="slow">Gets the providers that took a while, for a reply's steps and timing.</param>
+    public async Task<IReadOnlyList<ITool>> GetToolsAsync(AppSettings settings, CancellationToken ct, List<(string provider, long ms)>? slow = null)
     {
         var all = new List<ITool>(await builtIn.GetToolsAsync(settings, ct));
-        foreach (var p in extras) all.AddRange(await p.GetToolsAsync(settings, ct));
+        foreach (var p in extras)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            all.AddRange(await p.GetToolsAsync(settings, ct));
+            if (timer.ElapsedMilliseconds >= 200) slow?.Add((p.GetType().Name, timer.ElapsedMilliseconds));
+        }
         try { all.AddRange(await mcp.GetToolsAsync(settings, ct)); }
         catch (Exception ex) when (ex is not OperationCanceledException) { /* surfaced on the Settings page */ }
         return all

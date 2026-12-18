@@ -7,10 +7,9 @@
 @inject FollowUpStore FollowUps
 @inject FollowUpRunner FollowUpRunner
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Tasks</h2>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
@@ -34,14 +33,14 @@
             {
                 var bot = State.BotById(t.BotId);
                 <a class="task-row" href="tasks/@t.Id">
-                    <span class="task-state @t.State.ToString().ToLowerInvariant()">@Icon(t)</span>
+                    <span class="task-state @t.State.ToString().ToLowerInvariant()"><Icon Name="@Icon(t)" Size="20" /></span>
                     <span class="grow">
                         <b>@t.Title</b>
                         <span class="muted small">
                             @(bot is null ? "Hearth" : $"{bot.Emoji} {bot.Name}") · @t.DoneSteps/@t.Plan.Count steps · updated @t.UpdatedAt.ToString("MMM d h:mm tt")
                         </span>
-                        @if (t.State == TaskState.WaitingForYou) { <span class="task-q">❓ @t.Question</span> }
-                        @if (t.State == TaskState.Scheduled) { <span class="task-q muted">⏰ Back @t.WakeAt?.ToString("ddd MMM d h:mm tt"): @t.WaitReason</span> }
+                        @if (t.State == TaskState.WaitingForYou) { <span class="task-q"><Icon Name="circle-help" Size="14" /> @t.Question</span> }
+                        @if (t.State == TaskState.Scheduled) { <span class="task-q muted"><Icon Name="clock" Size="14" /> Back @t.WakeAt?.ToString("ddd MMM d h:mm tt"): @t.WaitReason</span> }
                     </span>
                     @if (t.Plan.Count > 0) { <span class="progress"><span style="width:@(100 * t.DoneSteps / t.Plan.Count)%"></span></span> }
                 </a>
@@ -111,7 +110,7 @@
 
     public static string Icon(AgentTask t) => t.State switch
     {
-        TaskState.Running => "⏳", TaskState.WaitingForYou => "❓", TaskState.Paused => "⏸", TaskState.Done => "✅", TaskState.Failed => "❌", TaskState.Scheduled => "⏰", _ => "✖",
+        TaskState.Running => "circle-dot", TaskState.WaitingForYou => "circle-help", TaskState.Paused => "pause", TaskState.Done => "check", TaskState.Failed => "circle-x", TaskState.Scheduled => "clock", _ => "x",
     };
 
     private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }

@@ -55,7 +55,7 @@ builder.Services.AddScoped<Hearth.Web.CurrentAccount>();
 builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<Hearth.Web.CurrentAccount>());
 
 var app = builder.Build();
-// Behind "tailscale serve" (or another local HTTPS proxy): honour its X-Forwarded-* headers. Only loopback proxies are trusted.
+// Behind "tailscale serve" (or another local HTTPS proxy): honor its X-Forwarded-* headers. Only loopback proxies are trusted.
 app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
 {
     ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
@@ -145,7 +145,7 @@ app.MapGet("/health", async (SettingsStore settings, ILlmClientFactory factory, 
 });
 
 // OpenAI-compatible API: other apps, scripts and the editor bridge talk to Hearth and its bots.
-// Off until turned on in Connections → More, and every call needs the API key.
+// Off until turned on in Settings → API and webhooks, and every call needs the API key.
 app.MapGet("/v1/models", async (HttpRequest req, SettingsStore settings, OpenAiApi api) =>
 {
     if (!(await settings.GetAsync()).Api.Accepts(req.Headers.Authorization)) return ApiError(401, "Missing or wrong API key.");

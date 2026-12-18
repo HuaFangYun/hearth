@@ -7,10 +7,9 @@
 @inject Hearth.Core.Services.Companion Companion
 @inject IJSRuntime JS
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Memory</h2>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
@@ -25,10 +24,10 @@
             @if (_stats is { } st)
             {
                 <p class="muted small">
-                    🗄 @st.Provider · @st.Facts facts (@st.FactsEmbedded with meaning) · @st.Chats chats, @st.ChatMessages messages indexed
+                    <Icon Name="server" Size="14" /> @st.Provider · @st.Facts facts (@st.FactsEmbedded with meaning) · @st.Chats chats, @st.ChatMessages messages indexed
                     (@st.MessagesEmbedded with meaning) · search: @st.Recall
                     <br />Stored in <code>@st.Location</code>
-                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Export">⬇ Export (.json)</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Export"><Icon Name="download" Size="16" /> Export (.json)</MudButton>
                 </p>
             }
         }
@@ -45,7 +44,7 @@
             <div class="row">
                 <h3 class="grow">Your profile</h3>
                 <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Fold" Disabled="@(_tidying || Recent.Count == 0)" title="Fold the recent memories into your profile now (it also happens overnight)">@(_tidying ? "Thinking…" : "⤵ Update from new memories")</MudButton>
-                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Tidy" Disabled="@_tidying">🧹 Tidy up</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Tidy" Disabled="@_tidying"><Icon Name="sparkles" Size="16" /> Tidy up</MudButton>
             </div>
             <p class="muted small">A short summary of you that every chat starts with (bots that use shared memory too). Each night Hearth folds new memories into it and moves them to long-term storage.@(_profileInfo is { ConsolidatedAt: { } at } ? $" Last updated {at:MMM d, h:mm tt}." : "")</p>
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="9" @bind-Value="_profile" Placeholder="Nothing yet — click Tidy up now, or write a few sentences about yourself." />
@@ -116,7 +115,7 @@
                     <div class="memory-row">
                         <span class="grow">@note.Text</span>
                         <span class="muted small">@note.At.ToString("MMM d")</span>
-                        <MudIconButton Size="Size.Small" title="Delete note" OnClick="() => People.DeleteNoteAsync(entity.Id, note)">🗑</MudIconButton>
+                        <MudIconButton Size="Size.Small" title="Delete note" aria-label="Delete note" OnClick="() => People.DeleteNoteAsync(entity.Id, note)"><Icon Name="trash-2" Size="16" /></MudIconButton>
                     </div>
                 }
                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => People.DeleteAsync(entity.Id)">Forget @entity.Name</MudButton>
@@ -141,7 +140,7 @@
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Placeholder="What's new?" @bind-Value="_threadNews[thread.Id]" OnKeyDown="e => ThreadKey(e, thread)" />
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => AddThreadNews(thread)">Add</MudButton>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Companion.SetDoneAsync(thread.Id, !thread.Done)">@(thread.Done ? "Reopen" : "Done")</MudButton>
-                    <MudIconButton Size="Size.Small" title="Delete thread" aria-label="Delete thread" OnClick="() => Companion.RemoveThreadAsync(thread.Id)">🗑</MudIconButton>
+                    <MudIconButton Size="Size.Small" title="Delete thread" aria-label="Delete thread" OnClick="() => Companion.RemoveThreadAsync(thread.Id)"><Icon Name="trash-2" Size="16" /></MudIconButton>
                 </div>
             </details>
         }
@@ -167,7 +166,7 @@
                     <div class="memory-row">
                         <span class="grow">@note.Text</span>
                         <span class="muted small">@note.At.ToString("MMM d")</span>
-                        <MudIconButton Size="Size.Small" title="Delete note" OnClick="() => Companion.RemoveNoteAsync(botKey == Hearth.Core.Services.Companion.PlainKey ? null : botKey, note.Id)">🗑</MudIconButton>
+                        <MudIconButton Size="Size.Small" title="Delete note" aria-label="Delete note" OnClick="() => Companion.RemoveNoteAsync(botKey == Hearth.Core.Services.Companion.PlainKey ? null : botKey, note.Id)"><Icon Name="trash-2" Size="16" /></MudIconButton>
                     </div>
                 }
             </details>
@@ -252,9 +251,9 @@
         {
             <span class="grow">@mem.Text</span>
             <span class="muted small">@mem.CreatedAt.ToString("MMM d")</span>
-            <button class="icon-btn" title="@(mem.Archived ? "Move back to recent (in every reply)" : "Move to long-term storage")" @onclick="() => Store.SetArchivedAsync([mem.Id], !mem.Archived)">@(mem.Archived ? "↑" : "↓")</button>
-            <button class="icon-btn" title="Edit" @onclick="() => { _editing = mem.Id; _editText = mem.Text; }">✎</button>
-            <button class="icon-btn" title="Delete" @onclick="() => Store.DeleteAsync(mem.Id)">🗑</button>
+            <button class="icon-btn" title="@(mem.Archived ? "Move back to recent (in every reply)" : "Move to long-term storage")" aria-label="@(mem.Archived ? "Move back to recent" : "Move to long-term storage")" @onclick="() => Store.SetArchivedAsync([mem.Id], !mem.Archived)"><Icon Name="@(mem.Archived ? "arrow-up" : "arrow-down")" Size="16" /></button>
+            <button class="icon-btn" title="Edit" aria-label="Edit" @onclick="() => { _editing = mem.Id; _editText = mem.Text; }"><Icon Name="pencil" Size="16" /></button>
+            <button class="icon-btn" title="Delete" aria-label="Delete" @onclick="() => Store.DeleteAsync(mem.Id)"><Icon Name="trash-2" Size="16" /></button>
         }
     </div>;
 

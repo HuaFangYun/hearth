@@ -1,0 +1,101 @@
+@* Settings → Appearance: text size, line spacing, font and link underlines. Changes apply and save straight away. *@
+@inject SettingsStore Settings
+@inject SaveStatus Saves
+@inject IJSRuntime JS
+
+<MudPaper Class="card theme-card" Elevation="0">
+    <h3>Text and reading</h3>
+    <p class="muted small">Make text bigger or easier to read on every device you use Hearth on. Changes apply and save straight away.</p>
+    @if (_r is { } r)
+    {
+        <div class="theme-field">
+            <span class="theme-label">Text size <small class="muted">Chats, menus and settings all follow it.</small></span>
+            <div class="segmented" role="radiogroup" aria-label="Text size">
+                @foreach (var size in ReadingSettings.Sizes)
+                {
+                    var s = size;
+                    <button type="button" role="radio" aria-checked="@(r.Size == s ? "true" : "false")" class="@(r.Size == s ? "on" : "")"
+                            title="@($"{s}%")" @onclick="() => Change(x => x.TextSize = s)">@SizeName(s)</button>
+                }
+            </div>
+        </div>
+
+        <div class="theme-field">
+            <span class="theme-label">Line spacing <small class="muted">Roomy adds space between lines and paragraphs in chats.</small></span>
+            <div class="segmented" role="radiogroup" aria-label="Line spacing">
+                @foreach (var (id, label) in Spacings)
+                {
+                    var v = id;
+                    <button type="button" role="radio" aria-checked="@(Current(r.Spacing, Spacings) == v ? "true" : "false")" class="@(Current(r.Spacing, Spacings) == v ? "on" : "")"
+                            @onclick="() => Change(x => x.Spacing = v)">@label</button>
+                }
+            </div>
+        </div>
+
+        <div class="theme-field">
+            <span class="theme-label">Font <small class="muted">Legible uses wider letters that are harder to mix up, such as I, l and 1.</small></span>
+            <div class="segmented" role="radiogroup" aria-label="Font">
+                @foreach (var (id, label) in Fonts)
+                {
+                    var v = id;
+                    <button type="button" role="radio" aria-checked="@(Current(r.Font, Fonts) == v ? "true" : "false")" class="font-choice font-@v @(Current(r.Font, Fonts) == v ? "on" : "")"
+                            @onclick="() => Change(x => x.Font = v)">@label</button>
+                }
+            </div>
+        </div>
+
+        <label class="option-row">
+            <input type="checkbox" checked="@r.UnderlineLinks" @onchange="e => Change(x => x.UnderlineLinks = e.Value is true)" />
+            <span>Underline links <small class="muted">So links stand out by more than their color.</small></span>
+        </label>
+
+        <div class="reading-sample md" aria-label="Sample text">
+            <p>This is how replies look. Sample: Il1 O0 rn m. The <a href="settings" @onclick:preventDefault>Settings page</a> has more options.</p>
+        </div>
+
+        @if (!r.IsDefault)
+        {
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Reset">Back to standard</MudButton>
+        }
+    }
+</MudPaper>
+
+@code {
+    private static readonly (string id, string label)[] Spacings = [("normal", "Normal"), ("roomy", "Roomy")];
+    private static readonly (string id, string label)[] Fonts = [("standard", "Standard"), ("legible", "Legible"), ("serif", "Serif")];
+
+    private ReadingSettings? _r;
+
+    protected override async Task OnInitializedAsync() => _r = (await Settings.GetAsync()).Reading;
+
+    private static string SizeName(int size) => size switch
+    {
+        90 => "Small",
+        100 => "Standard",
+        112 => "Large",
+        125 => "Larger",
+        _ => "Largest",
+    };
+
+    /// <summary>The choice to show as picked (anything unknown counts as the first).</summary>
+    private static string Current(string value, (string id, string label)[] choices) =>
+        choices.Any(c => c.id == value) ? value : choices[0].id;
+
+    private Task Reset() => Change(x => { x.TextSize = 100; x.Spacing = "normal"; x.Font = "standard"; x.UnderlineLinks = false; });
+
+    private async Task Change(Action<ReadingSettings> change)
+    {
+        Saves.Saving();
+        try
+        {
+            var settings = await Settings.GetAsync();
+            change(settings.Reading);
+            await Settings.SaveAsync(settings);
+            _r = settings.Reading;
+            try { await JS.InvokeVoidAsync("hearth.applyReading", _r.ForJs()); }
+            catch (JSDisconnectedException) { }
+            Saves.Saved();
+        }
+        catch (Exception ex) { Saves.Failed(ex.Message, () => Change(change)); }
+    }
+}

@@ -8,17 +8,17 @@
 
 <div class="row">
     <MudSelect T="string" Class="grow" Label="When" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="@Current" ValueChanged="Pick">
-            @if (OfferManual) { <MudSelectItem Value="@Manual">▶ Only when I run it</MudSelectItem> }
-            <MudSelectItem Value="@(nameof(TriggerKind.Schedule))">⏰ On a schedule</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.Webhook))" Disabled="@(!Platform.SupportsWebhooks)">🪝 A webhook is called@(Platform.SupportsWebhooks ? "" : " (not on this device)")</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.Folder))" Disabled="@(!Platform.CanUseComputer)">📁 A file appears or changes in a folder@(Platform.CanUseComputer ? "" : Platform.CanRunProcesses ? " (not allowed for this account)" : " (desktop only)")</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.Feed))">📰 A new item appears in an RSS/Atom feed</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.PageChange))">🌐 A web page changes</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.Sheet))" Disabled="@(!_google)">📊 A Google Sheet changes@(_google ? "" : " (connect Google first)")</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.Email))" Disabled="@(!_google)">📧 New email arrives@(_google ? "" : " (connect Google first)")</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.Calendar))" Disabled="@(!_google)">📅 A calendar event is coming up@(_google ? "" : " (connect Google first)")</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.OutlookMail))" Disabled="@(MailProblem is not null)">📬 New mail arrives in Outlook (this PC)@(MailProblem is { } omp ? $" ({omp})" : "")</MudSelectItem>
-            <MudSelectItem Value="@(nameof(TriggerKind.OutlookCalendar))" Disabled="@(CalendarProblem is not null)">📅 An Outlook event is coming up (this PC)@(CalendarProblem is { } ocp ? $" ({ocp})" : "")</MudSelectItem>
+            @if (OfferManual) { <MudSelectItem Value="@Manual"><Icon Name="play" Size="16" /> Only when I run it</MudSelectItem> }
+            <MudSelectItem Value="@(nameof(TriggerKind.Schedule))"><Icon Name="clock" Size="16" /> On a schedule</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Webhook))" Disabled="@(!Platform.SupportsWebhooks)"><Icon Name="zap" Size="16" /> A webhook is called@(Platform.SupportsWebhooks ? "" : " (not on this device)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Folder))" Disabled="@(!Platform.CanUseComputer)"><Icon Name="folder" Size="16" /> A file appears or changes in a folder@(Platform.CanUseComputer ? "" : Platform.CanRunProcesses ? " (not allowed for this account)" : " (desktop only)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Feed))"><Icon Name="rss" Size="16" /> A new item appears in an RSS/Atom feed</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.PageChange))"><Icon Name="globe" Size="16" /> A web page changes</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Sheet))" Disabled="@(!_google)"><Icon Name="sheet" Size="16" /> A Google Sheet changes@(_google ? "" : " (connect Google first)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Email))" Disabled="@(!_google)"><Icon Name="mail" Size="16" /> New email arrives@(_google ? "" : " (connect Google first)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.Calendar))" Disabled="@(!_google)"><Icon Name="calendar" Size="16" /> A calendar event is coming up@(_google ? "" : " (connect Google first)")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.OutlookMail))" Disabled="@(MailProblem is not null)"><Icon Name="mail" Size="16" /> New mail arrives in Outlook (this PC)@(MailProblem is { } omp ? $" ({omp})" : "")</MudSelectItem>
+            <MudSelectItem Value="@(nameof(TriggerKind.OutlookCalendar))" Disabled="@(CalendarProblem is not null)"><Icon Name="calendar" Size="16" /> An Outlook event is coming up (this PC)@(CalendarProblem is { } ocp ? $" ({ocp})" : "")</MudSelectItem>
         </MudSelect>
 </div>
 @if (!IsManual)
@@ -53,7 +53,7 @@
     case TriggerKind.Webhook:
         @if (IsNew)
         {
-            <p class="muted small">Save to get the webhook URL.</p>
+            <p class="muted small">The webhook URL appears once it's created.</p>
         }
         else
         {
@@ -122,7 +122,7 @@
         </div>
         <span class="muted small">
             From Outlook (classic) on this computer, while Outlook is open. The event's time, place, attendees and notes
-            (without join links or passcodes) are passed to @Who. Declined and cancelled events are skipped.
+            (without join links or passcodes) are passed to @Who. Declined and canceled events are skipped.
         </span>
         @if (CalendarProblem is { } ocProblem) { <span class="tiny-error">@ocProblem</span> }
         break;

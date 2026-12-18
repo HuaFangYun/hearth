@@ -3,6 +3,8 @@
 @inject ILlmClientFactory Factory
 
 <MudPaper Class="card" Elevation="0">
+    @* Not while a server's models load: the model is chosen once they're in. *@
+    <AutoSave For="_r" Save="Save" Enabled="!_loading" />
     <h3>Automatic model choice</h3>
     <p class="muted small">Send everyday messages to a fast model (local, free, private) and hard work (research, analysis, writing documents, code, long or multi-part requests, attachments) to a strong one. Background work is sorted too: heartbeats and a task's wake checks go to the fast model; planning a task, getting past a problem and a step that drags go to the strong one. Decided on the spot, with no extra model call; the reason shows in the reply's details. Bots with their own model or server keep theirs.</p>
     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_r.Enabled" Class="check" Label="Choose the model for each message automatically" />
@@ -23,19 +25,19 @@
         </div>
     }
     <p class="muted small">The vision model is optional: one that can see pictures (e.g. a Claude model, or llava or qwen2.5-vl on a local server). It's used for messages with a picture, and from the moment a screenshot comes back while a bot uses the computer or the browser.</p>
-    <div class="row end">
-        @if (_message is not null) { <span class="muted small grow">@_message</span> }
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
-    </div>
+    @if (Problem is { } problem) { <span class="tiny-error">@problem</span> }
 </MudPaper>
 
 @code {
     private ModelRoutingSettings _r = new();
     private List<ProviderProfile> _providers = [];
     private readonly Dictionary<string, List<string>> _models = [];
-    private string? _message;
+    private bool _loading;
 
     private enum Kind { Fast, Strong, Vision }
+
+    private string? Problem => _r.Enabled && (_r.FastProviderId is null || _r.StrongProviderId is null || _r.FastModel.Length == 0 || _r.StrongModel.Length == 0)
+        ? "Choose a server and model for both, or turn it off." : null;
 
     private string? ProviderOf(Kind k) => k switch { Kind.Strong => _r.StrongProviderId, Kind.Vision => _r.VisionProviderId, _ => _r.FastProviderId };
     private string ModelOf(Kind k) => k switch { Kind.Strong => _r.StrongModel, Kind.Vision => _r.VisionModel, _ => _r.FastModel };
@@ -74,20 +76,28 @@
         SetModel(k, "");
         if (id is not null)
         {
-            await LoadAsync(id);
-            var def = _providers.First(p => p.Id == id).DefaultModel;
-            SetModel(k, !string.IsNullOrWhiteSpace(def) ? def : ModelsFor(id).FirstOrDefault() ?? "");
+            _loading = true;
+            try
+            {
+                await LoadAsync(id);
+                var def = _providers.First(p => p.Id == id).DefaultModel;
+                SetModel(k, !string.IsNullOrWhiteSpace(def) ? def : ModelsFor(id).FirstOrDefault() ?? "");
+            }
+            finally { _loading = false; }
         }
     }
 
+    /// <summary>Saves a copy (AutoSave calls it): a half-made choice never reaches the stored settings.</summary>
     private async Task Save()
     {
-        if (_r.Enabled && (_r.FastProviderId is null || _r.StrongProviderId is null || _r.FastModel.Length == 0 || _r.StrongModel.Length == 0))
-        { _message = "Choose a server and model for both, or turn it off."; return; }
-        if (_r.VisionProviderId is null) _r.VisionModel = "";
+        if (Problem is { } problem) throw new InvalidOperationException(problem);
         var s = await SettingsStore.GetAsync();
-        s.ModelRouting = _r;
+        s.ModelRouting = new ModelRoutingSettings
+        {
+            Enabled = _r.Enabled, FastProviderId = _r.FastProviderId, FastModel = _r.FastModel,
+            StrongProviderId = _r.StrongProviderId, StrongModel = _r.StrongModel,
+            VisionProviderId = _r.VisionProviderId, VisionModel = _r.VisionProviderId is null ? "" : _r.VisionModel,
+        };
         await SettingsStore.SaveAsync(s);
-        _message = _r.Enabled ? $"On: everyday → {_r.FastModel}, hard work → {_r.StrongModel}{(_r.VisionModel.Length > 0 ? $", pictures → {_r.VisionModel}" : "")}." : "Off: the chat's model picker decides.";
     }
 }

@@ -11,7 +11,7 @@ Hearth; only the passages a model reads are sent to it.
 ### Set up the embedding model
 
 1. On your model server, get an embedding model. With Ollama: `ollama pull nomic-embed-text`.
-2. In **Embedding model (on the active server)** enter its name and click **Save**.
+2. In **Embedding model (on the active server)** enter its name. It saves by itself.
 
 Changing the model means re-adding documents. If no embedding model answers, documents are still searched by keyword.
 Claude can't make embeddings: while a Claude server is active, Hearth uses your first local server for them.
@@ -30,8 +30,8 @@ misses them). The two rankings are merged, and passages near the top of both com
   seconds, deleted ones drop out. Enter the path (e.g. `/Users/you/Projects/notes`) and **Link folder**. Hidden files
   (`.env`, `.git`), dependencies and build output are skipped. **Sync now** re-indexes.
 - **Cloud folders** — a Google Drive or OneDrive folder kept searchable the same way. Changes are picked up about
-  every hour. Needs Google (Docs & Drive) or Microsoft 365 connected under
-  [Connections](Google-Microsoft-and-Email.md).
+  every hour. Needs Google (Docs & Drive) or Microsoft 365 connected in
+  [Settings → Google or Microsoft 365 and Outlook](Google-Microsoft-and-Email.md).
 
 On a Mac, Hearth needs permission for Documents, Desktop and Downloads (System Settings → Privacy & Security) to link
 folders there.
@@ -48,6 +48,9 @@ bot that searches only HR files).
 
 **Library → Files** collects everything bots made: files in the workspace folder and images from chats. Filter them,
 preview them, **Download**, **Delete**, or **Open chat** to see where a file came from.
+
+Word (`.docx`) files preview with their headings, lists, bold and italic, and tables. Excel (`.xlsx`) files show each
+sheet's first 200 rows. Previews are read-only and leave out pictures, charts and formatting.
 
 The **workspace folder** is a sandbox bots can read and write with the **Files** ability (`list_files`, `read_file`,
 `write_file`). Browser downloads land in `workspace/downloads`. It's inside Hearth's data folder.

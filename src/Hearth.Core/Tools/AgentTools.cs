@@ -19,7 +19,7 @@ public sealed class AgentToolProvider(AgentHub hub, LinkedFolders folders) : ITo
     {
         if (!hub.Available) return [];
         bool On(AgentStatus a) => a.Installed && settings.Agents.For(a.Def.Id).Enabled;
-        var ready = (await hub.StatusAsync()).Where(On).ToList();
+        var ready = hub.Installed().Where(On).ToList();
         // Other computers: what's already known (asking over SSH here would hold up every reply); unknown ones are checked in the background.
         var nodes = new List<(RemoteHost host, IReadOnlyList<AgentStatus> agents)>();
         foreach (var h in settings.RemoteHosts)

@@ -86,7 +86,7 @@ public sealed class TaskHardeningTests : IDisposable
         {
             1 => throw new HttpRequestException("Connection refused (127.0.0.1:11434)"),
             2 => Plan,
-            _ => Call("task_done", """{"report":"Prices summarised."}"""),
+            _ => Call("task_done", """{"report":"Prices summarized."}"""),
         };
         var task = await Runner.StartAsync("Compare e-bike prices", null);
         var parked = await WaitFor(task.Id, t => t.State == TaskState.Scheduled);

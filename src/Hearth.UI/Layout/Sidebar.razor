@@ -170,6 +170,7 @@
             <a class="new-chat" href="workflows?new=1" @onclick="Close"><Icon Name="plus" /> New workflow</a>
             <nav class="side-nav" aria-label="Workflows">
                 <a class="@(Here("workflows") ? "active" : "")" href="workflows" @onclick="Close"><Icon Name="workflow" /> All workflows</a>
+                <a class="@(Here("schedule") ? "active" : "")" href="schedule" @onclick="Close"><Icon Name="calendar-clock" /> Schedule</a>
                 @if (_workflows.Count > 0) { <div class="conv-group">Your workflows</div> }
                 @foreach (var w in _workflows)
                 {
@@ -182,10 +183,10 @@
 
         case "inbox":
             <nav class="side-nav" aria-label="Inbox">
-                <a class="@(Here("dashboard") ? "active" : "")" href="dashboard" @onclick="Close"><Icon Name="layout-dashboard" /> Overview
+                <a class="@(Here("inbox") || Here("dashboard") ? "active" : "")" href="inbox" @onclick="Close"><Icon Name="layout-dashboard" /> Overview
                     @if (Approvals.Pending.Count > 0) { <span class="count-badge" title="Waiting on you">@Approvals.Pending.Count</span> }</a>
+                <a class="@(Here("boards") || Nav.ToBaseRelativePath(Nav.Uri).StartsWith("boards/") ? "active" : "")" href="boards" @onclick="Close"><Icon Name="gauge" /> Dashboards</a>
                 <a class="@(Here("tasks") ? "active" : "")" href="tasks" @onclick="Close"><Icon Name="target" /> Tasks</a>
-                <a class="@(Here("usage") ? "active" : "")" href="usage" @onclick="Close"><Icon Name="chart-bar" /> Usage and cost</a>
                 @if (_heartbeatChat is not null)
                 {
                     <a class="@(IsActive(_heartbeatChat) ? "active" : "")" href="c/@_heartbeatChat" @onclick="Close"><Icon Name="heart-pulse" /> Heartbeat messages</a>
@@ -217,16 +218,22 @@
             break;
 
         default:
-            <nav class="side-nav" aria-label="Settings">
-                <a class="@(Here("settings") ? "active" : "")" href="settings" @onclick="Close"><Icon Name="sliders-horizontal" /> General and models</a>
-                <a class="@(Here("connections") ? "active" : "")" href="connections" @onclick="Close"><Icon Name="link" /> Connections</a>
-                <a class="@(Here("permissions") ? "active" : "")" href="permissions" @onclick="Close"><Icon Name="shield" /> Permissions</a>
-                <a class="@(Here("tools") ? "active" : "")" href="tools" @onclick="Close"><Icon Name="plug" /> Tools and MCP</a>
-                <a class="@(Here("backup") ? "active" : "")" href="backup" @onclick="Close"><Icon Name="archive-restore" /> Backup and restore</a>
-                <a class="only-in-app" href="hearth-app://switch-server"><Icon Name="server" /> Switch server</a>
-                <a class="@(Here("computer") ? "active" : "")" href="computer" @onclick="Close"><Icon Name="monitor" /> Computer
-                    @if (Computer.Status.Running) { <span class="live-dot" title="Browser running"></span> }</a>
+            @* Every settings group in one list (no tabs inside pages), under a few headings. *@
+            <nav class="side-nav settings-nav" aria-label="Settings">
+                @foreach (var group in Places.Settings.Where(ShowsGroup).GroupBy(p => p.Group))
+                {
+                    <div class="conv-group">@group.Key</div>
+                    @foreach (var place in group)
+                    {
+                        <a class="@(IsSettingsHere(place) ? "active" : "")" href="@place.Href" @onclick="Close" aria-current="@(IsSettingsHere(place) ? "page" : null)">
+                            <Icon Name="@place.Icon" /> @place.Title
+                            @if (place.Id == "computer" && Computer.Status.Running) { <span class="live-dot" title="Browser running"></span> }
+                        </a>
+                    }
+                }
+                <div class="conv-group">Help</div>
                 <button type="button" class="side-nav-btn" @onclick="ShowShortcuts"><Icon Name="keyboard" /> Keyboard shortcuts</button>
+                <a class="only-in-app" href="hearth-app://switch-server"><Icon Name="server" /> Switch server</a>
             </nav>
             break;
     }
@@ -299,6 +306,16 @@
 
     private bool IsActive(string id) => Nav.Uri.EndsWith("/c/" + id, StringComparison.Ordinal) || Nav.Uri.EndsWith("/code/" + id, StringComparison.Ordinal);
     private bool Here(string path) => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/') == path;
+
+    private bool ShowsGroup(Place p) => p.Id switch
+    {
+        "desktop" => Services.GetService<IDesktopShell>()?.Available == true,
+        "accounts" => Services.GetService<AccountStore>() is not null,
+        _ => true,
+    };
+
+    /// <summary>Settings and Connections groups are told apart by ?tab= (none is Models, or Phone).</summary>
+    private bool IsSettingsHere(Place p) => Places.SettingsAt(Nav.ToBaseRelativePath(Nav.Uri))?.Id == p.Id;
 
     private string? _topicFor;
     private string _topicText = "";

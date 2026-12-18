@@ -1,7 +1,6 @@
 # Model servers
 
-Hearth doesn't include a model; it talks to *model servers*. Set them up in **Settings → General and models →
-Models**.
+Hearth doesn't include a model; it talks to *model servers*. Set them up in **Settings → Models**.
 
 ![Settings → Models](images/settings.png)
 
@@ -14,7 +13,7 @@ usual address. Then:
 1. Adjust the **name** and **address** if needed, and paste an **API key** if the server needs one.
 2. Optionally set a **Default model**.
 3. **Test connection**.
-4. Select **Active** on the server you want to use, and **Save** (top right).
+4. Select **Active** on the server you want to use. Changes save by themselves.
 
 | Provider | Address | Key | Notes |
 |---|---|---|---|
@@ -34,7 +33,7 @@ under the chat box always says which: *Runs on your own hardware* or *Sent to a 
 
 ### Per-server settings
 
-- **Context window (tokens)** — how much the model can read at once. Longer chats are summarised to fit. Leave empty
+- **Context window (tokens)** — how much the model can read at once. Longer chats are summarized to fit. Leave empty
   for the default.
 - **More API keys** — paste extra keys, one per line. Calls take turns across them, and when one hits a rate limit or
   runs out of quota the request moves to the next. Stored encrypted. **Remove extra keys** clears them.

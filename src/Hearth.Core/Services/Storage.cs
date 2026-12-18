@@ -66,6 +66,9 @@ internal static class Json
         Converters = { new JsonStringEnumConverter() },
     };
 
+    /// <summary>A deep copy, through JSON (what isn't saved isn't copied).</summary>
+    public static T Clone<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, Options), Options)!;
+
     public static async Task WriteAtomicAsync<T>(string path, T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -345,6 +348,28 @@ public sealed class ConversationStore(IAppPaths paths)
     }
 
     private static string HandoffId(string chatId, string botId) => $"{chatId}-handoff-{botId}";
+
+    /// <summary>
+    /// "Branch from here": a new chat holding this one's messages up to and including <paramref name="messageId"/>, to
+    /// take the conversation another way without changing this one. Its privacy marks come along. Null when it can't be
+    /// branched (a temporary or behind-the-scenes chat, or the message is gone).
+    /// </summary>
+    public async Task<Conversation?> BranchAsync(string conversationId, string messageId)
+    {
+        if (await GetAsync(conversationId) is not { Temporary: false, HandoffFrom: null } from) return null;
+        var at = from.Messages.FindIndex(m => m.Id == messageId);
+        if (at < 0 || from.Messages.Skip(at).Any(m => m.IsStreaming)) return null;
+        var copy = Json.Clone(from);
+        copy.Id = Guid.NewGuid().ToString("N");
+        copy.Messages = copy.Messages.Take(at + 1).ToList();
+        copy.Title = (from.Title.EndsWith(" (branch)") ? from.Title : from.Title + " (branch)");
+        copy.CreatedAt = copy.UpdatedAt = DateTimeOffset.Now;
+        (copy.Pinned, copy.Unread, copy.Running, copy.BranchedFrom) = (false, false, null, from.Id);
+        if (copy.SummaryThroughId is { } through && copy.Messages.All(m => m.Id != through)) (copy.Summary, copy.SummaryThroughId) = (null, null);
+        if (_private.TryGetValue(from.Id, out var kinds)) Mail.OutlookPrivacy.MarkAgain(copy, kinds); // marked this run, maybe not saved yet
+        await SaveAsync(copy);
+        return copy;
+    }
 
     public async Task DeleteAsync(string id)
     {

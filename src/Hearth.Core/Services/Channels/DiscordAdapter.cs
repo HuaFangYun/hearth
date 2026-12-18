@@ -219,7 +219,10 @@ public sealed class DiscordAdapter(IHttpClientFactory http) : IChannelAdapter
             new JsonObject { ["type"] = 2, ["style"] = 3, ["label"] = "Allow", ["custom_id"] = "a:" + approvalId },
             new JsonObject { ["type"] = 2, ["style"] = 4, ["label"] = "Deny", ["custom_id"] = "d:" + approvalId });
         if (alwaysFor is not null)
+        {
+            buttons.Add(new JsonObject { ["type"] = 2, ["style"] = 2, ["label"] = "Allow for this request", ["custom_id"] = "r:" + approvalId });
             buttons.Add(new JsonObject { ["type"] = 2, ["style"] = 2, ["label"] = $"Always allow for {alwaysFor}"[..Math.Min(80, $"Always allow for {alwaysFor}".Length)], ["custom_id"] = "A:" + approvalId });
+        }
         return CallAsync(HttpMethod.Post, $"/channels/{chatId}/messages", new JsonObject
         {
             ["content"] = text.Length > MaxMessageLength ? text[..MaxMessageLength] : text,

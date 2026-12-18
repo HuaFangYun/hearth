@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 // speak ACP (Zed, JetBrains, VS Code extensions) can use Hearth and its bots as their coding agent.
 //
 //   HEARTH_URL      Hearth address (default http://localhost:5290)
-//   HEARTH_API_KEY  the API key from Hearth → Connections → More → API
+//   HEARTH_API_KEY  the API key from Hearth → Settings → API and webhooks
 //   HEARTH_MODEL    "hearth" or "hearth/<bot>", e.g. hearth/engineer (default hearth)
 //
 // Transport: JSON-RPC 2.0, one message per line on stdin/stdout. Logs go to stderr.

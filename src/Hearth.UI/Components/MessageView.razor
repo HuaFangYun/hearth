@@ -13,27 +13,27 @@
         }
         else if (Message.RoutineName == "Task")
         {
-            <div class="msg-from">🎯 Task step</div>
+            <div class="msg-from"><Icon Name="target" Size="14" /> Task step</div>
         }
         else if (Message.RoutineName == Hearth.Core.Services.ChatService.PlanRoutine)
         {
-            <div class="msg-from">📋 Carrying on with the plan</div>
+            <div class="msg-from"><Icon Name="list-checks" Size="14" /> Carrying on with the plan</div>
         }
         else if (Message.RoutineName is Hearth.Core.Services.Phone.PhoneService.CallerName)
         {
-            <div class="msg-from">📞 You, on the phone</div>
+            <div class="msg-from"><Icon Name="phone" Size="14" /> You, on the phone</div>
         }
         else if (Message.RoutineName is Hearth.Core.Services.Phone.PhoneService.CalleeName)
         {
-            <div class="msg-from">📞 On the call</div>
+            <div class="msg-from"><Icon Name="phone" Size="14" /> On the call</div>
         }
         else if (Message.RoutineName is Hearth.Core.Services.Phone.PhoneService.TaskName or Hearth.Core.Services.Phone.PhoneService.ResultName)
         {
-            <div class="msg-from">📞 @(Message.RoutineName == Hearth.Core.Services.Phone.PhoneService.TaskName ? "Call goal" : "Call finished")</div>
+            <div class="msg-from"><Icon Name="phone" Size="14" /> @(Message.RoutineName == Hearth.Core.Services.Phone.PhoneService.TaskName ? "Call goal" : "Call finished")</div>
         }
         else if (Message.RoutineName is not null)
         {
-            <div class="msg-from">⏰ Routine: <b>@Message.RoutineName</b></div>
+            <div class="msg-from"><Icon Name="clock" Size="14" /> Routine: <b>@Message.RoutineName</b></div>
         }
         @if (Message.Images.Count > 0)
         {
@@ -49,7 +49,7 @@
             <div class="files">
                 @foreach (var f in Message.AttachedFiles)
                 {
-                    <span class="file-chip">📄 @f</span>
+                    <span class="file-chip"><Icon Name="file-text" Size="14" /> @f</span>
                 }
             </div>
         }
@@ -79,7 +79,7 @@
             @if (!string.IsNullOrEmpty(Message.EventPayload))
             {
                 <details class="event-box">
-                    <summary>⚡ Event data</summary>
+                    <summary><Icon Name="zap" Size="14" /> Event data</summary>
                     <pre>@Message.EventPayload</pre>
                 </details>
             }
@@ -159,7 +159,7 @@
         @if (Message.Checked is { } fixedBy)
         {
             <details class="checked-note">
-                <summary>🔎 Checked against the sources and corrected</summary>
+                <summary><Icon Name="search" Size="14" /> Checked against the sources and corrected</summary>
                 <div class="muted small">@fixedBy</div>
             </details>
         }
@@ -172,7 +172,7 @@
         </div>
         @if (Message.Error is not null)
         {
-            <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">⚠ @Message.Error</MudAlert>
+            <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@Message.Error</MudAlert>
         }
         @if (Message.Used.Count > 0 && !Message.IsStreaming)
         {
@@ -217,7 +217,7 @@
                 {
                     var it = item;
                     <div class="conflict">
-                        <span>⚠ “@it.Text” contradicts what it knew: “@it.ConflictText”. Which is right?</span>
+                        <span><Icon Name="circle-alert" Size="14" /> “@it.Text” contradicts what it knew: “@it.ConflictText”. Which is right?</span>
                         <span class="conflict-actions">
                             <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" OnClick='() => Resolve(it, "new")'>The new one</MudButton>
                             <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" OnClick='() => Resolve(it, "old")'>What it knew</MudButton>
@@ -237,29 +237,29 @@
             @if (Message.SkillNotes.Count > 0 && !Message.IsStreaming)
             {
                 <a class="learned" href="skills" title="Bots write down methods that worked so they can repeat them — review them on the Skills page">
-                    📒 Skill @string.Join(" · ", Message.SkillNotes)
+                    <Icon Name="zap" Size="14" /> Skill @string.Join(" · ", Message.SkillNotes)
                 </a>
             }
             @if (Message.Learned.Count > 0 && !Message.IsStreaming)
             {
                 <div class="learned" title="Saved to memory automatically — edit on the Memory page or the bot's page">
-                    🧠 Remembered: @string.Join(" · ", Message.Learned)
+                    <Icon Name="brain" Size="14" /> Remembered: @string.Join(" · ", Message.Learned)
                 </div>
             }
         }
         @if (Message.Nudge is { Outcome: null } nudge && !Message.IsStreaming && Conv is not null)
         {
             <div class="nudge">
-                <span>💡 You've asked for this @nudge.Times times.
+                <span><Icon Name="lightbulb" Size="16" /> You've asked for this @nudge.Times times.
                     @(nudge.Kind == Nudge.Routine ? $"Make it a routine ({nudge.When})?" : "Save how it's done as a skill, so it's done the same way every time?")</span>
                 <span class="conflict-actions">
                     @if (nudge.Kind == Nudge.Routine)
                     {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" OnClick="MakeRoutine">⏰ Make it a routine</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" OnClick="MakeRoutine"><Icon Name="clock" Size="16" /> Make it a routine</MudButton>
                     }
                     else
                     {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" OnClick="SaveAsSkill" Disabled="@_savingSkill">⚡ Make it a skill</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" OnClick="SaveAsSkill" Disabled="@_savingSkill"><Icon Name="zap" Size="16" /> Make it a skill</MudButton>
                     }
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="DismissNudge">Not now</MudButton>
                 </span>
@@ -278,7 +278,7 @@
         }
         @if (Message.Feedback is not null && !_fixing)
         {
-            <div class="feedback-note muted small">👎 You said: “@Message.Feedback”
+            <div class="feedback-note muted small"><Icon Name="thumbs-down" Size="14" /> You said: “@Message.Feedback”
                 @if (IsLast && !Busy) { <button class="learned-undo" @onclick="OnRegenerate">Try again</button> }
             </div>
         }
@@ -300,6 +300,11 @@
                 @if (IsLast && !Busy)
                 {
                     <button title="Regenerate" aria-label="Regenerate" @onclick="OnRegenerate"><Icon Name="refresh-cw" Size="15" /></button>
+                }
+                @if (OnBranch.HasDelegate && !Busy && !Message.IsStreaming)
+                {
+                    <button title="Branch from here: a new chat with everything up to this reply, to try another direction" aria-label="Branch from here"
+                            @onclick="OnBranch"><Icon Name="git-branch" Size="15" /></button>
                 }
                 @if (CanCorrect)
                 {
@@ -341,6 +346,8 @@
     [Parameter] public bool IsLast { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback OnRegenerate { get; set; }
+    /// <summary>"Branch from here": a new chat with everything up to this reply.</summary>
+    [Parameter] public EventCallback OnBranch { get; set; }
     [Parameter] public EventCallback<string> OnEdit { get; set; }
     /// <summary>Shows the previous (-1) or next (+1) version of this message.</summary>
     [Parameter] public EventCallback<int> OnVersion { get; set; }

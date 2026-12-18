@@ -4,12 +4,11 @@
 @inject ActivityLog Activity
 @inject McpManager Mcp
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Permissions</h2>
     <span class="spacer"></span>
     @if (_saved) { <span class="ok-text">Saved ✓</span> }
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
@@ -88,13 +87,13 @@
                 <MudSelectItem Value="@("7")">7 days</MudSelectItem>
                 <MudSelectItem Value="@("30")">30 days</MudSelectItem>
             </MudSelect>
-            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="LoadAsync">↻</MudButton>
+            <MudIconButton Size="Size.Small" title="Refresh" aria-label="Refresh" OnClick="LoadAsync"><Icon Name="refresh-cw" Size="16" /></MudIconButton>
         </div>
         @foreach (var a in Filtered().Take(200))
         {
             <div class="activity @(a.Ok ? "" : "bad")">
                 <span class="when">@a.Time.ToString(_days == "1" ? "h:mm tt" : "MMM d h:mm")</span>
-                <span class="kind">@(a.Kind == ActivityKind.Approval ? "✅" : "⚙️")</span>
+                <span class="kind"><Icon Name="@(a.Kind == ActivityKind.Approval ? "check" : "settings")" Size="14" /></span>
                 <span class="grow">
                     @if (a.ConversationId is not null) { <a href="c/@a.ConversationId">@a.Title</a> } else { @a.Title }
                     @if (a.Detail is not null) { <code class="audit">@a.Detail</code> }

@@ -143,7 +143,7 @@ public sealed class RunCommandTool(IBotComputer computer, CodeSandbox? sandbox =
         catch (OperationCanceledException)
         {
             proc.Kill(entireProcessTree: true);
-            return ToolResult.Error(ct.IsCancellationRequested ? "Cancelled." : "Timed out after 120 seconds.");
+            return ToolResult.Error(ct.IsCancellationRequested ? "Canceled." : "Timed out after 120 seconds.");
         }
         var o = await stdout;
         var e = await stderr;

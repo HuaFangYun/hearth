@@ -72,7 +72,7 @@ python3 -m http.server 8000 --directory _site
 ```
 
 Links in a local build start with the site's path on GitHub (`/hearth/`), so open pages from there or click through
-from `_site/index.html`. Delete `_site` afterwards; it isn't committed.
+from `_site/index.html`. Delete `_site` afterward; it isn't committed.
 
 To publish as a GitHub wiki instead: clone `https://github.com/<owner>/<repo>.wiki.git`, copy the contents of
 `docs/wiki` (without `_config.yml`, `_layouts` and `assets`) into it, commit and push.

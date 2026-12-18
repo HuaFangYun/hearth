@@ -1,3 +1,4 @@
+@page "/inbox"
 @page "/dashboard"
 @inherits StatefulComponent
 @implements IAsyncDisposable
@@ -10,13 +11,13 @@
 @inject HeartbeatRunner Heartbeat
 @inject SettingsStore Settings
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Inbox</h2>
     <span class="muted small">@DateTime.Now.ToString("dddd, MMMM d")</span>
-</header>
+</PageBar>
 
 <div class="settings inbox">
+    <GetStarted />
     <div class="inbox-grid">
         <div class="inbox-main">
             <MudPaper Class="card" Elevation="0">
@@ -49,6 +50,10 @@
                             @if (pending.AlwaysAllowFor is not null)
                             {
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="@($"Don't ask again when {pending.AlwaysAllowFor} uses this (undo on the Permissions page)")" OnClick="() => Approvals.AllowAlwaysAsync(pending.Id)">Always allow</MudButton>
+                            }
+                            @if (pending.AllowForRequest is not null)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Don't ask again for this tool until this reply is finished" OnClick="() => Approvals.AllowForRequest(pending.Id)">For this request</MudButton>
                             }
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(pending.Id, true)">Allow</MudButton>
                         </span>

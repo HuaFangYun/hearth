@@ -3,10 +3,12 @@
 @inject PhoneService Phone
 @inject AppState State
 @inject IHttpClientFactory Http
+@inject SaveStatus Saves
 
 <MudPaper Class="card" Elevation="0">
+    <AutoSave For="_config" Save="Save" />
     <div class="row">
-        <span class="conn-logo">📞</span>
+        <span class="conn-logo"><Icon Name="phone" Size="20" /></span>
         <span class="grow">
             <b>Phone calls</b> <span class="muted small">(Twilio)</span><br />
             <span class="muted small">Call your bot on its own number, and let bots phone businesses for you (each call needs your OK). Twilio turns speech into text and back; your bots do the talking.</span>
@@ -20,7 +22,7 @@
             <li>Create a <a href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Twilio account</a> and buy a phone number with Voice (about $1.15 a month; calls cost about 1–2¢ a minute plus speech).</li>
             <li>Turn on ConversationRelay: in the Twilio Console go to <b>Voice → Settings → Privacy &amp; Security</b> and accept the <b>predictive and generative AI/ML features addendum</b>, then Save. (Older Console: Voice → Settings → General.)</li>
             <li>Give Hearth a public <b>https</b> address Twilio can reach, e.g. <code class="snippet">tailscale funnel --bg 5290</code> (Tailscale) or a Cloudflare Tunnel, and paste it below.</li>
-            <li>Paste your Account SID and Auth Token (Console → Account info) and your Twilio number, then <b>Save</b> and <b>Check</b>.</li>
+            <li>Paste your Account SID and Auth Token (Console → Account info) and your Twilio number. They save by themselves; then click <b>Check</b>.</li>
             <li>In the Console, open the number → Voice configuration → "A call comes in": <b>Webhook</b>, HTTP POST, <code class="snippet">@(IncomingUrl ?? "https://your-address/phone/incoming")</code></li>
         </ol>
     </details>
@@ -28,18 +30,18 @@
     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_config.Enabled" Class="check" Label="Phone calls on" />
     <div class="row">
         <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_config.AccountSid" Placeholder="AC…" Label="Account SID" />
-        <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" @bind-Value="_token" Placeholder="@(_hasToken ? "saved (type to replace)" : "paste from the Twilio Console")" Label="Auth Token" />
+        <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" @bind-Value="_token" @bind-Value:after="SaveToken" Placeholder="@(_hasToken ? "saved (type to replace)" : "paste from the Twilio Console")" Label="Auth Token" />
     </div>
     <div class="row">
         <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_config.Number" Placeholder="+13135550100" Label="Twilio number" />
         <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_config.PublicUrl" Placeholder="https://your-mac.tailnet.ts.net" Label="Public https address" />
     </div>
     <div class="row">
-        <MudSelect Class="grow" Label="Answers calls" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_answerBot">
+        <MudSelect Class="grow" Label="Answers calls" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="AnswerBot">
                 <MudSelectItem Value="@("")">Hearth</MudSelectItem>
                 @foreach (var b in State.Bots) { <MudSelectItem Value="@(b.Id)">@b.Emoji @b.Name</MudSelectItem> }
             </MudSelect>
-        <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_callers" Placeholder="your cell, e.g. +13135550123 (comma-separated)" Label="Who may call in" />
+        <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Callers" Placeholder="your cell, e.g. +13135550123 (comma-separated)" Label="Who may call in" />
     </div>
     <span class="muted small">Calls from any other number hear "this line is private" and are hung up, so strangers can't use your bots.</span>
     <details class="advanced">
@@ -57,9 +59,9 @@
     </details>
 
     <div class="row end">
-        @if (_message is not null) { <span class="muted small grow">@_message</span> }
+        @if (Problem is { } problem) { <span class="tiny-error grow">@problem</span> }
+        else if ((_message ?? (_config.Enabled ? _missing : null)) is { } note) { <span class="muted small grow">@note</span> }
         <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Check" Disabled="@_checking">@(_checking ? "Checking…" : "Check")</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
     </div>
     @if (Phone.Active.Count > 0)
     {
@@ -68,12 +70,35 @@
 </MudPaper>
 
 @code {
+    /// <summary>This card's copy of the settings (the auth token saves on its own).</summary>
     private PhoneConfig _config = new();
-    private string _token = "", _callers = "", _answerBot = "";
+    private string _token = "";
     private bool _hasToken, _checking;
     private string? _message, _missing;
 
     private string? IncomingUrl => _config.PublicUrl.StartsWith("https://") ? _config.PublicUrl.TrimEnd('/') + PhoneService.IncomingPath : null;
+
+    private string AnswerBot { get => _config.AnswerBotId ?? ""; set => _config.AnswerBotId = string.IsNullOrEmpty(value) ? null : value; }
+
+    private string Callers
+    {
+        get => string.Join(", ", _config.AllowedCallers);
+        set => _config.AllowedCallers = (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    }
+
+    /// <summary>What has to be fixed before the settings can be saved.</summary>
+    private string? Problem
+    {
+        get
+        {
+            var bad = _config.AllowedCallers.Where(n => Twilio.Normalize(n) is null).ToList();
+            if (bad.Count > 0) return $"Not a phone number: {string.Join(", ", bad)}";
+            if (_config.Number.Length > 0 && Twilio.Normalize(_config.Number) is null) return "The Twilio number doesn't look right (use +1…).";
+            if (_config.PublicUrl.Length > 0 && !_config.PublicUrl.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return "The public address must start with https:// (Twilio requires it).";
+            return null;
+        }
+    }
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -82,19 +107,13 @@
         var c = await Store.GetAsync();
         _config = System.Text.Json.JsonSerializer.Deserialize<PhoneConfig>(System.Text.Json.JsonSerializer.Serialize(c))!;
         _hasToken = await Store.AuthTokenAsync() is not null;
-        _callers = string.Join(", ", c.AllowedCallers);
-        _answerBot = c.AnswerBotId ?? "";
         _missing = await Store.MissingAsync();
     }
 
+    /// <summary>Saves the settings (AutoSave calls it) and shows them as stored, e.g. numbers in +1… form.</summary>
     private async Task Save()
     {
-        var callers = _callers.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        var bad = callers.Where(n => Twilio.Normalize(n) is null).ToList();
-        if (bad.Count > 0) { _message = $"Not a phone number: {string.Join(", ", bad)}"; return; }
-        if (_config.Number.Length > 0 && Twilio.Normalize(_config.Number) is null) { _message = "The Twilio number doesn't look right (use +1…)."; return; }
-        if (_config.PublicUrl.Length > 0 && !_config.PublicUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-        { _message = "The public address must start with https:// (Twilio requires it)."; return; }
+        if (Problem is { } problem) throw new InvalidOperationException(problem);
         var c = _config;
         await Store.UpdateAsync(x =>
         {
@@ -102,15 +121,30 @@
             x.AccountSid = c.AccountSid.Trim();
             x.Number = Twilio.Normalize(c.Number) ?? "";
             x.PublicUrl = c.PublicUrl.Trim().TrimEnd('/');
-            x.AnswerBotId = string.IsNullOrEmpty(_answerBot) ? null : _answerBot;
-            x.AllowedCallers = callers.Select(n => Twilio.Normalize(n)!).Distinct().ToList();
+            x.AnswerBotId = string.IsNullOrEmpty(c.AnswerBotId) ? null : c.AnswerBotId;
+            x.AllowedCallers = c.AllowedCallers.Select(n => Twilio.Normalize(n)!).Distinct().ToList();
             x.Language = string.IsNullOrWhiteSpace(c.Language) ? "en-US" : c.Language.Trim();
             x.TtsProvider = c.TtsProvider;
             x.Voice = c.Voice.Trim();
         });
-        if (_token.Length > 0) { await Store.SetAuthTokenAsync(_token); _token = ""; }
         await LoadAsync();
-        _message = _missing ?? "Saved.";
+        StateHasChanged();
+    }
+
+    /// <summary>The auth token saves as soon as it's typed, and is never kept in this card's copy.</summary>
+    private async Task SaveToken()
+    {
+        if (_token.Length == 0) return;
+        Saves.Saving();
+        try
+        {
+            await Store.SetAuthTokenAsync(_token);
+            _token = "";
+            _hasToken = true;
+            _missing = await Store.MissingAsync();
+            Saves.Saved();
+        }
+        catch (Exception ex) { Saves.Failed(ex.Message, SaveToken); }
     }
 
     private async Task Check()
@@ -120,7 +154,7 @@
         try
         {
             var token = await Store.AuthTokenAsync();
-            if (string.IsNullOrWhiteSpace(_config.AccountSid) || token is null) { _message = "Save your Account SID and Auth Token first."; return; }
+            if (string.IsNullOrWhiteSpace(_config.AccountSid) || token is null) { _message = "Add your Account SID and Auth Token first."; return; }
             var name = await Twilio.CheckAccountAsync(Http.CreateClient(Hearth.Core.Llm.LlmClientFactory.HttpClientName), _config.AccountSid.Trim(), token, CancellationToken.None);
             _message = $"Connected to Twilio account “{name}”." + (_missing is null ? "" : " Still needed: " + _missing);
         }

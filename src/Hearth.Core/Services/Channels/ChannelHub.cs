@@ -439,7 +439,7 @@ public sealed class ChannelHub : IDisposable
         return $"Notifications here:\n{Mark(l.NotifyApprovals)} approval requests\n{Mark(l.NotifyRoutines)} routine results\n" +
                $"{Mark(l.NotifyTasks)} task updates\n{Mark(l.NotifyHeartbeat)} heartbeat check-ins\n{Mark(l.NotifyHealth)} model server alerts\n" +
                (l.QuietFrom.Length > 0 ? $"🌙 quiet {l.QuietFrom}–{l.QuietTo}\n" : "") +
-               "Change with /notify on|off|approvals and /quiet 22:00-07:00, or in Hearth → Connections → Chat apps.";
+               "Change with /notify on|off|approvals and /quiet 22:00-07:00, or in Hearth → Settings → Chat apps.";
     }
 
     private static ChannelLink? Find(ChannelConfig c, ChannelLink l) =>
@@ -757,6 +757,9 @@ public sealed class ChannelHub : IDisposable
         var link = (await _store.GetAsync()).Links.FirstOrDefault(l => l.Channel == a.Channel && l.ChatId == chatId);
         if (link is null) return new ButtonResult("This chat isn't linked.", false);
 
+        if (data.StartsWith("r:"))
+            return new ButtonResult(_approvals.AllowForRequest(data[2..])
+                ? "✅ Allowed — and won't ask again for this until the reply is finished" : "Already answered (or it timed out).", true);
         if (data.StartsWith("A:"))
             return new ButtonResult(await _approvals.AllowAlwaysAsync(data[2..])
                 ? "✅ Allowed — and won't ask again for this (undo on the Permissions page)" : "Already answered (or it timed out).", true);

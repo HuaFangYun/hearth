@@ -59,7 +59,7 @@ public static partial class ToolSelector
         new("computer", "see the screen and use the mouse and keyboard",
             t => t.StartsWith("desktop_"),
             R(@"\b(screen|desktop|mouse|keyboard|window|app|application|click)\b")),
-        new("code", "run Python and shell commands, analyse data, work on servers",
+        new("code", "run Python and shell commands, analyze data, work on servers",
             t => t is "run_python" or "run_command" or "run_remote" or "run_in_project" or "run_tools_script",
             R(@"\b(code|python|script|run|execute|compute|analy[sz]e|plot|chart|graph|data|csv|ssh|server|command|terminal|shell)\b")),
         new("images", "generate pictures",

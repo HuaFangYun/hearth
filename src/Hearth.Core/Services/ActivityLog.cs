@@ -77,7 +77,9 @@ public sealed record PendingApproval(
     string? Reason = null,
     /// <summary>Who "Always allow" would apply to (a bot's name, or Hearth); null when it isn't offered.</summary>
     string? AlwaysAllowFor = null,
-    Func<Task>? AlwaysAllow = null);
+    Func<Task>? AlwaysAllow = null,
+    /// <summary>Stops asking for this tool until the current reply ends; null when it isn't offered.</summary>
+    Action? AllowForRequest = null);
 
 /// <summary>
 /// Every tool call waiting for approval, so the dashboard, the chat and Telegram/Discord can all answer it.
@@ -95,7 +97,7 @@ public sealed class ApprovalCenter
     public PendingApproval Register(Conversation conv, Bot? bot, ToolCall call, TaskCompletionSource<bool> decision)
     {
         var p = new PendingApproval(call.Id, DateTimeOffset.Now, conv.Id, conv.Title, bot?.Id, call.Name, call.ArgumentsJson, decision, call.ApprovalReason,
-            call.AlwaysAllow is null ? null : call.AlwaysAllowFor, call.AlwaysAllow);
+            call.AlwaysAllow is null ? null : call.AlwaysAllowFor, call.AlwaysAllow, call.AllowForRequest);
         _pending[p.Id] = p;
         decision.Task.ContinueWith(t =>
         {
@@ -106,7 +108,7 @@ public sealed class ApprovalCenter
         return p;
     }
 
-    /// <summary>Answers a pending approval. Returns false if it was already answered or cancelled.</summary>
+    /// <summary>Answers a pending approval. Returns false if it was already answered or canceled.</summary>
     public bool Decide(string id, bool allow) =>
         _pending.TryGetValue(id, out var p) && p.Decision.TrySetResult(allow);
 
@@ -115,6 +117,14 @@ public sealed class ApprovalCenter
     {
         if (!_pending.TryGetValue(id, out var p) || p.Decision.Task.IsCompleted) return false;
         if (p.AlwaysAllow is { } remember) await remember();
+        return p.Decision.TrySetResult(true);
+    }
+
+    /// <summary>Allows it and stops asking for this tool until the reply that asked ends (where offered). False if already answered.</summary>
+    public bool AllowForRequest(string id)
+    {
+        if (!_pending.TryGetValue(id, out var p) || p.Decision.Task.IsCompleted) return false;
+        p.AllowForRequest?.Invoke();
         return p.Decision.TrySetResult(true);
     }
 

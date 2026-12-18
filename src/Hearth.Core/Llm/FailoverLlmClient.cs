@@ -76,7 +76,7 @@ public sealed class FailoverLlmClient(IReadOnlyList<(ProviderProfile profile, IL
                 if (i > 0)
                     yield return new LlmChunk(Notice: localOnly && !Personas.IsLocal(chain[0].profile)
                         ? Services.Mail.OutlookPrivacy.AnsweredLocally(profile.Name, model, chain[0].profile.Name)
-                        : $"{chain[0].profile.Name} couldn't be reached, so {profile.Name} ({model}) answered.");
+                        : $"{chain[0].profile.Name} couldn't be reached, so {profile.Name} ({model}) answered.", Model: model);
                 if (hasFirst) yield return first!;
                 while (await enumerator.MoveNextAsync()) yield return enumerator.Current;
             }

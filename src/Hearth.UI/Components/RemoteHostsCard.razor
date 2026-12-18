@@ -6,7 +6,7 @@
     <p class="muted small">
         Let bots run commands on your other machines (a server, a Raspberry Pi, a work box) over SSH, with the <code>run_remote</code> tool.
         Hearth signs in with your SSH keys only — set up key login first (<code>ssh-copy-id user@host</code>) — and asks before every
-        command unless you change that under 🛡 Permissions → Remote computers. Bots need the <b>Code</b> ability.
+        command unless you change that under <Icon Name="shield" Size="14" /> Permissions → Remote computers. Bots need the <b>Code</b> ability.
     </p>
     @if (!Platform.CanUseComputer)
     {
@@ -21,7 +21,7 @@
                 <span class="grow"><b>@host.Name</b> <span class="muted small">@host.Target@(host.Port != 22 ? $":{host.Port}" : "")@(string.IsNullOrWhiteSpace(host.Notes) ? "" : $" · {host.Notes}")</span>
                     @if (_status.TryGetValue(host.Id, out var st)) { <br /><span class="small @(st.StartsWith("✓") ? "ok-text" : "tiny-error")">@st</span> }</span>
                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Test(host)" Disabled="@_busy">Test</MudButton>
-                <MudIconButton Size="Size.Small" title="Remove" OnClick="() => Remove(host)">🗑</MudIconButton>
+                <MudIconButton Size="Size.Small" title="Remove" aria-label="Remove" OnClick="() => Remove(host)"><Icon Name="trash-2" Size="16" /></MudIconButton>
             </div>
         }
         <div class="row">

@@ -14,6 +14,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddHearthCore(platform);
         services.AddScoped<AppState>();
+        services.AddScoped<SaveStatus>();
         services.TryAddScoped<IVoiceInput, BrowserVoiceInput>();
         services.TryAddScoped<ISpeechOutput, BrowserSpeechOutput>();
         services.AddScoped<LiveVoice>();

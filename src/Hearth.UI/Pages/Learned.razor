@@ -5,10 +5,9 @@
 @inject ChatService Chat
 @inject SettingsStore SettingsStore
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">What Hearth learned</h2>
-</header>
+</PageBar>
 
 <div class="settings teach">
     <MudPaper Class="card" Elevation="0">
@@ -49,7 +48,7 @@
                                 <a class="muted small" href="c/@e.ConversationId">· @e.ConversationTitle</a>
                                 @if (e.Item.HasOpenConflict)
                                 {
-                                    <span class="conflict small">⚠ contradicts “@e.Item.ConflictText”
+                                    <span class="conflict small"><Icon Name="circle-alert" Size="14" /> contradicts “@e.Item.ConflictText”
                                         <button class="learned-undo" @onclick='() => Resolve(e, "new")'>New is right</button>
                                         <button class="learned-undo" @onclick='() => Resolve(e, "old")'>Old is right</button>
                                         <button class="learned-undo" @onclick='() => Resolve(e, "both")'>Both</button>
@@ -72,7 +71,8 @@
     }
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">📬</span> Weekly recap and offers</h3>
+        <AutoSave For="_t" Save="Save" />
+        <h3><Icon Name="mail" Size="18" /> Weekly recap and offers</h3>
         <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_t.WeeklyRecap" Class="check" Label="Send a weekly recap of what Hearth learned" />
         <div class="row">
             <MudSelect Label="On" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_t.RecapDay">
@@ -84,12 +84,11 @@
         <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_t.Nudges" Class="check" Label="Offer to make requests I keep repeating into a skill or a routine" />
         @if (_t.DismissedNudges.Count > 0)
         {
-            <p class="muted small">@_t.DismissedNudges.Count offer@(_t.DismissedNudges.Count == 1 ? "" : "s") turned down. <button class="learned-undo" @onclick="() => _t.DismissedNudges.Clear()">Allow them again</button></p>
+            <p class="muted small">@_t.DismissedNudges.Count offer@(_t.DismissedNudges.Count == 1 ? "" : "s") turned down. <button class="learned-undo" @onclick="AllowOffersAgain">Allow them again</button></p>
         }
         <div class="row end">
-            @if (_saved is not null) { <span class="muted small grow">@_saved</span> }
+            @if (_sent is not null) { <span class="muted small grow">@_sent</span> }
             <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="SendNow" Disabled="@_sending">@(_sending ? "Sending…" : "Send a recap now")</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
         </div>
     </MudPaper>
 </div>
@@ -98,9 +97,12 @@
     private List<LearnedEntry>? _items;
     private int _days = 7;
     private bool _showUndone;
-    private string? _message, _saved;
+    private string? _message, _sent;
     private bool _sending;
+    /// <summary>This page's copy of the teaching settings.</summary>
     private TeachingSettings _t = new();
+    /// <summary>"Allow them again" was clicked: the next save clears the turned-down offers.</summary>
+    private bool _clearOffers;
 
     private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
 
@@ -151,13 +153,27 @@
         catch (Exception ex) { _message = ex.Message; }
     }
 
+    private void AllowOffersAgain()
+    {
+        _t.DismissedNudges.Clear();
+        _clearOffers = true;
+    }
+
+    /// <summary>
+    /// Saves what this page edits (AutoSave calls it). Hearth adds turned-down offers and the last recap time as it goes,
+    /// so those are kept, not replaced with this page's older copy.
+    /// </summary>
     private async Task Save()
     {
         var s = await SettingsStore.GetAsync();
-        _t.LastRecap = s.Teaching.LastRecap;
-        s.Teaching = _t;
+        var t = s.Teaching;
+        t.WeeklyRecap = _t.WeeklyRecap;
+        t.RecapDay = _t.RecapDay;
+        t.RecapTime = _t.RecapTime;
+        t.Nudges = _t.Nudges;
+        if (_clearOffers) t.DismissedNudges.Clear();
         await SettingsStore.SaveAsync(s);
-        _saved = _t.WeeklyRecap ? $"Saved: recaps on {_t.RecapDay}s at {_t.RecapTime}." : "Saved: no weekly recap.";
+        _clearOffers = false;
     }
 
     private async Task SendNow()
@@ -165,11 +181,11 @@
         _sending = true;
         try
         {
-            await Save();
+            await Save(); // with what's on screen, even if it hasn't saved yet
             var n = await Recap.SendAsync();
-            _saved = n == 0 ? "Nothing learned in the last 7 days, so nothing was sent." : $"Sent a recap of {n} things.";
+            _sent = n == 0 ? "Nothing learned in the last 7 days, so nothing was sent." : $"Sent a recap of {n} things.";
         }
-        catch (Exception ex) { _saved = ex.Message; }
+        catch (Exception ex) { _sent = ex.Message; }
         finally { _sending = false; }
     }
 }

@@ -114,7 +114,7 @@ public sealed partial class ModelDownloads(IHttpClientFactory http)
             if (sawStatus != "success") d.Error = "The download stopped before it finished. Try again.";
             else d.Status = "Done";
         }
-        catch (OperationCanceledException) { d.Error = "Cancelled."; }
+        catch (OperationCanceledException) { d.Error = "Canceled."; }
         catch (HttpRequestException ex) { d.Error = $"Couldn't reach Ollama at {server.BaseUrl}: {ex.Message}"; }
         catch (Exception ex) { d.Error = ex.Message; }
         finally

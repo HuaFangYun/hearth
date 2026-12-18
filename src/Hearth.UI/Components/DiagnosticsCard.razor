@@ -1,0 +1,63 @@
+@* Settings → About and updates: a support report for IT with nothing private in it, shown in full before it's saved. *@
+@inject Diagnostics Diagnostics
+@inject IDesktopShell Shell
+@inject IJSRuntime JS
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Diagnostics for IT support</h3>
+    <p class="muted small">A text report of Hearth's version, your system, settings that change how it behaves, model servers and problems from the last 7 days. It leaves out chats, notes, files, memories, passwords and keys, and hides email addresses, paths, phone numbers, links and quoted names in problem messages. Read it before you send it.</p>
+    @if (_report is null)
+    {
+        <div class="row">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@_making" OnClick="Make">@(_making ? "Making the report…" : "Make a report")</MudButton>
+            @if (_error is not null) { <span class="tiny-error" role="alert">@_error</span> }
+        </div>
+    }
+    else
+    {
+        <pre class="diagnostics-report" tabindex="0" aria-label="Diagnostics report">@_report</pre>
+        <div class="row">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="Save"><Icon Name="download" Size="15" />&nbsp;Save as a file</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Copy">@(_copied ? "Copied" : "Copy")</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Make">Make it again</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => _report = null">Close</MudButton>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private string? _report, _error;
+    private bool _making, _copied;
+
+    private string Host => Shell.Available
+        ? OperatingSystem.IsWindows() ? "Windows app" : OperatingSystem.IsMacOS() ? "Mac app" : "desktop app"
+        : "web server";
+
+    private async Task Make()
+    {
+        _making = true;
+        _error = null;
+        _copied = false;
+        try { _report = await Diagnostics.BuildAsync(Host); }
+        catch (Exception ex) { _error = $"Couldn't make the report: {ex.Message}"; }
+        _making = false;
+    }
+
+    private async Task Save()
+    {
+        if (_report is null) return;
+        try
+        {
+            var data = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_report));
+            await JS.InvokeVoidAsync("hearth.downloadImage", "data:text/plain;charset=utf-8;base64," + data, Diagnostics.FileName());
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task Copy()
+    {
+        if (_report is null) return;
+        try { await JS.InvokeVoidAsync("hearth.copy", _report); _copied = true; }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { }
+    }
+}

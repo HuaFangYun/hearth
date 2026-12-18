@@ -264,6 +264,27 @@ public sealed class Routine
 
     public string Icon => Trigger == TriggerKind.Schedule ? "⏰" : "⚡";
 
+    /// <summary>
+    /// When a scheduled routine will run between two times, for the Schedule page. Not for "every N minutes" routines,
+    /// which run all day (<see cref="Repeats"/>), or ones that are off or have nothing to do.
+    /// </summary>
+    public IEnumerable<DateTimeOffset> PlannedBetween(DateTimeOffset from, DateTimeOffset to)
+    {
+        if (!Enabled || Trigger != TriggerKind.Schedule || string.IsNullOrWhiteSpace(Prompt) || Repeats
+            || !TimeOnly.TryParse(TimeOfDay, out var t)) yield break;
+        for (var day = from.LocalDateTime.Date; day <= to.LocalDateTime.Date; day = day.AddDays(1))
+        {
+            if (Schedule == RoutineSchedule.Weekdays && day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+            if (Schedule == RoutineSchedule.Weekly && day.DayOfWeek != Day) continue;
+            var local = day + t.ToTimeSpan();
+            var at = new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+            if (at >= from && at < to && (LastRun is null || LastRun < at)) yield return at;
+        }
+    }
+
+    /// <summary>A scheduled routine that runs every few minutes, all day.</summary>
+    public bool Repeats => Trigger == TriggerKind.Schedule && Schedule == RoutineSchedule.EveryMinutes;
+
     /// <summary>Next time a scheduled routine will run (null for event triggers or when off).</summary>
     public DateTimeOffset? NextRun(DateTimeOffset now)
     {
@@ -317,7 +338,7 @@ public sealed class Bot
         ("look", "Looking around"), ("float", "Floating"), ("wobble", "Wiggle"), ("bounce", "Bounce"),
         ("pulse", "Pulse"), ("spin", "Spinning ring"), ("wave", "Ripples"), ("glow", "Glow"), ("none", "None"),
     ];
-    /// <summary>Accent colour for the avatar, CSS hex.</summary>
+    /// <summary>Accent color for the avatar, CSS hex.</summary>
     public string Color { get; set; } = "#7c9cff";
     public string Title { get; set; } = "Assistant";
     public string Instructions { get; set; } = "";
@@ -346,7 +367,7 @@ public sealed class Bot
 
     /// <summary>The browser profile this bot uses: its id for its own profile, or "shared".</summary>
     public string BrowserProfileKey => Abilities.BrowserProfile == BrowserProfile.Own ? Id : "shared";
-    /// <summary>Coordinators route work to specialists and summarise results (a "chief of staff", like Mai).</summary>
+    /// <summary>Coordinators route work to specialists and summarize results (a "chief of staff", like Mai).</summary>
     public bool IsCoordinator { get; set; }
     public List<Routine> Routines { get; set; } = [];
     /// <summary>

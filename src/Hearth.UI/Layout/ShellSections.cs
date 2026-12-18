@@ -12,12 +12,12 @@ public static class ShellSections
         new("chats", "Chats", "message-circle", "", ["", "c", "bot"]),
         new("code", "Code", "terminal", "code", ["code"]),
         new("bots", "Bots", "bot", "bots", ["bots", "agents"]),
-        new("workflows", "Workflows", "workflow", "workflows", ["workflows"]),
+        new("workflows", "Workflows", "workflow", "workflows", ["workflows", "schedule"]),
         new("calendar", "Calendar", "calendar", "calendar", ["calendar"]),
         new("meetings", "Meetings", "mic", "meetings", ["meetings"]),
-        new("inbox", "Inbox", "inbox", "dashboard", ["dashboard", "tasks", "usage"]),
+        new("inbox", "Inbox", "inbox", "inbox", ["inbox", "dashboard", "boards", "tasks"]),
         new("library", "Library", "library", "skills", ["skills", "prompts", "documents", "memory", "files", "teach", "learned"]),
-        new("settings", "Settings", "settings", "settings", ["settings", "connections", "permissions", "tools", "computer", "backup"]),
+        new("settings", "Settings", "settings", "settings", ["settings", "connections", "permissions", "tools", "computer", "backup", "usage"]),
     ];
 
     public static string Current(NavigationManager nav)

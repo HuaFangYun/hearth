@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Hearth.Core.Tools;
 
-/// <summary>Offers call_phone once phone calls are set up (Connections → Phone).</summary>
+/// <summary>Offers call_phone once phone calls are set up (Settings → Phone and remote access).</summary>
 public sealed class PhoneToolProvider(IServiceProvider services) : IToolProvider
 {
     public async Task<IReadOnlyList<ITool>> GetToolsAsync(AppSettings settings, CancellationToken ct)

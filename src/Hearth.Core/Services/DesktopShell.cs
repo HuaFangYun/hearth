@@ -28,6 +28,18 @@ public interface IDesktopShell
 
     /// <summary>Lets the user pick part of the screen now, as the shortcut does.</summary>
     void AskAboutScreen();
+
+    /// <summary>The user clicked an alert by the clock about this chat: show it.</summary>
+    event Action<string>? OpenChat;
+
+    /// <summary>Whether Hearth starts when the user signs in to the computer; null where that can't be set.</summary>
+    bool? StartsAtSignIn { get; }
+
+    /// <summary>Turns starting at sign-in on or off. Returns the problem, or null.</summary>
+    string? SetStartAtSignIn(bool on);
+
+    /// <summary>Quits Hearth (to install an update), even when closing the window would only hide it.</summary>
+    void Quit();
 }
 
 public sealed class NoDesktopShell : IDesktopShell
@@ -38,4 +50,8 @@ public sealed class NoDesktopShell : IDesktopShell
     public event Action? PictureReady { add { } remove { } }
     public ScreenPicture? TakePicture() => null;
     public void AskAboutScreen() { }
+    public event Action<string>? OpenChat { add { } remove { } }
+    public bool? StartsAtSignIn => null;
+    public string? SetStartAtSignIn(bool on) => "Not available here.";
+    public void Quit() { }
 }

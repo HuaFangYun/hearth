@@ -5,13 +5,12 @@
 @inject AgentHub Hub
 @inject ApprovalCenter Approvals
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
-    <a class="icon-btn" href="agents" title="All agents">←</a>
+<PageBar>
+    <a class="icon-btn" href="agents" title="All agents" aria-label="Back"><Icon Name="chevron-left" Size="18" /></a>
     <h2 class="topbar-title ellipsis">@(_run is null ? "Agent job" : $"{_run.AgentName}: {_run.Task}")</h2>
     <span class="spacer"></span>
     @if (_run?.Active == true) { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Stop">Stop</MudButton> }
-</header>
+</PageBar>
 
 @if (_run is { } run)
 {
@@ -19,7 +18,7 @@
     <div class="settings agent-run">
         <MudPaper Class="card" Elevation="0">
             <div class="row">
-                <span class="grow"><b>@Agents.StatusMark(run) @StatusText(run)</b>
+                <span class="grow"><b><span class="status-mark"><Icon Name="@Agents.StatusMark(run)" Size="16" /></span> @StatusText(run)</b>
                     <span class="muted small"> · @Took(run) · @(run.NodeName is { } node ? $"on {node}, " : "")in <code>@run.Folder</code> · @ModeText(run.Mode)</span></span>
             </div>
             @if (run.ConversationId is { } conv && !conv.StartsWith("agent-run:"))
@@ -33,7 +32,7 @@
         {
             <MudPaper Class="card attention" Elevation="0">
                 <div class="row">
-                    <span class="grow">🔐 <b>@pending.ToolName</b>
+                    <span class="grow"><Icon Name="shield" Size="16" /> <b>@pending.ToolName</b>
                         <details><summary class="small muted">Details</summary><code class="audit">@pending.ArgumentsJson</code></details></span>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(pending.Id, false)">Deny</MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(pending.Id, true)">Allow</MudButton>
@@ -56,7 +55,7 @@
                         <details class="agent-step thought"><summary class="muted small">Thinking</summary><div class="small muted pre">@s.Content</div></details>
                         break;
                     case AgentStep.Tool:
-                        <div class="agent-step tool"><span aria-hidden="true">@ToolMark(s)</span> <span>@s.Content</span></div>
+                        <div class="agent-step tool"><span aria-hidden="true"><span class="status-mark"><Icon Name="@ToolMark(s).Status" Size="14" /></span> <Icon Name="@ToolMark(s).Kind" Size="14" /></span> <span>@s.Content</span></div>
                         break;
                     case AgentStep.Plan:
                         <div class="agent-step plan"><span class="muted small">Plan</span><div class="pre small">@s.Content</div></div>
@@ -144,10 +143,10 @@ else
 
     private static string Took(AgentRun r) => r.Duration.TotalMinutes >= 1 ? $"{r.Duration.TotalMinutes:0} min" : $"{r.Duration.TotalSeconds:0} s";
 
-    private static string ToolMark(AgentStep s) => s.Status switch
+    private static (string Status, string Kind) ToolMark(AgentStep s) => (s.Status switch
     {
-        "completed" => "✓", "failed" => "✗", "in_progress" => "⏳", "stopped" => "–", _ => "○",
-    } + " " + (s.ToolKind switch { "read" => "📖", "edit" => "✏️", "execute" => "▶️", "search" => "🔎", "fetch" => "🌐", "delete" => "🗑", "think" => "💭", _ => "🔧" });
+        "completed" => "check", "failed" => "x", "in_progress" => "circle-dot", "stopped" => "square", _ => "circle",
+    }, s.ToolKind switch { "read" => "book-open", "edit" => "pencil", "execute" => "play", "search" => "search", "fetch" => "globe", "delete" => "trash-2", "think" => "brain", _ => "wrench" });
 
     public ValueTask DisposeAsync()
     {

@@ -1,5 +1,5 @@
-@* Usage: <Icon Name="bot" />  — one of Hearth's line icons (LineIcons); inherits colour; Size in px. *@
-<svg class="icon @Class" width="@Size" height="@Size" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">@((MarkupString)Path(Name))</svg>
+@* Usage: <Icon Name="bot" />  — one of Hearth's line icons (LineIcons); inherits color; Size in px. *@
+<svg class="icon @Class" data-icon="@Name" width="@Size" height="@Size" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">@((MarkupString)Path(Name))</svg>
 
 @code {
     [Parameter, EditorRequired] public string Name { get; set; } = "";
@@ -16,6 +16,10 @@
     /// <summary>Material fallbacks, used only for names LineIcons does not draw.</summary>
     private static readonly Dictionary<string, string> Map = new()
     {
+        ["git-branch"] = MudBlazor.Icons.Material.Rounded.CallSplit,
+        ["calendar-clock"] = MudBlazor.Icons.Material.Rounded.EventRepeat,
+        ["key"] = MudBlazor.Icons.Material.Rounded.Key,
+        ["gauge"] = MudBlazor.Icons.Material.Rounded.SpaceDashboard,
         ["archive-restore"] = MudBlazor.Icons.Material.Rounded.Restore,
         ["arrow-down"] = MudBlazor.Icons.Material.Rounded.ArrowDownward,
         ["arrow-up"] = MudBlazor.Icons.Material.Rounded.ArrowUpward,
@@ -35,6 +39,7 @@
         ["circle"] = MudBlazor.Icons.Material.Rounded.RadioButtonUnchecked,
         ["circle-alert"] = MudBlazor.Icons.Material.Rounded.Error,
         ["circle-dot"] = MudBlazor.Icons.Material.Rounded.RadioButtonChecked,
+        ["circle-help"] = MudBlazor.Icons.Material.Rounded.HelpOutline,
         ["circle-x"] = MudBlazor.Icons.Material.Rounded.Cancel,
         ["clock"] = MudBlazor.Icons.Material.Rounded.Schedule,
         ["code"] = MudBlazor.Icons.Material.Rounded.Code,
@@ -45,6 +50,7 @@
         ["eye"] = MudBlazor.Icons.Material.Rounded.Visibility,
         ["file-image"] = MudBlazor.Icons.Material.Rounded.Image,
         ["file-text"] = MudBlazor.Icons.Material.Rounded.Description,
+        ["flag"] = MudBlazor.Icons.Material.Rounded.Flag,
         ["folder"] = MudBlazor.Icons.Material.Rounded.Folder,
         ["folder-open"] = MudBlazor.Icons.Material.Rounded.FolderOpen,
         ["globe"] = MudBlazor.Icons.Material.Rounded.Language,
@@ -59,6 +65,7 @@
         ["lightbulb"] = MudBlazor.Icons.Material.Rounded.Lightbulb,
         ["link"] = MudBlazor.Icons.Material.Rounded.Link,
         ["list-checks"] = MudBlazor.Icons.Material.Rounded.Checklist,
+        ["lock"] = MudBlazor.Icons.Material.Rounded.Lock,
         ["mail"] = MudBlazor.Icons.Material.Rounded.Mail,
         ["menu"] = MudBlazor.Icons.Material.Rounded.Menu,
         ["message-circle"] = MudBlazor.Icons.Material.Rounded.Forum,
@@ -70,13 +77,16 @@
         ["palette"] = MudBlazor.Icons.Material.Rounded.Palette,
         ["panel-left"] = MudBlazor.Icons.Material.Rounded.Menu,
         ["paperclip"] = MudBlazor.Icons.Material.Rounded.AttachFile,
+        ["pause"] = MudBlazor.Icons.Material.Rounded.Pause,
         ["pencil"] = MudBlazor.Icons.Material.Rounded.Edit,
+        ["phone"] = MudBlazor.Icons.Material.Rounded.Phone,
         ["pin"] = MudBlazor.Icons.Material.Rounded.PushPin,
         ["plug"] = MudBlazor.Icons.Material.Rounded.Extension,
         ["plus"] = MudBlazor.Icons.Material.Rounded.Add,
         ["puzzle"] = MudBlazor.Icons.Material.Rounded.Extension,
         ["refresh-cw"] = MudBlazor.Icons.Material.Rounded.Refresh,
         ["rocket"] = MudBlazor.Icons.Material.Rounded.RocketLaunch,
+        ["rss"] = MudBlazor.Icons.Material.Rounded.RssFeed,
         ["search"] = MudBlazor.Icons.Material.Rounded.Search,
         ["send"] = MudBlazor.Icons.Material.Rounded.Send,
         ["server"] = MudBlazor.Icons.Material.Rounded.Dns,
@@ -84,6 +94,7 @@
         ["sheet"] = MudBlazor.Icons.Material.Rounded.TableChart,
         ["shield"] = MudBlazor.Icons.Material.Rounded.Shield,
         ["sliders-horizontal"] = MudBlazor.Icons.Material.Rounded.Tune,
+        ["smartphone"] = MudBlazor.Icons.Material.Rounded.Smartphone,
         ["sparkles"] = MudBlazor.Icons.Material.Rounded.AutoAwesome,
         ["square"] = MudBlazor.Icons.Material.Rounded.Stop,
         ["sun"] = MudBlazor.Icons.Material.Rounded.LightMode,
@@ -93,6 +104,7 @@
         ["thumbs-down"] = MudBlazor.Icons.Material.Rounded.ThumbDown,
         ["timer"] = MudBlazor.Icons.Material.Rounded.Timer,
         ["trash-2"] = MudBlazor.Icons.Material.Rounded.Delete,
+        ["undo"] = MudBlazor.Icons.Material.Rounded.Undo,
         ["upload"] = MudBlazor.Icons.Material.Rounded.Upload,
         ["user"] = MudBlazor.Icons.Material.Rounded.Person,
         ["users"] = MudBlazor.Icons.Material.Rounded.Group,

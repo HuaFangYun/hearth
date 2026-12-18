@@ -134,8 +134,11 @@ work; use HTTPS beyond your LAN.
 | `Hearth:Password` | env `Hearth__Password`, or `HEARTH_PASSWORD` for the scripts / compose | Single sign-in password for the web UI |
 | `Hearth:AllowLocalProcesses` | `--Hearth:AllowLocalProcesses=true` or env `Hearth__AllowLocalProcesses=true` | Enables local tools on the web host <a id="local-access"></a> |
 | `HEARTH_DATA_DIR` | env | Where data is stored (overrides the default) |
+| `--data-dir <folder>` | desktop app command line | The same, for one copy of the desktop app |
 | `--urls` | command line, or `ASPNETCORE_URLS` | Address and port to listen on |
 | `TZ` | env | Time zone for routines (Docker) |
+| `HEARTH_MARKING` | env | A [marking banner](Admin-Security-and-Permissions.md#marking-banner) (for example `CUI`) on every page and on copied chats. Can't be changed in the app while set |
+| `HEARTH_MARKING_COLOR` | env | The banner's color: `green` (default), `purple`, `blue`, `red`, `orange` or `yellow` |
 
 Older `LOCUS_*` variables and `Locus:` settings keys (from before the rename) are still read.
 
@@ -168,6 +171,28 @@ What's inside:
 | `tasks/`, `backups/`, `models/` | Tasks, automatic backups, downloaded models (e.g. the embedding model) |
 | `SOUL.md` | Hearth's personality file |
 | `activity.jsonl` | The activity feed |
+| `notifications.json` | The bell's notification history (the last 300) |
+
+## Updates
+
+**Settings → About and updates** shows your version and looks for a new one once a day (turn that off there). When
+there is one, a downloaded release shows an **Update** button in the top bar and lists it under the bell; a copy built
+from source shows it only on that page.
+
+- **Windows desktop app** (downloaded from the releases page): **Install and restart** downloads the new version,
+  checks it against the release's `SHA256SUMS.txt`, closes Hearth, puts the new files in place and starts it again.
+  The version you had is kept in `updates/previous` in the data folder; if copying fails, it's put back. Hearth needs
+  to be able to change its own folder, so this doesn't work from a folder only administrators can write to.
+- **macOS and Linux**, and copies built from source: you get the notice and a link to the release page. Update by
+  downloading the new version (source: `git pull` and build again). Your data folder stays as it is.
+- **What's checked.** Hearth asks GitHub's API (`api.github.com`) for the latest release; nothing from your chats or
+  settings is sent. Downloads must come over HTTPS. Until releases are code-signed, the checksum shows the download
+  arrived whole and matches the release, not who built it.
+- **Your own source.** IT departments can point **Update source** at their own copy of the releases: an HTTPS address
+  that answers like GitHub's latest-release API (`tag_name`, `name`, `body`, `html_url`, and `assets` with `name`,
+  `browser_download_url` and `size`), with the same file names and a `SHA256SUMS.txt`.
+
+Updating from 1.0.x: those versions can't update themselves, so download the new version once by hand.
 
 ## Upgrading from Locus
 

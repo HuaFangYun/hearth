@@ -5,12 +5,11 @@
 @inject IJSRuntime JS
 @inject LinkedFolders Linked
 
-<header class="topbar">
-    <MudIconButton Size="MudBlazor.Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Files</h2>
     <span class="spacer"></span>
     <MudIconButton Size="MudBlazor.Size.Small" title="Refresh" aria-label="Refresh" OnClick="LoadAsync"><Icon Name="refresh-cw" Size="16" /></MudIconButton>
-</header>
+</PageBar>
 
 <div class="settings files-page">
     <div class="places-row">
@@ -105,7 +104,7 @@
                 }
                 else if (_previewMarkdown is not null)
                 {
-                    <div class="md preview-text"><Markdown Text="@_previewMarkdown" /></div>
+                    <div class="md preview-text @(_previewFromFile ? "office-preview" : "")"><Markdown Text="@_previewMarkdown" Math="@(!_previewFromFile)" /></div>
                 }
                 else if (_previewText is not null)
                 {
@@ -134,8 +133,21 @@
     private FileEntry? _selected;
     private string _filter = "", _kind = "All";
     private string? _previewText, _previewMarkdown, _previewHtml;
+    /// <summary>The Markdown preview is a Word or Excel file's content, not Markdown someone wrote: no math.</summary>
+    private bool _previewFromFile;
+
+    /// <summary>A name to look for, from Search everything (files?q=report).</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    private string? _lastQuery;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    protected override void OnParametersSet()
+    {
+        if (Query == _lastQuery) return;
+        _lastQuery = Query;
+        if (!string.IsNullOrWhiteSpace(Query)) _filter = Query.Trim();
+    }
 
     private async Task LoadAsync()
     {
@@ -258,6 +270,7 @@
     {
         _selected = f;
         _previewText = _previewMarkdown = _previewHtml = null;
+        _previewFromFile = false;
         if (f.Path is null || f.Image is not null) return;
         var size = new FileInfo(f.Path).Length;
         if (IsImage(f.Ext) && size < 8_000_000)
@@ -265,7 +278,15 @@
             _selected = f with { Image = new ImageAttachment(f.Name, Mime(f.Ext), Convert.ToBase64String(await File.ReadAllBytesAsync(f.Path))) };
             return;
         }
-        if (size > 400_000 || f.Ext is ".pdf" or ".docx" or ".xlsx" or ".zip") return;
+        if (OfficePreview.Handles(f.Ext))
+        {
+            if (size > 20_000_000) return;
+            var file = await File.ReadAllBytesAsync(f.Path);
+            _previewMarkdown = await Task.Run(() => OfficePreview.ToMarkdown(f.Ext, file)) ?? "*Hearth couldn't read this file. Download it to open it in Office.*";
+            _previewFromFile = true;
+            return;
+        }
+        if (size > 400_000 || f.Ext is ".pdf" or ".zip") return;
         var bytes = await File.ReadAllBytesAsync(f.Path);
         if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).IndexOf((byte)0) >= 0) return; // binary
         var text = System.Text.Encoding.UTF8.GetString(bytes);

@@ -1,0 +1,123 @@
+@* Settings → About and updates: this copy's version, and new versions of the desktop app. *@
+@inject UpdateService Updates
+@inject SettingsStore Store
+@inject IDesktopShell Shell
+@implements IDisposable
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Hearth @UpdateService.CurrentVersion</h3>
+    <p class="muted small">@(UpdateService.IsRelease ? "A release build." : "Built from source.") Hearth is made by its contributors on <a href="https://github.com/finepointcgi/hearth" target="_blank" rel="noopener">GitHub</a>.</p>
+    @if (Updates.LastResult is { } done)
+    {
+        <MudAlert Severity="@(done.Ok ? Severity.Success : Severity.Error)" Variant="Variant.Text" Dense="true" Class="hearth-alert">@done.Message</MudAlert>
+    }
+</MudPaper>
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Updates</h3>
+    @if (Updates.Progress is { } progress)
+    {
+        <p role="status">@progress</p>
+    }
+    else if (Updates.Checking)
+    {
+        <p class="muted" role="status">Looking for a new version…</p>
+    }
+    else if (Updates.Problem is { } problem)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">@problem</MudAlert>
+    }
+    else if (Updates.Latest is { } latest)
+    {
+        @if (UpdateService.Compare(latest.Version, UpdateService.CurrentVersion) > 0)
+        {
+            <p><b>Hearth @latest.Version is available.</b> @(latest.Published is { } when ? $"Released {when.LocalDateTime:MMMM d, yyyy}." : "")</p>
+            @if (latest.Notes.Length > 0)
+            {
+                <details class="release-notes">
+                    <summary>What's new</summary>
+                    <div class="md"><Markdown Text="@latest.Notes" /></div>
+                </details>
+            }
+            @if (Updates.CantInstall is { } why)
+            {
+                <p class="muted small">@why</p>
+                @if (latest.PageUrl is { } releasePage)
+                {
+                    <div class="row"><MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@releasePage" Target="_blank">Open the release page</MudButton></div>
+                }
+            }
+            else
+            {
+                <p class="muted small">Hearth closes for a moment and opens again on the new version. Replies that are running stop. The download is checked against the release's checksums first, and the version you have now is kept, so a failed update puts it back.</p>
+                <div class="row">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Install" Disabled="@_installing">Install and restart</MudButton>
+                </div>
+                @if (_installProblem is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert">@_installProblem</MudAlert>
+                }
+            }
+        }
+        else
+        {
+            <p>You have the latest version.</p>
+        }
+    }
+    <div class="row">
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Check" Disabled="@(Updates.Checking || _installing)">Check now</MudButton>
+        @if (_s.LastChecked is { } last) { <span class="muted small">Last checked @last.LocalDateTime.ToString("MMM d, h:mm tt")</span> }
+    </div>
+
+    <MudSwitch T="bool" Color="Color.Primary" Value="@_s.CheckAutomatically" ValueChanged="(bool v) => Save(s => s.CheckAutomatically = v)" Class="check" Label="Check for updates once a day" />
+    <p class="muted small">Asks GitHub, or the source below, for the latest version. Nothing from your chats or settings is sent.</p>
+
+    <MudTextField T="string" Label="Update source" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Hearth's GitHub releases"
+                  Value="@_source" ValueChanged="v => _source = v" OnBlur="SaveSource"
+                  HelperText="For IT departments: the address of your own copy of the releases (answering like GitHub's latest-release API). Leave empty for GitHub." />
+</MudPaper>
+
+@code {
+    private UpdateSettings _s = new();
+    private string? _source;
+    private bool _installing;
+    private string? _installProblem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Updates.Changed += OnChanged;
+        _s = SettingsCopy.Of(await Store.GetAsync()).Updates;
+        _source = _s.Source;
+        if (Updates.Latest is null && !Updates.Checking && Updates.Problem is null) _ = Updates.CheckAsync();
+    }
+
+    private Task Check() => Updates.CheckAsync();
+
+    private async Task Install()
+    {
+        _installing = true;
+        _installProblem = null;
+        _installProblem = await Updates.PrepareInstallAsync();
+        if (_installProblem is null) { Shell.Quit(); return; }
+        _installing = false;
+    }
+
+    private async Task Save(Action<UpdateSettings> change)
+    {
+        var settings = SettingsCopy.Of(await Store.GetAsync());
+        change(settings.Updates);
+        _s = SettingsCopy.Of(settings).Updates;
+        await Store.SaveAsync(settings);
+    }
+
+    private async Task SaveSource()
+    {
+        var source = string.IsNullOrWhiteSpace(_source) ? null : _source.Trim();
+        if (source == _s.Source) return;
+        await Save(s => s.Source = source);
+        await Updates.CheckAsync();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Updates.Changed -= OnChanged;
+}

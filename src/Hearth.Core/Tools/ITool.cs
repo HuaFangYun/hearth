@@ -40,6 +40,11 @@ public sealed class ToolContext
     public CodeSession? Code { get; init; }
     /// <summary>The tools this run may use (so a script or helper can call them).</summary>
     public IReadOnlyDictionary<string, ITool> Tools { get; init; } = new Dictionary<string, ITool>();
+    /// <summary>
+    /// Tools the user chose "Allow for this request" for, so they run without asking until this reply ends. The value says
+    /// whether that OK was given after the run read untrusted content; if not, reading such content later asks again.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, bool> AllowedThisRequest { get; } = new();
 }
 
 public interface ITool
@@ -59,6 +64,13 @@ public interface ITool
 public interface IContextualApproval
 {
     bool RequiresApprovalFor(ToolContext ctx);
+}
+
+/// <summary>A tool that can turn a call down before the user is asked to approve it (e.g. a saved login kept for other bots).</summary>
+public interface IPrecheck
+{
+    /// <returns>Why the call can't go ahead, or null.</returns>
+    Task<string?> PrecheckAsync(JsonObject args, ToolContext ctx);
 }
 
 /// <summary>Supplies the tools that are currently available (depends on settings and platform).</summary>

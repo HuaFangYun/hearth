@@ -1,0 +1,106 @@
+@* Saves a page or card by itself: put <AutoSave For="_s" Save="Save" /> next to what it edits. It notices changes to
+   the object (compared as JSON), waits a moment for more typing, calls Save, and shows "Saving…" then "Saved" in the
+   top bar. Leaving the page saves what's left. *@
+@implements IAsyncDisposable
+@inject SaveStatus Status
+
+@code {
+    /// <summary>What the page edits (its copy of the settings, the bot, the workflow…).</summary>
+    [Parameter, EditorRequired] public object? For { get; set; }
+    /// <summary>Saves it. Throw to show the problem in the top bar.</summary>
+    [Parameter, EditorRequired] public Func<Task> Save { get; set; } = () => Task.CompletedTask;
+    /// <summary>Off while the page isn't ready to save (for example a bot that hasn't been created yet).</summary>
+    [Parameter] public bool Enabled { get; set; } = true;
+    [Parameter] public int Delay { get; set; } = 800;
+
+    private static readonly System.Text.Json.JsonSerializerOptions Options = new()
+    {
+        ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles,
+    };
+
+    private string? _baseline;
+    private object? _tracking;
+    private CancellationTokenSource? _wait;
+    private readonly SemaphoreSlim _one = new(1, 1);
+    private Timer? _watch;
+    private bool _gone;
+
+    protected override void OnParametersSet() => Check();
+
+    protected override void OnInitialized() =>
+        // Cards inside a page can change the object without the page re-rendering: look now and then too.
+        _watch = new Timer(_ => { if (!_gone) _ = InvokeAsync(Check); }, null, 1500, 1500);
+
+    private void Check()
+    {
+        if (!Enabled || For is null) return;
+        if (!ReferenceEquals(For, _tracking))
+        {
+            // A new object (the page loaded or reloaded it): that's the saved state.
+            _tracking = For;
+            _baseline = Snapshot();
+            return;
+        }
+        var now = Snapshot();
+        if (now is null || now == _baseline)
+        {
+            _wait?.Cancel();
+            return;
+        }
+        _wait?.Cancel();
+        var wait = _wait = new CancellationTokenSource();
+        _ = Task.Delay(Delay, wait.Token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled && !_gone) _ = InvokeAsync(SaveNowAsync);
+        }, TaskScheduler.Default);
+    }
+
+    private string? Snapshot()
+    {
+        try { return System.Text.Json.JsonSerializer.Serialize(For, Options); }
+        catch { return null; }
+    }
+
+    private async Task SaveNowAsync()
+    {
+        await _one.WaitAsync();
+        try
+        {
+            var now = Snapshot();
+            if (now is null || now == _baseline || !Enabled) return;
+            var saving = For;
+            Status.Saving();
+            try
+            {
+                await Save();
+                // Saving can tidy the object (trimmed names…): what's there now is what was saved. A save that put a
+                // new object in its place is left to Check, which takes the new one as the saved state.
+                if (ReferenceEquals(For, saving)) _baseline = Snapshot() ?? now;
+                Status.Saved();
+            }
+            catch (Exception ex)
+            {
+                Status.Failed(ex.Message, SaveNowAsync);
+            }
+        }
+        finally { _one.Release(); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _gone = true;
+        _wait?.Cancel();
+        if (_watch is not null) await _watch.DisposeAsync();
+        // Leaving the page: save what hasn't been saved yet.
+        if (Enabled && For is not null && Snapshot() is { } now && now != _baseline)
+        {
+            try
+            {
+                Status.Saving();
+                await Save();
+                Status.Saved();
+            }
+            catch (Exception ex) { Status.Failed(ex.Message, Save); }
+        }
+    }
+}

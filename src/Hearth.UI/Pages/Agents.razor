@@ -9,12 +9,11 @@
 @inject LinkedFolders Folders
 @inject NavigationManager Nav
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Agents</h2>
     <span class="spacer"></span>
     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Refresh" Disabled="@_loading">@(_loading ? "Looking…" : "Look again")</MudButton>
-</header>
+</PageBar>
 
 <div class="settings agents-page">
     <MudPaper Class="card" Elevation="0">
@@ -41,7 +40,7 @@
         @if (_agents.Any(a => a.Installed) || _nodes.Values.Any(n => n.Any(a => a.Installed)))
         {
             <MudPaper Class="card" Elevation="0">
-                <h3><span aria-hidden="true">🚀</span> Give an agent a job</h3>
+                <h3><Icon Name="rocket" Size="16" /> Give an agent a job</h3>
                 <div class="row">
                     @if (_hosts.Count > 0)
                     {
@@ -126,7 +125,7 @@
         }
 
         <MudPaper Class="card" Elevation="0">
-            <h3><span aria-hidden="true">🖥️</span> Other computers</h3>
+            <h3><Icon Name="monitor" Size="16" /> Other computers</h3>
             <p class="muted small">Run agents on your other machines too (a server, a work laptop, a Mac mini). Hearth connects with your SSH
                 keys, runs the agent there, and shows its steps and approvals here as if it were local.</p>
             @foreach (var h in _hosts)
@@ -167,13 +166,13 @@
         </details>
 
         <MudPaper Class="card" Elevation="0">
-            <h3><span aria-hidden="true">🗂️</span> Recent jobs</h3>
+            <h3><Icon Name="folder" Size="16" /> Recent jobs</h3>
             @if (_runs.Count == 0) { <p class="muted small">Nothing yet. Jobs show up here, whether you started them or a bot did.</p> }
             @foreach (var r in _runs)
             {
                 var run = r;
                 <a class="agent-run-row" href="agents/run/@run.Id">
-                    <span aria-hidden="true">@StatusMark(run)</span>
+                    <span class="status-mark" aria-hidden="true"><Icon Name="@StatusMark(run)" Size="16" /></span>
                     <span class="grow"><b>@run.AgentName</b> @Clip(run.Task, 120)
                         <br /><span class="muted small">@(run.NodeName is { } n ? $"{n}: " : "")@System.IO.Path.GetFileName(run.Folder.TrimEnd('/')) · @run.Started.LocalDateTime.ToString("MMM d, h:mm tt")@(run.BotId is { } b && State.BotById(b) is { } bot ? $" · from {bot.Name}" : "")</span></span>
                 </a>
@@ -349,8 +348,8 @@
 
     public static string StatusMark(AgentRun r) => r.Status switch
     {
-        AgentRunStatus.Running => "⏳", AgentRunStatus.WaitingForYou => "🔐", AgentRunStatus.Done => "✅",
-        AgentRunStatus.Cancelled => "⏹", _ => "❌",
+        AgentRunStatus.Running => "circle-dot", AgentRunStatus.WaitingForYou => "shield", AgentRunStatus.Done => "check",
+        AgentRunStatus.Cancelled => "square", _ => "circle-x",
     };
 
     private static string Clip(string s, int n) => s.Length <= n ? s : s[..n].TrimEnd() + "…";

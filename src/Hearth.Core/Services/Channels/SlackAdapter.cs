@@ -248,7 +248,7 @@ public sealed partial class SlackAdapter(IHttpClientFactory http) : IChannelAdap
             ["channel"] = chatId, ["text"] = body,
             ["blocks"] = Blocks(body, alwaysFor is null
                 ? [("Allow", "a:" + approvalId, "primary"), ("Deny", "d:" + approvalId, "danger")]
-                : [("Allow", "a:" + approvalId, "primary"), ("Deny", "d:" + approvalId, "danger"), ($"Always allow for {alwaysFor}", "A:" + approvalId, null)]),
+                : [("Allow", "a:" + approvalId, "primary"), ("Deny", "d:" + approvalId, "danger"), ("Allow for this request", "r:" + approvalId, null), ($"Always allow for {alwaysFor}", "A:" + approvalId, null)]),
         });
     }
 

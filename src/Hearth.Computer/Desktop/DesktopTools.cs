@@ -28,13 +28,13 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
             new DesktopTool(resolver, "desktop_screenshot", "Look at screen", "🖥️",
                 "Take a screenshot of the whole screen (the user's computer, or your own sandbox desktop if you have one). Use it first, and whenever you're unsure what's showing. " +
                 "You need a vision-capable model to see it.",
-                Schema.Object(), false, (d, a, ct) => Task.FromResult("Screenshot taken.")),
+                Schema.Object(), false, (d, a, ctx, ct) => Task.FromResult("Screenshot taken.")),
             new DesktopTool(resolver, "desktop_click", "Click", "🖱️",
                 $"Click on the screen. {coords} Aim for the center of the target.",
                 Schema.Object(("x", "number", "X in screenshot pixels", true), ("y", "number", "Y in screenshot pixels", true),
                     ("button", "string", "left (default), right or middle", false),
                     ("double", "boolean", "Double-click", false)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
                     var (x, y) = await d.ToScreenAsync(a.Num("x") ?? 0, a.Num("y") ?? 0);
                     var button = (a.Str("button") ?? "left").ToLowerInvariant() switch
@@ -49,7 +49,7 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
             new DesktopTool(resolver, "desktop_type", "Type", "⌨️",
                 "Type text at the current keyboard focus (click a field first). Use desktop_key for Enter, Tab or shortcuts.",
                 Schema.Object(("text", "string", "Text to type", true)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
                     var text = a.Str("text") ?? "";
                     await d.ActAsync($"typed {text.Length} characters", b => b.TypeText(text));
@@ -59,7 +59,7 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
                 "Press a key or shortcut, e.g. enter, tab, escape, cmd+c, ctrl+v, cmd+space, alt+tab, cmd+shift+t, down. " +
                 $"This computer runs {(OperatingSystem.IsMacOS() ? "macOS (use cmd for shortcuts)" : OperatingSystem.IsWindows() ? "Windows (use ctrl; win is the Windows key)" : "Linux (use ctrl)")}. If you work in your own sandbox desktop, it's Linux: use ctrl.",
                 Schema.Object(("keys", "string", "Key combination", true)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
                     var keys = a.Str("keys") ?? "";
                     await d.ActAsync($"pressed {keys}", b => b.PressKeys(keys));
@@ -69,7 +69,7 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
                 $"Scroll with the mouse over a point. {coords}",
                 Schema.Object(("x", "number", "X in screenshot pixels", true), ("y", "number", "Y in screenshot pixels", true),
                     ("direction", "string", "down (default) or up", false), ("amount", "integer", "Lines, default 5", false)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
                     var (x, y) = await d.ToScreenAsync(a.Num("x") ?? 0, a.Num("y") ?? 0);
                     var lines = (int)Math.Clamp(a.Num("amount") ?? 5, 1, 50);
@@ -81,7 +81,7 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
                 $"Drag with the left mouse button from one point to another. {coords}",
                 Schema.Object(("from_x", "number", "Start X", true), ("from_y", "number", "Start Y", true),
                     ("to_x", "number", "End X", true), ("to_y", "number", "End Y", true)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
                     var (x1, y1) = await d.ToScreenAsync(a.Num("from_x") ?? 0, a.Num("from_y") ?? 0);
                     var (x2, y2) = await d.ToScreenAsync(a.Num("to_x") ?? 0, a.Num("to_y") ?? 0);
@@ -92,7 +92,7 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
                 "Open an application by name (e.g. \"Safari\", \"Notes\", \"Visual Studio Code\") or a URL in the default browser. " +
                 "In a sandbox desktop the apps are \"browser\" (Chromium) and \"terminal\".",
                 Schema.Object(("target", "string", "App name or URL", true)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
                     var target = a.Str("target") ?? "";
                     await d.ActAsync($"opened {target}", b => b.OpenAsync(target).GetAwaiter().GetResult());
@@ -105,14 +105,13 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
             tools.Add(new DesktopTool(resolver, "desktop_type_login", "Type saved login", "🔑",
                 "Type the username or password of one of the user's saved logins at the current focus, without revealing it " +
                 "to you. Click the field first. Saved logins: " +
-                string.Join(", ", logins.Select(l => $"\"{l.Name}\"{(l.Site.Length > 0 ? $" ({l.Site})" : "")}")),
+                string.Join(", ", logins.Select(l => l.Describe())),
                 Schema.Object(("login", "string", "Saved login name or site", true),
                     ("field", "string", "username or password", true),
                     ("then", "string", "Key to press afterwards: tab, enter or none (default)", false)), ask,
-                async (d, a, ct) =>
+                async (d, a, ctx, ct) =>
                 {
-                    var login = await vault.FindAsync(a.Str("login") ?? "")
-                        ?? throw new InvalidOperationException("No saved login with that name.");
+                    var login = await vault.FindForAsync(a.Str("login") ?? "", ctx.Bot?.Id, ctx.Bot?.Name);
                     var isPassword = (a.Str("field") ?? "").StartsWith("p", StringComparison.OrdinalIgnoreCase);
                     var value = isPassword ? vault.RevealPassword(login) : login.Username;
                     var then = (a.Str("then") ?? "none").ToLowerInvariant();
@@ -122,7 +121,9 @@ public sealed class DesktopToolProvider(DesktopController host, SandboxDesktops 
                         if (then is "tab" or "enter") b.PressKeys(then);
                     });
                     return $"Typed the {(isPassword ? "password" : "username")} for \"{login.Name}\"{(then is "tab" or "enter" ? $" and pressed {then}" : "")}.";
-                }, SandboxAsks: true));
+                }, SandboxAsks: true,
+                // Before approval and before the screen is touched: a login kept for other bots isn't typed anywhere.
+                Guard: (a, ctx) => vault.RefusalForAsync(a.Str("login") ?? "", ctx.Bot?.Id, ctx.Bot?.Name)));
         return tools;
     }
 }
@@ -143,9 +144,11 @@ internal sealed class DesktopResolver(DesktopController host, SandboxDesktops sa
 
 internal sealed class DesktopTool(
     DesktopResolver resolver, string name, string displayName, string icon, string description,
-    JsonObject parameters, bool requiresApproval, Func<DesktopController, JsonObject, CancellationToken, Task<string>> action,
-    bool SandboxAsks = false) : ITool, IContextualApproval
+    JsonObject parameters, bool requiresApproval, Func<DesktopController, JsonObject, ToolContext, CancellationToken, Task<string>> action,
+    bool SandboxAsks = false, Func<JsonObject, ToolContext, Task<string?>>? Guard = null) : ITool, IContextualApproval, IPrecheck
 {
+    public Task<string?> PrecheckAsync(JsonObject args, ToolContext ctx) => Guard is null ? Task.FromResult<string?>(null) : Guard(args, ctx);
+
     public string Name => name;
     public string DisplayName => displayName;
     public string Icon => icon;
@@ -160,8 +163,9 @@ internal sealed class DesktopTool(
     {
         try
         {
+            if (Guard is not null && await Guard(args, ctx) is { } refused) return ToolResult.Error(refused);
             var d = await resolver.ForAsync(ctx, ct);
-            var text = await action(d, args, ct);
+            var text = await action(d, args, ctx, ct);
             var shot = await d.ScreenshotAsync();
             return new ToolResult($"{text} Screen now attached as {shot.FileName}.", ModelImage: shot);
         }

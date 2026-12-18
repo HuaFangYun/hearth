@@ -5,10 +5,9 @@
 @inject IAppRestarter Restarter
 @inject IJSRuntime JS
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Backup and restore</h2>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
@@ -118,7 +117,7 @@
         });
     }
 
-    private void Cancel() { Backups.CancelRestore(); _message = "Restore cancelled."; _ok = true; }
+    private void Cancel() { Backups.CancelRestore(); _message = "Restore canceled."; _ok = true; }
 
     private void RestartNow()
     {

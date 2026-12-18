@@ -1,9 +1,9 @@
 # Chat apps: Telegram, Discord, Slack, Signal, iMessage
 
 Talk to Hearth and your bots from the chat apps you already use, approve actions from anywhere, and get routine
-results pushed to you. Set them up in **Settings → Connections → Chat apps**.
+results pushed to you. Set them up in **Settings → Chat apps**.
 
-![Connections → Chat apps](images/connections-chat-apps.png)
+![Settings → Chat apps](images/connections-chat-apps.png)
 
 None of these need a public address or port forwarding: Telegram uses long polling, Discord its gateway, and Slack
 Socket Mode.
@@ -68,7 +68,7 @@ Shown only when Hearth runs on a Mac.
   things when you're away. Signal and iMessage have no buttons, so choices arrive as *"Reply 1 Allow · 2 Deny"*;
   answer with the number or the word.
 - Routine results are pushed to linked chats (when the routine has **Send to chat apps** ticked).
-- What else a chat gets is up to you, per chat, under **Connections → Chat apps**: approval requests and routine
+- What else a chat gets is up to you, per chat, under **Settings → Chat apps**: approval requests and routine
   results are on for a new chat; progress of tasks started elsewhere, heartbeat check-ins and model-server alerts are
   off until you turn them on. Tasks you start from the chat always report back to it. **Quiet hours** hold everything
   but approval requests and task questions (and failures). Task updates that arrive then are sent together as one
@@ -80,7 +80,7 @@ Shown only when Hearth runs on a Mac.
 |---|---|
 | `/bots` | List your bots |
 | `/bot Name` | Switch who answers |
-| `/groups`, `/group Name` | Talk to a group of bots (each reply is labelled) |
+| `/groups`, `/group Name` | Talk to a group of bots (each reply is labeled) |
 | `@Name …` | Ask one bot, once |
 | `/new` | Start a new conversation |
 | `/stop` | Stop the current reply |

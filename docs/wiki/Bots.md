@@ -31,18 +31,22 @@ is its own model call.
 
 ## Editing a bot
 
-Click **Edit** on a bot card or its name in the side panel. The editor has five tabs. Remember to click **Save**
-(top right) when you're done; **Chat** opens a chat with it.
+Click **Edit** on a bot card or its name in the side panel. The editor has five tabs. Changes save by themselves a
+moment after you make them; the top bar shows *Saving…* and *Saved*. A new bot has a **Create bot** button instead;
+after that it saves by itself. **Chat** opens a chat with it.
 
 ### Profile
 
 ![Bot editor: Profile](images/bot-editor.png)
 
-- **Identity** — **Emoji** (or an uploaded picture), **Colour**, **Name**.
-- **Title / role** — a short description shown under the name (e.g. *Researcher & fact-checker*). Bots are introduced
-  by name and title ("You are Rhea, the user's Researcher & fact-checker"), so the title should say what the bot does.
-- **Instructions** — what this bot does, how it works, its tone, what it should never do. This is the most important
-  field.
+- **Name** and **Title / role** — the title is a short description shown under the name (e.g. *Researcher &
+  fact-checker*). Bots are introduced by name and title ("You are Rhea, the user's Researcher & fact-checker"), so the
+  title should say what the bot does.
+- **What it does (instructions)** — what this bot does, how it works, its tone, what it should never do. This is the
+  most important field.
+- **Picture** — **Change picture** opens the **Emoji**, **Color**, ready-made pictures, an upload button for your own
+  (PNG, JPEG, WebP or an animated GIF), and **While thinking**: how the picture moves while the bot works. Chat apps
+  show the emoji.
 - **Coordinator ("chief of staff")** — routes work to the other bots and combines their results.
 - **Model** — **Model server** and **Model** for this bot. *Same as the app* uses whatever's active. You can put
   one bot on Claude and the rest on a local model; if a bot's server is down it falls back to the active server, then
@@ -60,7 +64,8 @@ Click **Edit** on a bot card or its name in the side panel. The editor has five 
 
 ![Bot editor: Abilities](images/bot-editor-abilities.png)
 
-Start from a preset, or flip the switches one by one:
+The tab's badge shows how many abilities are on (for example *6 on*). Start from a preset, or flip the switches one by
+one:
 
 | Preset | What it allows |
 |---|---|
@@ -77,7 +82,7 @@ elsewhere; it links there.
 
 | Ability | Lets the bot… | Needs |
 |---|---|---|
-| Web search | Search the web and read pages | A SearXNG address ([Settings → Web](Admin-Tools-and-MCP.md#web-search-searxng)) |
+| Web search | Search the web and read pages | A SearXNG address ([Settings → Web and images](Admin-Tools-and-MCP.md#web-search-searxng)) |
 | Browser | Use a real browser: sign in, click, fill forms | Desktop or web host with local access |
 | Computer use | See a screen and use mouse & keyboard | A vision model; see below |
 | Files | Read and write files in the workspace folder | — |
@@ -151,7 +156,7 @@ abilities or model, to see that it still works.
 4. **Must include** (optional) — words the answer must contain, comma-separated: `386.66`.
 5. Click **Run** on one check, or **Run all**.
 
-Each check runs in a throwaway chat with the settings on the page (even before you save), skips anything that needs
+Each check runs in a throwaway chat with the settings on the page, skips anything that needs
 approval, and never changes the bot's memory or skills. A model judges the answer. Failing checks show as a count on
 the tab.
 

@@ -13,6 +13,10 @@ reply finishes. ✎ puts a waiting message back in the box to change it; ✕ rem
 Under the box, a line tells you where the message goes: *Sent to a cloud model · Claude Code · Regular mode*, or
 *Runs on your own hardware* for local models.
 
+**Suggested next message.** After a reply, the model guesses what you'll ask next and shows it in the empty box. Press
+**Tab** (or click **Tab** in the box) to use it, then change it or send it. Typing anything hides it. It's one short
+extra request to the model after each reply; turn it off under **Settings → Models → Suggest your next message**.
+
 ### Composer buttons
 
 | Button | What it does |
@@ -26,7 +30,7 @@ Under the box, a line tells you where the message goes: *Sent to a cloud model �
 ### The options menu
 
 - **Tools** — *Search, files, memory, skills, MCP…* With tools on, the model can call tools: search the web, read a
-  page, do exact maths, remember facts, use skills, message other bots, and anything your bots' abilities allow. Each
+  page, do exact math, remember facts, use skills, message other bots, and anything your bots' abilities allow. Each
   tool call appears as a card you can expand. Anything that changes things or runs code asks you first.
 - **Think first** — for reasoning models (`qwen3`, `deepseek-r1`, Claude…). The model thinks before answering; the
   thinking is shown under a collapsible **Thought process**.
@@ -47,7 +51,11 @@ A row of small buttons appears under each answer, followed by the model name, sp
 | ↻ **Regenerate** | Ask again for a different answer. The earlier answer is kept: **‹ 1 / 2 ›** switches between them. |
 | 👎 **That's wrong** | Tell Hearth what was wrong (e.g. *"The report goes to Sarah, not Sam"*). It fixes the cause: a memory, a skill, or its instructions. |
 | ⚡ **Save as skill** | Save *how* this was done as a skill so it's done the same way next time. See [Skills](Skills.md). |
-| ⏱ **Steps and timing** | How the reply was made: each model call and tool, with time and tokens. |
+| ⏱ **Steps and timing** | How the reply was made: each model call and tool, with time and tokens, plus getting ready when that took a while. |
+| ⑂ **Branch from here** | Open a new chat with everything up to this reply, to try another direction. The original doesn't change; the new chat links back to it. |
+
+The model name after the buttons is the one that answered. If a [backup server](Admin-Model-Servers.md#backup-servers)
+stepped in, that's its model. A reply that failed keeps its explanation, so it's still there when you reopen the chat.
 
 Some replies also show:
 
@@ -79,9 +87,10 @@ by both, one after the other, side by side. **Keep this one** keeps an answer; t
 
 ## Temporary chats
 
-On a new chat, click **Temporary** (top right) before you send. A temporary chat isn't saved, doesn't show in the side
-panel or chat search, and nothing is learned from it. It's deleted when you leave it. Long files you add go into the
-message (cut to fit) instead of your [Documents](Documents-and-Files.md).
+On a new chat, click **Temporary** (in the top bar) before you send, or press **Ctrl+K** and pick **New temporary
+chat**. A temporary chat isn't saved, doesn't show in the side panel or chat search, and nothing is learned from it.
+It's deleted when you leave it. Long files you add go into the message (cut to fit) instead of your
+[Documents](Documents-and-Files.md).
 
 ## Ask about your screen
 
@@ -90,6 +99,11 @@ or click for the whole screen. **Esc** or a right-click cancels. Hearth opens a 
 box; type your question and send. (An open temporary chat takes the picture itself.)
 
 Hearth captures nothing until you press the shortcut, and sends nothing until you press **Send**.
+
+**Hide parts before you send.** Click the crossed-out eye on a picture in the message box, then drag over anything
+private. **Hide it** covers those parts in black for good, in the picture and in the text Hearth read from it (that text
+is read again from the covered picture). **Undo** removes the last box; **Esc** or **Cancel** leaves the picture as it
+was. This works for pictures you paste or attach too.
 
 - **Use a model that can see pictures.** If [Tesseract](https://github.com/tesseract-ocr/tesseract) is installed in its
   usual folder, Hearth also reads the text in the picture on this computer and adds it to the message.
@@ -130,7 +144,8 @@ For a skill, whatever follows the name is its input:
 
 ## Finding and organizing chats
 
-- **Search chats** (top of the side panel) searches titles and content.
+- **Search chats** (top of the side panel) searches titles and content. **Ctrl+K** (⌘K on a Mac) searches chats too,
+  along with bots, settings, files and more (see [Search everything](Tour-of-the-Interface.md#search-everything)).
 - The selector next to it groups chats **By time**, **By person** (the bot you talked to) or **By topic**. Topics are
   set automatically after the first reply; change one with **⋯ → Set topic**.
 - Hover a chat and click **⋯** for **Pin**, **Rename**, **Move to folder**, **Set topic** and **Delete**. Chats get a

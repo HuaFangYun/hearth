@@ -16,6 +16,7 @@
                 <div class="thumb">
                     <img src="@img.DataUrl" alt="@img.FileName" />
                     <button title="Remove" @onclick="() => Remove(img)">✕</button>
+                    <button class="thumb-hide" title="Hide parts of this picture before sending" aria-label="Hide parts of @img.FileName" @onclick="() => _hiding = img"><Icon Name="eye-off" Size="12" /></button>
                 </div>
             }
             @foreach (var doc in _docs)
@@ -27,9 +28,13 @@
             }
         </div>
     }
+    @if (_hiding is { } hiding)
+    {
+        <HidePartsDialog Image="hiding" OnDone="FinishHiding" OnCancel="() => _hiding = null" />
+    }
     @if (HasScreen && ScreenNote is { } note)
     {
-        <div class="composer-status" role="status">@note</div>
+        <div class="composer-status" role="status">@if (note.Locked) { <text><Icon Name="lock" Size="14" /> @note.Text</text> } else { @note.Text }</div>
     }
     @if (_status is not null)
     {
@@ -91,7 +96,11 @@
     }
     <div class="composer @(_listening ? "listening" : "")">
         <textarea @ref="_textarea" @bind="_text" @bind:event="oninput" @bind:after="SuggestFiles" rows="1"
-                  placeholder="@Placeholder" disabled="@(State.SelectedModel is null && !State.CanImagine)"></textarea>
+                  placeholder="@Placeholder" data-suggestion="@ShownSuggestion" disabled="@(State.SelectedModel is null && !State.CanImagine)"></textarea>
+        @if (ShownSuggestion is not null && _text.Length == 0)
+        {
+            <button type="button" class="suggest-key" title="Use this suggestion (Tab)" aria-label="Use the suggested message: @ShownSuggestion" @onclick="UseSuggestion">Tab</button>
+        }
         <div class="composer-bar">
             <label class="chip add-files" title="Add images, documents or audio (PDF, text, code…)">
                 <Icon Name="plus" Size="18" />
@@ -279,16 +288,27 @@
     private readonly List<AttachedDoc> _docs = [];
     /// <summary>The pictures that came from the screen. A picture the user attached can look the same, so by reference.</summary>
     private readonly HashSet<ImageAttachment> _screens = new(ReferenceEqualityComparer.Instance);
+    // For "Hide parts": the full-size copy of a screen picture (its text is read from that), the text read from each
+    // picture, and the picture being edited.
+    private readonly Dictionary<ImageAttachment, byte[]> _fullSize = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ImageAttachment, AttachedDoc> _readText = new(ReferenceEqualityComparer.Instance);
+    private ImageAttachment? _hiding;
     private DotNetObjectReference<Composer>? _ref;
 
     /// <summary>The message being written has a picture of the screen.</summary>
     public bool HasScreen => _images.Any(_screens.Contains) || _docs.Any(d => d.FromScreen);
 
-    private Task Remove(ImageAttachment image) { _images.Remove(image); return ScreenChanged.InvokeAsync(); }
+    private Task Remove(ImageAttachment image)
+    {
+        _images.Remove(image);
+        _fullSize.Remove(image);
+        _readText.Remove(image);
+        return ScreenChanged.InvokeAsync();
+    }
     private Task Remove(AttachedDoc doc) { _docs.Remove(doc); return ScreenChanged.InvokeAsync(); }
 
     /// <summary>Where the picture of the screen will go, and what would stop it being answered.</summary>
-    private string? ScreenNote
+    private (string Text, bool Locked)? ScreenNote
     {
         get
         {
@@ -296,15 +316,28 @@
             var localOnly = s.Desktop.ScreenToLocalModelsOnly;
             var server = s.ActiveProvider;
             if (localOnly && !Personas.IsLocal(server) && !s.FallbackProviderIds.Any(id => s.Providers.FirstOrDefault(p => p.Id == id) is { } p && Personas.IsLocal(p)))
-                return $"🔒 Pictures of your screen go only to local models, and {server.Name} is a cloud service. Choose a server on this " +
-                       "computer or your network in Settings → Models, or change this in Settings → Desktop app.";
+                return ($"Pictures of your screen go only to local models, and {server.Name} is a cloud service. Choose a server on this " +
+                        "computer or your network in Settings → Models, or change this in Settings → Desktop app.", true);
             if (State.Capabilities is { Vision: false } && string.IsNullOrWhiteSpace(s.ModelRouting.VisionModel) && !_docs.Any(d => d.FromScreen))
-                return $"{State.SelectedModel} can't see pictures. Choose a model that can, such as a vision model.";
-            return localOnly ? "🔒 This picture goes only to local models." : null;
+                return ($"{State.SelectedModel} can't see pictures. Choose a model that can, such as a vision model.", false);
+            return localOnly ? ("This picture goes only to local models.", true) : null;
         }
     }
 
-    private string Placeholder => Busy && CanQueue ? "Type your next message. It sends when this reply finishes."
+    /// <summary>The model's guess at the next message: shown in the empty box, and Tab takes it.</summary>
+    [Parameter] public string? Suggestion { get; set; }
+    private string? ShownSuggestion => Busy || HasContent ? null : Suggestion;
+
+    /// <summary>Nothing typed or attached.</summary>
+    public bool IsEmpty => !HasContent;
+
+    private async Task UseSuggestion()
+    {
+        if (ShownSuggestion is { } text) await SetTextAsync(text);
+    }
+
+    private string Placeholder => ShownSuggestion is { } next ? next
+        : Busy && CanQueue ? "Type your next message. It sends when this reply finishes."
         : Members.Count > 1 && State.SelectedModel is not null
         ? "Message the group · @name to ask or add a bot"
         : Members.Count == 1 && State.SelectedModel is not null ? $"Message {Members[0].Name} · @name to add a bot"
@@ -372,6 +405,7 @@
         var image = new ImageAttachment(picture.FileName, "image/jpeg", Convert.ToBase64String(picture.Jpeg));
         _screens.Add(image);
         _images.Add(image);
+        _fullSize[image] = picture.FullSize;
         StateHasChanged();
         await ScreenChanged.InvokeAsync();
         await JS.InvokeVoidAsync("hearth.focus", _textarea);
@@ -382,10 +416,73 @@
         {
             // From the full-size picture: small text is lost in the one sized for the model.
             var seen = await Ocr.ReadAsync(picture.FullSize, "screen.png");
-            if (seen.Length > 10 && _images.Contains(image)) _docs.Add(new AttachedDoc(picture.FileName + " (text in the image)", seen, Indexed: false, FromScreen: true));
+            // By reference: a picture that was changed with "Hide parts" meanwhile isn't this one any more.
+            if (seen.Length > 10 && _images.Any(i => ReferenceEquals(i, image)))
+            {
+                var doc = new AttachedDoc(picture.FileName + " (text in the image)", seen, Indexed: false, FromScreen: true);
+                _docs.Add(doc);
+                _readText[image] = doc;
+            }
         }
         catch { /* the picture itself is still attached */ }
         finally { _status = null; StateHasChanged(); }
+    }
+
+    /// <summary>
+    /// Covers the parts the user marked with black boxes, in the picture and in the full-size copy, then reads the text
+    /// in it again: the text read before still has what's now hidden, so it's replaced (or dropped if it can't be read).
+    /// </summary>
+    private async Task FinishHiding(IReadOnlyList<HideBox> boxes)
+    {
+        var image = _hiding;
+        _hiding = null;
+        var index = image is null ? -1 : _images.FindIndex(i => ReferenceEquals(i, image));
+        if (image is null || index < 0 || boxes.Count == 0) return;
+        _status = "Hiding the parts you marked…";
+        StateHasChanged();
+        try
+        {
+            var hidden = new ImageAttachment(image.FileName, "image/jpeg",
+                await JS.InvokeAsync<string>("hearth.hideParts.burn", image.DataUrl, boxes, 0));
+            byte[]? full = null;
+            if (_fullSize.TryGetValue(image, out var original))
+                full = Convert.FromBase64String(await JS.InvokeAsync<string>("hearth.hideParts.burn",
+                    "data:image/png;base64," + Convert.ToBase64String(original), boxes, 2400));
+            _images[index] = hidden;
+            if (_screens.Remove(image)) _screens.Add(hidden);
+            _fullSize.Remove(image);
+            if (full is not null) _fullSize[hidden] = full;
+            // Screen pictures always get their text read (it may still have been reading when the boxes were drawn).
+            if (_readText.Remove(image, out var before)) _docs.Remove(before);
+            if ((before is not null || full is not null) && Ocr.Available)
+            {
+                _status = "Reading the text in the picture again…";
+                StateHasChanged();
+                try
+                {
+                    var seen = await Ocr.ReadAsync(full ?? Convert.FromBase64String(hidden.Base64), "hidden.jpg");
+                    if (seen.Length > 10 && _images.Any(i => ReferenceEquals(i, hidden)))
+                    {
+                        var doc = before is null
+                            ? new AttachedDoc(image.FileName + " (text in the image)", seen, Indexed: false, FromScreen: _screens.Contains(hidden))
+                            : before with { Text = seen };
+                        _docs.Add(doc);
+                        _readText[hidden] = doc;
+                    }
+                }
+                catch { /* the picture is still attached, without its text */ }
+            }
+            await ScreenChanged.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or FormatException or TaskCanceledException)
+        {
+            _error = "Couldn't hide parts of that picture, so it wasn't changed. Remove it if it shouldn't be sent.";
+        }
+        finally
+        {
+            _status = null;
+            StateHasChanged();
+        }
     }
 
     private async Task Submit()
@@ -409,6 +506,8 @@
         _text = "";
         _images.Clear();
         _screens.Clear();
+        _fullSize.Clear();
+        _readText.Clear();
         _docs.Clear();
         await JS.InvokeVoidAsync("hearth.resetComposer", _textarea);
         await OnSend.InvokeAsync(input);
@@ -481,7 +580,8 @@
                     // Downscale in the browser/webview so we don't push huge images to the model.
                     var resized = await file.RequestImageFileAsync("image/jpeg", 1536, 1536);
                     var picture = await ReadAsync(resized, 15);
-                    _images.Add(new ImageAttachment(file.Name, "image/jpeg", Convert.ToBase64String(picture)));
+                    var attached = new ImageAttachment(file.Name, "image/jpeg", Convert.ToBase64String(picture));
+                    _images.Add(attached);
                     // The text in it too (read on this computer), so models that can't see images can still use it.
                     if (Ocr.Available)
                     {
@@ -490,7 +590,12 @@
                         try
                         {
                             var seen = await Ocr.ReadAsync(picture, "image.jpg");
-                            if (seen.Length > 10) _docs.Add(new AttachedDoc(file.Name + " (text in the image)", seen, Indexed: false));
+                            if (seen.Length > 10 && _images.Any(i => ReferenceEquals(i, attached)))
+                            {
+                                var doc = new AttachedDoc(file.Name + " (text in the image)", seen, Indexed: false);
+                                _docs.Add(doc);
+                                _readText[attached] = doc;
+                            }
                         }
                         catch { /* the image itself is still attached */ }
                     }

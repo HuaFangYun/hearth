@@ -10,6 +10,8 @@
         .Build();
 
     [Parameter] public string? Text { get; set; }
+    /// <summary>Off for text that isn't from a model (file previews): \[ and \( stay escaped brackets, not math.</summary>
+    [Parameter] public bool Math { get; set; } = true;
     private string _html = "";
     private string? _last;
 
@@ -17,7 +19,7 @@
     {
         if (Text == _last) return;
         _last = Text;
-        _html = string.IsNullOrEmpty(Text) ? "" : Markdig.Markdown.ToHtml(MathDelimiters(Text), Pipeline);
+        _html = string.IsNullOrEmpty(Text) ? "" : Markdig.Markdown.ToHtml(Math ? MathDelimiters(Text) : Text, Pipeline);
     }
 
     private static readonly System.Text.RegularExpressions.Regex Protected = new(@"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$|(`+)[^`\n].*?\2", System.Text.RegularExpressions.RegexOptions.Compiled);

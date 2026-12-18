@@ -35,7 +35,7 @@ public static class CalendarText
         _ => null,
     };
 
-    /// <summary>Counts as busy for free time: not cancelled or declined, and shown as tentative, busy or out of office.</summary>
+    /// <summary>Counts as busy for free time: not canceled or declined, and shown as tentative, busy or out of office.</summary>
     public static bool Blocks(EventRecord e) => !e.Cancelled && e.Response != 4 && e.Busy is 1 or 2 or 3;
 
     public static IReadOnlyList<string> Names(string attendees) =>
@@ -45,7 +45,7 @@ public static class CalendarText
     public static string Line(EventRecord e)
     {
         var sb = new StringBuilder($"[e{e.Id}] {When(e)} · \"{(e.Subject.Length == 0 ? "(no subject)" : e.Subject)}\"");
-        if (e.Cancelled) sb.Append(" · CANCELLED");
+        if (e.Cancelled) sb.Append(" · CANCELED");
         if (e.Location.Length > 0) sb.Append($" · {Short(e.Location, 80)}");
         if (e.Online) sb.Append(" · online");
         if (e.Meeting && e.Response != 1 && e.Organizer.Length > 0) sb.Append($" · organizer {e.Organizer}");
@@ -62,7 +62,7 @@ public static class CalendarText
     public static string Full(EventRecord e, int maxNotes = 10_000)
     {
         var sb = new StringBuilder();
-        sb.Append($"Subject: {(e.Subject.Length == 0 ? "(no subject)" : e.Subject)}{(e.Cancelled ? " (CANCELLED)" : "")}\n");
+        sb.Append($"Subject: {(e.Subject.Length == 0 ? "(no subject)" : e.Subject)}{(e.Cancelled ? " (CANCELED)" : "")}\n");
         sb.Append($"When: {When(e)} ({Zone})\n");
         if (e.Location.Length > 0) sb.Append($"Location: {e.Location}\n");
         if (e.Online) sb.Append("Online meeting: yes (join from Outlook; Hearth doesn't keep join links or passcodes)\n");

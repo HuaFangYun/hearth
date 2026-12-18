@@ -59,7 +59,7 @@ a fresh screenshot, so it needs a **vision model** (`qwen2.5vl`, `gemma3`, `llam
 Per platform:
 
 - **macOS**: grant **Screen Recording** and **Accessibility** to the app running Hearth (System Settings → Privacy &
-  Security). **Request permissions** prompts for them; restart Hearth afterwards. Build the desktop app with
+  Security). **Request permissions** prompts for them; restart Hearth afterward. Build the desktop app with
   `scripts/build-mac-app.sh`: it signs Hearth.app with your Apple Development certificate (free with an Apple ID in
   Xcode), so the permissions survive rebuilds. An ad-hoc signed build asks again after every rebuild.
   Only the copy of Hearth that has the permissions can use the screen: if the always-on service is also running, a
@@ -87,6 +87,9 @@ browser) or `desktop_type_login` (any app) **without the password reaching the m
 
 Passwords are encrypted with AES-GCM using `vault.key` (owner-only). That keeps them out of chats and logs, but
 doesn't protect them from someone who can read your user account's files.
+
+**Who can use it**: **Every bot** (the default), or only the bots you pick (**Hearth (no bot)** is plain chats). A bot
+that asks for a login set aside for others is told it can't use it before you're asked to approve anything, and nothing is typed.
 
 **Protect password and payment fields** — bots can only use saved logins, not type passwords themselves.
 

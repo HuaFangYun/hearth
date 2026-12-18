@@ -14,7 +14,7 @@ public interface IPermissionInfo
 
 /// <summary>
 /// What bots may do, per area, for reading and for changing things — one place for every service ("Sentinel"-style).
-/// Default keeps each tool's own behaviour (reads run, changes ask).
+/// Default keeps each tool's own behavior (reads run, changes ask).
 /// </summary>
 public static class PermissionCatalog
 {
@@ -112,7 +112,7 @@ public static class PermissionCatalog
 }
 
 /// <summary>
-/// Defence against instructions hidden in content the bot reads (prompt injection). Once a run has read untrusted
+/// Defense against instructions hidden in content the bot reads (prompt injection). Once a run has read untrusted
 /// content, actions that change things need the user's OK unless the user explicitly allowed that area.
 /// </summary>
 public static class ContentTrust
