@@ -27,8 +27,6 @@ Every page has a bar across the top. On the left are the page's title and its ow
 - **N running**, only while something runs: chat replies, workflow runs, the task being worked on, and coding agents.
   Each has **Stop** (**Pause** for a task) and a link to open it.
 - **Update**, when a new Hearth release is ready. It opens **Settings → About and updates**.
-- The **bell**, with the number of unread notifications. It keeps every alert Hearth raises. See
-  [The bell](Phone-and-Notifications.md#the-bell).
 
 ### Search everything
 
@@ -126,7 +124,7 @@ While the window is closed or behind other apps, the flame shows **alerts**: app
 task updates and bots following up. Click one to open its chat. Alerts from chats with Outlook content or a picture of
 the screen say only *Open Hearth to see more*. Turn them off with **Show alerts by the clock**.
 [Quiet hours and the daily summary](Phone-and-Notifications.md#quiet-hours-and-daily-summary) apply to these alerts
-too; the bell keeps them all.
+too.
 
 **Start Hearth when you sign in to Windows** starts it behind the flame, without opening the window, so routines run
 from the moment you sign in.

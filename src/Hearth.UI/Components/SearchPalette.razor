@@ -91,6 +91,18 @@
     }
 
     /// <summary>A message excerpt as one plain line: no code fences or Markdown marks, at most 90 characters.</summary>
+    /// <summary>"Just now", "5 min ago", "3:40 PM", "Yesterday, 3:40 PM" or a date.</summary>
+    private static string When(DateTimeOffset time)
+    {
+        var ago = DateTimeOffset.Now - time;
+        var local = time.LocalDateTime;
+        if (ago < TimeSpan.FromMinutes(1)) return "Just now";
+        if (ago < TimeSpan.FromHours(1)) return $"{(int)ago.TotalMinutes} min ago";
+        if (local.Date == DateTime.Today) return local.ToString("h:mm tt");
+        if (local.Date == DateTime.Today.AddDays(-1)) return "Yesterday, " + local.ToString("h:mm tt");
+        return local.ToString(local.Year == DateTime.Today.Year ? "MMM d, h:mm tt" : "MMM d, yyyy");
+    }
+
     private static string Plain(string excerpt)
     {
         var t = System.Text.RegularExpressions.Regex.Replace(excerpt, @"```\w*|[*`#>]+", " ");
@@ -154,7 +166,7 @@
         if (words.Length == 0)
         {
             foreach (var c in State.Conversations.Where(c => c.Project is null).OrderByDescending(c => c.UpdatedAt).Take(6))
-                hits.Add(new("Recent chats", "message-circle", c.Title, NotificationBell.When(c.UpdatedAt), $"c/{c.Id}"));
+                hits.Add(new("Recent chats", "message-circle", c.Title, When(c.UpdatedAt), $"c/{c.Id}"));
             _hits = hits;
             return;
         }
@@ -169,7 +181,7 @@
         foreach (var link in SettingsIndex.Find(_query).Where(l => !settingsHrefs.Contains(l.Href)).Take(6))
             hits.Add(new("Settings", link.Icon, link.Title, link.Page, link.Href));
         foreach (var c in State.Conversations.Where(c => Has(c.Title)).OrderByDescending(c => c.UpdatedAt).Take(6))
-            hits.Add(new("Chats", c.Project is null ? "message-circle" : "terminal", c.Title, NotificationBell.When(c.UpdatedAt),
+            hits.Add(new("Chats", c.Project is null ? "message-circle" : "terminal", c.Title, When(c.UpdatedAt),
                 $"{(c.Project is null ? "c" : "code")}/{c.Id}"));
         foreach (var b in State.Bots.Where(b => Has($"{b.Name} {b.Title}")).Take(5))
             hits.Add(new("Bots", "bot", b.Name, b.Title, $"bots/{b.Id}"));

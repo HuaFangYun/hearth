@@ -171,12 +171,12 @@ What's inside:
 | `tasks/`, `backups/`, `models/` | Tasks, automatic backups, downloaded models (e.g. the embedding model) |
 | `SOUL.md` | Hearth's personality file |
 | `activity.jsonl` | The activity feed |
-| `notifications.json` | The bell's notification history (the last 300) |
+| `notifications.json` | The alert history the daily summary counts from (the last 300) |
 
 ## Updates
 
 **Settings → About and updates** shows your version and looks for a new one once a day (turn that off there). When
-there is one, a downloaded release shows an **Update** button in the top bar and lists it under the bell; a copy built
+there is one, a downloaded release shows an **Update** button in the top bar; a copy built
 from source shows it only on that page.
 
 - **Windows desktop app** (downloaded from the releases page): **Install and restart** downloads the new version,

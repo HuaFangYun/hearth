@@ -1,7 +1,7 @@
 # Phone and notifications
 
 Phone access and phone calls are in **Settings → Phone and remote access**. Phone notifications, quiet hours and the
-daily summary are in **Settings → Notifications**. Every alert is also kept under the [bell](#the-bell) in the top bar.
+daily summary are in **Settings → Notifications**.
 
 ![Settings → Phone and remote access](images/connections.png)
 
@@ -44,22 +44,6 @@ HEARTH_PASSWORD='pick-a-strong-one' scripts/install-service-macos.sh
 (Docker: set `HEARTH_PASSWORD` in `docker-compose`.) If Hearth is reachable from your network **without** a password,
 this card shows a red warning: anyone on your Wi-Fi could use your bots.
 
-## The bell
-
-The bell at the top right of every page keeps every alert Hearth raises, whether or not it reached your phone or the
-desktop app: approvals, check-ins, task updates, follow-ups, routine results, the weekly recap, problems and
-new updates. The number on it is how many you haven't read.
-
-- Alerts are grouped **Today**, **Yesterday** and **Earlier**. Click one to open its chat or page. Opening a chat marks
-  its alerts read.
-- An approval has **Approve**, **Deny** and **Review in chat**. Once it's answered somewhere else, it says *No longer
-  waiting*.
-- The panel also has **Mark all read**, **Clear all**, a **Quiet hours** switch, a gear that opens **Settings →
-  Notifications**, and **Open the Inbox**.
-
-The last 300 alerts are kept, in `notifications.json` in the
-[data folder](Admin-Installation-and-Hosting.md#the-data-folder).
-
 ## Phone notifications (ntfy)
 
 Approvals, heartbeat alerts, finished tasks and routines, and problems, pushed to your phone with the free
@@ -84,9 +68,8 @@ server needs one, is stored encrypted.
 
 ## Quiet hours and daily summary
 
-**Settings → Notifications → Quiet hours and daily summary** chooses when alerts also reach your phone (ntfy) and the
-[desktop app's alerts by the clock](Tour-of-the-Interface.md#the-flame-by-the-clock-windows-desktop-app). The bell
-always keeps everything.
+**Settings → Notifications → Quiet hours and daily summary** chooses when alerts reach your phone (ntfy) and the
+[desktop app's alerts by the clock](Tour-of-the-Interface.md#the-flame-by-the-clock-windows-desktop-app).
 
 - **Quiet hours** (off by default): no alerts **From** 10:00 PM **to** 7:00 AM, or the times you choose. **Still alert
   me when something needs my OK** (on by default) lets approvals through.

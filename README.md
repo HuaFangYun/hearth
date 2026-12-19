@@ -42,9 +42,8 @@ Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push
 
 ## Features
 - **One top bar on every page**: the page's title and buttons, **Search** (Ctrl+K: pages, settings, chats and what
-  was said in them, bots, workflows, documents, files and actions), what's **running now** with Stop buttons, and a
-  **bell** that keeps every alert (approve or deny right there; quiet hours and a daily summary in Settings →
-  Notifications)
+  was said in them, bots, workflows, documents, files and actions), and what's **running now** with Stop buttons
+- **Quiet hours** and a **daily summary** for phone and desktop alerts (Settings → Notifications)
 - Settings, bots and workflows **save themselves**; the top bar says Saving…, Saved or Couldn't save
 - Optional **marking banner** such as CUI across every page and on chats copied as Markdown (Settings → Appearance,
   or `HEARTH_MARKING` set by IT)
@@ -219,7 +218,7 @@ with the next one (using its default model) and says so in the reply. Connecting
 after 10 seconds.
 
 **Health alerts** — Hearth checks the model server every 2 minutes and messages your linked Telegram/Discord
-chats when it goes down or comes back (also in the Inbox and under the bell). `GET /health` reports status for Docker or
+chats when it goes down or comes back (also in the Inbox). `GET /health` reports status for Docker or
 uptime monitors.
 
 **Password** — set `Hearth:Password` (env `Hearth__Password`) to require a sign-in for the web UI. `/health` and
@@ -346,7 +345,7 @@ Buttons, approvals, images and files work the same way.
 **Connections → Bot inbox** gives a bot its own email address (use a separate mailbox; for Gmail, an
 app password with imap/smtp.gmail.com). Only **allowed senders** (addresses or `@domain.com`) get answers;
 everything else is marked read and ignored. Each email thread is one conversation. Replies wait for your OK
-(under the bell, in the Inbox, Telegram…) unless you set **Bot inbox → change** to Allow under 🛡 Permissions.
+(in the Inbox, Telegram…) unless you set **Bot inbox → change** to Allow under 🛡 Permissions.
 
 ## iMessage & Signal
 - **iMessage** (Hearth on a Mac): sign the Mac's Messages app in to its own Apple ID, give the app running Hearth

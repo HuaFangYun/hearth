@@ -1,10 +1,10 @@
-@* Settings → Notifications: when alerts reach your phone and this computer. The bell in the top bar keeps every one. *@
+@* Settings → Notifications: when alerts reach your phone and this computer. *@
 @inject SettingsStore Settings
 @inject SaveStatus Saves
 
 <MudPaper Class="card" Elevation="0">
     <h3>Quiet hours and daily summary</h3>
-    <p class="muted">Everything Hearth tells you stays under the bell in the top bar. These choose when alerts also reach your phone and this computer's notifications.</p>
+    <p class="muted">Choose when alerts reach your phone and this computer's notifications.</p>
     @if (_n is { } n)
     {
         <label class="option-row">

@@ -91,8 +91,8 @@
     private void NewTopic() => _s.Topic = NotificationSettings.NewTopic();
 
     /// <summary>
-    /// AutoSave calls it. Only what this card edits goes into the stored settings: the quiet hours card and the bell
-    /// change the rest.
+    /// AutoSave calls it. Only what this card edits goes into the stored settings: the quiet hours card changes
+    /// the rest.
     /// </summary>
     private async Task Save()
     {

@@ -1,5 +1,5 @@
-@* The bar across the top of every page: the page's own title and buttons (PageBar) on the left; search, saving,
-   running work, an update and the bell on the right. *@
+@* The bar across the top of every page: the page's own title and buttons (PageBar) on the left; saving, search,
+   running work and an update on the right. *@
 @implements IDisposable
 @inject AppState State
 @inject SaveStatus Saves
@@ -34,7 +34,6 @@
                 <Icon Name="download" Size="16" /><span class="only-desktop">Update</span>
             </a>
         }
-        <NotificationBell />
     </div>
 </header>
 

@@ -29,7 +29,7 @@ public sealed class NotificationSettings
     public bool Recap { get; set; } = true;
 
     /// <summary>Quiet hours: no phone or desktop alerts from <see cref="QuietFrom"/> to <see cref="QuietTo"/> (24-hour
-    /// "HH:mm"). They still go to the bell in the top bar.</summary>
+    /// "HH:mm"). They're still kept in the alert history.</summary>
     public bool QuietHours { get; set; }
     public string QuietFrom { get; set; } = "22:00";
     public string QuietTo { get; set; } = "07:00";
@@ -44,7 +44,7 @@ public sealed class NotificationSettings
 
 /// <summary>Something Hearth wants you to know: the same news phone notifications carry.</summary>
 /// <param name="Kind">approvals, heartbeat, tasks, followups, routines, recap, problems, update or summary.</param>
-/// <param name="ApprovalId">The approval it asks about, so the bell can answer it.</param>
+/// <param name="ApprovalId">The approval it asks about.</param>
 /// <param name="Link">Where opening it goes when it isn't about a chat.</param>
 public sealed record HearthAlert(string Kind, string Title, string Detail, string? ConversationId, string? ApprovalId = null,
     string? Link = null);
@@ -60,8 +60,8 @@ public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory
 
     /// <summary>
     /// Alerts going out now, whether or not phone notifications are on (the desktop app shows some by the clock).
-    /// Quiet hours and the daily summary hold the rest back; every alert still goes to the bell
-    /// (<see cref="NotificationCenter"/>).
+    /// Quiet hours and the daily summary hold the rest back; every alert is still kept in the alert
+    /// history (<see cref="NotificationCenter"/>).
     /// </summary>
     public event Action<HearthAlert>? Alerted;
 
@@ -73,7 +73,7 @@ public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory
             try { if ((await conversations.GetAsync(conversationId))?.Temporary == true) detail = "In a temporary chat. Open it to see more."; }
             catch { /* a chat that can't be read is treated like any other */ }
         var alert = new HearthAlert(kind, title, detail, conversationId, approvalId);
-        try { if (center is not null) await center.AddAsync(alert); } catch { /* the bell is best effort */ }
+        try { if (center is not null) await center.AddAsync(alert); } catch { /* the history is best effort */ }
         NotificationSettings s;
         try { s = (await settingsStore.GetAsync()).Notifications; } catch { return; }
         if (Held(s, kind, DateTime.Now)) return;
@@ -81,7 +81,7 @@ public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory
         await SendIfAsync(wanted, title, detail, tag, conversationId, priority);
     }
 
-    /// <summary>Whether an alert waits in the bell instead of going out now: quiet hours, or the daily summary.</summary>
+    /// <summary>Whether an alert is held back instead of going out now: quiet hours, or the daily summary.</summary>
     public static bool Held(NotificationSettings s, string kind, DateTime now)
     {
         var approval = kind == "approvals";

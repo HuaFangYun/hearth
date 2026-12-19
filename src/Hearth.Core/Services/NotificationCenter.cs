@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Hearth.Core.Services;
 
-/// <summary>One entry in the bell: an alert Hearth raised, kept whether or not it reached the phone or the tray.</summary>
+/// <summary>One alert Hearth raised, kept whether or not it reached the phone or the tray.</summary>
 public sealed class HearthNotification
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
@@ -12,19 +12,16 @@ public sealed class HearthNotification
     public string Title { get; set; } = "";
     public string Detail { get; set; } = "";
     public string? ConversationId { get; set; }
-    /// <summary>The approval it asks about, so the bell can answer it while it's still waiting.</summary>
+    /// <summary>The approval it asked about.</summary>
     public string? ApprovalId { get; set; }
-    /// <summary>Where opening it goes when it isn't about a chat (for example settings?tab=about).</summary>
+    /// <summary>Where it points when it isn't about a chat (for example settings?tab=about).</summary>
     public string? Link { get; set; }
-    public bool Read { get; set; }
-
-    /// <summary>The app address it opens: its link, else its chat, else the Inbox.</summary>
-    public string Href => Link ?? (ConversationId is { } c ? $"c/{c}" : "inbox");
 }
 
 /// <summary>
-/// The notification history behind the bell in the top bar: every alert, read or not, newest first. Kept in
-/// notifications.json in the data folder (the last 300), so it survives restarts and shows on every device.
+/// The alert history: every alert Hearth raised, newest first, including ones quiet hours or the daily summary held
+/// back. The daily summary counts what came in since it last went out. Kept in notifications.json in the data folder
+/// (the last 300), so it survives restarts.
 /// </summary>
 public sealed class NotificationCenter(IAppPaths paths)
 {
@@ -40,12 +37,6 @@ public sealed class NotificationCenter(IAppPaths paths)
     }
 
     private string FilePath => Path.Combine(paths.DataDirectory, "notifications.json");
-
-    /// <summary>Something was added, read or cleared.</summary>
-    public event Action? Changed;
-
-    /// <summary>How many haven't been read (kept current, so the bell can show it without loading the file).</summary>
-    public int Unread { get; private set; }
 
     public async Task<IReadOnlyList<HearthNotification>> ListAsync()
     {
@@ -65,7 +56,6 @@ public sealed class NotificationCenter(IAppPaths paths)
         {
             s.Items.Add(n);
             if (s.Items.Count > Keep) s.Items.RemoveRange(0, s.Items.Count - Keep);
-            return true;
         });
         return n;
     }
@@ -76,21 +66,6 @@ public sealed class NotificationCenter(IAppPaths paths)
         if ((await ListAsync()).Any(n => n.Kind == alert.Kind && n.Title == alert.Title)) return;
         await AddAsync(alert);
     }
-
-    public Task MarkReadAsync(string id) => ChangeAsync(s => SetRead(s.Items.Where(n => n.Id == id)));
-
-    /// <summary>Opening a chat reads what was about it.</summary>
-    public Task MarkChatReadAsync(string conversationId) =>
-        Unread == 0 ? Task.CompletedTask : ChangeAsync(s => SetRead(s.Items.Where(n => n.ConversationId == conversationId)));
-
-    public Task MarkAllReadAsync() => ChangeAsync(s => SetRead(s.Items));
-
-    public Task ClearAsync() => ChangeAsync(s =>
-    {
-        if (s.Items.Count == 0) return false;
-        s.Items.Clear();
-        return true;
-    });
 
     /// <summary>Notifications that came in after a time (for the daily summary).</summary>
     public async Task<List<HearthNotification>> SinceAsync(DateTimeOffset since) =>
@@ -103,36 +78,22 @@ public sealed class NotificationCenter(IAppPaths paths)
         finally { _lock.Release(); }
     }
 
-    public Task SetSummarySentAsync(DateTimeOffset when) => ChangeAsync(s => { s.SummarySent = when; return true; }, notify: false);
+    public Task SetSummarySentAsync(DateTimeOffset when) => ChangeAsync(s => s.SummarySent = when);
 
-    private static bool SetRead(IEnumerable<HearthNotification> items)
+    private async Task ChangeAsync(Action<Saved> change)
     {
-        var changed = false;
-        foreach (var n in items.Where(n => !n.Read)) { n.Read = true; changed = true; }
-        return changed;
-    }
-
-    private async Task ChangeAsync(Func<Saved, bool> change, bool notify = true)
-    {
-        var changed = false;
         await _lock.WaitAsync();
         try
         {
             var s = await LoadAsync();
-            if (change(s))
-            {
-                changed = true;
-                Unread = s.Items.Count(n => !n.Read);
-                try { await Json.WriteAtomicAsync(FilePath, s); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* kept in memory; written next time */ }
-            }
+            change(s);
+            try { await Json.WriteAtomicAsync(FilePath, s); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* kept in memory; written next time */ }
         }
         finally { _lock.Release(); }
-        if (changed && notify)
-            try { Changed?.Invoke(); } catch { /* a listener's problem */ }
     }
 
-    /// <summary>Loads once (call inside the lock). A damaged file starts the list over rather than breaking the bell.</summary>
+    /// <summary>Loads once (call inside the lock). A damaged file starts the list over rather than breaking alerts.</summary>
     private async Task<Saved> LoadAsync()
     {
         if (_saved is not null) return _saved;
@@ -146,15 +107,6 @@ public sealed class NotificationCenter(IAppPaths paths)
         }
         catch (Exception ex) when (ex is JsonException or IOException) { _saved = null; }
         _saved ??= new Saved();
-        Unread = _saved.Items.Count(n => !n.Read);
         return _saved;
-    }
-
-    /// <summary>Reads the file so <see cref="Unread"/> is right before anyone opens the bell.</summary>
-    public async Task WarmAsync()
-    {
-        await _lock.WaitAsync();
-        try { await LoadAsync(); }
-        finally { _lock.Release(); }
     }
 }

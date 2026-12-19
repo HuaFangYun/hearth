@@ -24,7 +24,6 @@ Hearth asks first. You can answer:
 
 - in the chat where it happened,
 - on the Inbox overview: **Allow**, **Deny**, **For this request** or **Always allow**,
-- from the [bell](Phone-and-Notifications.md#the-bell) in the top bar: **Approve** or **Deny**,
 - in Telegram, Discord, Slack (buttons) or Signal/iMessage (reply with the number shown, such as *1* to allow),
 - from a phone notification (ntfy).
 

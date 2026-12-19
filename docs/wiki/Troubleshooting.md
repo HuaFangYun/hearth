@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Start with the **Inbox → Overview**: most problems are listed under **Needs you** with a reason. The bell in the top bar
-keeps every alert, problems included. The dot at the bottom of the side panel shows whether the model server answers.
+Start with the **Inbox → Overview**: most problems are listed under **Needs you** with a reason. The dot at the bottom
+of the side panel shows whether the model server answers.
 
 ## Models
 
@@ -50,7 +50,7 @@ needs both the `xoxb-` and `xapp-` tokens.
 **No phone notifications**
 In the ntfy app, check you subscribed to the same topic and server; use **Send test** in **Settings → Notifications**.
 On iPhone, allow notifications for ntfy. Also check **Quiet hours** and **Daily summary** there: during quiet hours, or
-with the daily summary on, alerts don't arrive one by one. The bell in the top bar keeps them all.
+with the daily summary on, alerts don't arrive one by one.
 
 ## Local tools
 
