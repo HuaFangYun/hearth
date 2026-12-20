@@ -73,6 +73,11 @@ publishes it on every push to `main`. You can also run it by hand from the **Act
 
 A new page needs nothing extra: add the `.md` file and a line in `_Sidebar.md`.
 
+Write Hearth's placeholders, such as `{{date}}`, as they should appear. Jekyll would otherwise read them as its own
+template code (Liquid) and blank them out, so the workflow escapes every `{{` and `{%` in the pages before building,
+then checks they're still in the built pages. For the same reason, Liquid can't be used in the pages themselves; it
+works only in `_layouts`.
+
 To preview the site before pushing, build it with the same image GitHub uses (Docker), then serve `_site`:
 
 ```bash
@@ -83,7 +88,8 @@ python3 -m http.server 8000 --directory _site
 ```
 
 Links in a local build start with the site's path on GitHub (`/hearth/`), so open pages from there or click through
-from `_site/index.html`. Delete `_site` afterward; it isn't committed.
+from `_site/index.html`. Delete `_site` afterward; it isn't committed. A local build skips the workflow's escaping, so
+`{{…}}` placeholders show blank there; that's expected.
 
 To publish as a GitHub wiki instead: clone `https://github.com/<owner>/<repo>.wiki.git`, copy the contents of
 `docs/wiki` (without `_config.yml`, `_layouts` and `assets`) into it, commit and push.
