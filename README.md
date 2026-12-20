@@ -223,7 +223,7 @@ after 10 seconds.
 chats when it goes down or comes back (also in the Inbox). `GET /health` reports status for Docker or
 uptime monitors.
 
-**Sign-in (web host)** — three ways, which can be combined ([guide](docs/wiki/Admin-Security-and-Permissions.md#who-can-reach-hearth)):
+**Sign-in (web host)** — four ways, which can be combined ([guide](docs/wiki/Admin-Security-and-Permissions.md#who-can-reach-hearth)):
 - **One password**: set `Hearth:Password` (env `Hearth__Password`).
 - **Separate accounts** (Settings → Accounts): each person gets their own Hearth (bots, chats, memories, connections)
   and signs in with their name and password.
@@ -231,6 +231,9 @@ uptime monitors.
   `Hearth:Microsoft:TenantId`, `ClientId` and `ClientSecret`. Only your organization's accounts are accepted; link each
   account to its Microsoft address, or list addresses in `AllowedUsers`. `PasswordSignIn=false` makes Microsoft the only
   way in ([setup](docs/wiki/Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id)).
+- **Single sign-on** through another OpenID Connect provider (Okta, Keycloak, Authentik): set `Hearth:Oidc:Authority`,
+  `ClientId`, `ClientSecret` and `OwnerUser`. Each person gets their own account, and the owner's first sign-in turns
+  accounts on ([setup](docs/wiki/Admin-Security-and-Permissions.md#single-sign-on-with-other-providers)).
 
 `/health` and the token-protected `/hooks/…` webhooks stay open.
 
@@ -634,7 +637,7 @@ Enable JSON in its `settings.yml` (`search: formats: [html, json]`), then set `h
 
 ## Notes
 - Data lives in the app data folder (`~/.local/share/Hearth`, `%LOCALAPPDATA%\Hearth`, or the app sandbox on mobile).
-- With no password, accounts or Microsoft sign-in, anyone who can reach the web host can use it. Keep it on localhost
+- With no password, accounts, Microsoft sign-in or single sign-on, anyone who can reach the web host can use it. Keep it on localhost
   (the install scripts do this without a password) or turn on sign-in (see [Always on](#always-on)).
 - `fetch_url` and MCP HTTP servers make requests from wherever Hearth runs (the server, for the web host).
 - Cleartext HTTP is allowed on Android/iOS so LAN servers work; use HTTPS if you expose a server beyond your LAN.
