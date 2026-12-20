@@ -9,24 +9,41 @@ public sealed class CalculatorTool : ITool
     public string DisplayName => "Calculator";
     public string Icon => "🧮";
     public string Description =>
-        "Evaluate a math expression exactly. Use this for ANY arithmetic instead of computing in your head. " +
+        "Evaluate math exactly. Use this for ANY arithmetic instead of computing in your head, including totals and " +
+        "averages of numbers you read from a file or table. Several at once: separate them with ';' and label each, e.g. " +
+        "\"North: 120 + 95 + 310; South: 88 + 140\". " +
         "Supports + - * / % ^, parentheses, sqrt, abs, round, floor, ceil, log (base 10), ln, exp, sin, cos, tan, " +
         "asin, acos, atan (radians), min, max, pow, and constants pi and e.";
-    public JsonObject Parameters => Schema.Object(("expression", "string", "e.g. (12.5 * 3)^2 / sqrt(7)", true));
+    public JsonObject Parameters => Schema.Object(("expression", "string",
+        "e.g. (12.5 * 3)^2 / sqrt(7), or several labeled ones: \"Q1: 10 + 20; Q2: 30 + 40\"", true));
     public bool RequiresApproval => false;
 
     public Task<ToolResult> ExecuteAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
     {
         var expr = args.Str("expression") ?? "";
-        try
+        var parts = expr.Split([';', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return Task.FromResult(ToolResult.Error("Send an expression, e.g. 2 + 2."));
+        var lines = new List<string>();
+        var failed = 0;
+        foreach (var part in parts)
         {
-            var value = ExpressionEvaluator.Evaluate(expr);
-            return Task.FromResult(new ToolResult($"{expr} = {value.ToString("G15", CultureInfo.InvariantCulture)}"));
+            // "North: 1 + 2" → label "North". A colon is never part of an expression, so anything before it is a label.
+            var colon = part.IndexOf(':');
+            var label = colon > 0 ? part[..colon].Trim() : null;
+            var math = colon > 0 ? part[(colon + 1)..].Trim() : part;
+            try
+            {
+                var value = ExpressionEvaluator.Evaluate(math).ToString("G15", CultureInfo.InvariantCulture);
+                lines.Add(label is null ? $"{math} = {value}" : $"{label}: {math} = {value}");
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                lines.Add($"Could not evaluate '{part}': {ex.Message}");
+            }
         }
-        catch (Exception ex)
-        {
-            return Task.FromResult(ToolResult.Error($"Could not evaluate '{expr}': {ex.Message}"));
-        }
+        var text = string.Join("\n", lines);
+        return Task.FromResult(failed == parts.Length ? ToolResult.Error(text) : new ToolResult(text));
     }
 }
 
