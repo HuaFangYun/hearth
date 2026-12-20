@@ -14,6 +14,24 @@ without asking, and how secrets are protected.
 
 **Settings → Phone and remote access** warns in red if Hearth is reachable from your network without a password.
 
+### No sign-in on the server's own computer
+
+When sign-in is set up (any of the ways below), a browser on the computer running Hearth goes straight in, as the owner
+when there are separate accounts. Phones and other computers still sign in. `/login` on that computer says so and links
+back to Hearth; anyone can still sign in there as someone else.
+
+A request counts as coming from that computer only when all of these hold:
+
+- It comes from the computer's own address (`127.0.0.1` or `::1`), at `http://localhost:…` or `http://127.0.0.1:…`.
+- It didn't come through a proxy or tunnel on that computer. Cloudflare, Tailscale, nginx and Caddy add headers such as
+  `X-Forwarded-For`, and anything with them signs in.
+- It isn't another website, open in that computer's browser, reaching in.
+
+In Docker, requests come from the Docker network rather than the computer's own address, so everyone signs in.
+
+To ask for sign-in on that computer too (for example a server several people log on to), set
+`Hearth:SignInOnThisComputer` to `true` (env `Hearth__SignInOnThisComputer=true`) and restart Hearth.
+
 ### Single password
 
 Set `Hearth:Password` (env `Hearth__Password`, or `HEARTH_PASSWORD` for the install scripts and Docker). Everyone signs
