@@ -40,6 +40,9 @@ var accountStore = new AccountStore(new DefaultAppPaths().DataDirectory);
 // Optional sign-in with Microsoft work accounts (Entra ID): "Hearth:Microsoft" settings, see MicrosoftSignIn.
 var microsoft = Hearth.Web.MicrosoftSignIn.From(builder.Configuration);
 microsoft?.AddTo(builder.Services, accountStore);
+// Optional single sign-on through another OpenID Connect provider: "Hearth:Oidc" settings, see HearthSso.
+var sso = Hearth.Web.HearthSso.FromConfiguration(builder.Configuration);
+sso?.AddTo(builder.Services);
 // Everything Hearth is, for one account (each account gets its own set; see AccountHosts).
 // computerAccess: for someone other than the owner, whether the owner lets them use this computer (asked each time).
 void ConfigureAccount(IServiceCollection s, Func<bool>? computerAccess)
@@ -48,7 +51,7 @@ void ConfigureAccount(IServiceCollection s, Func<bool>? computerAccess)
     s.AddHearthComputer(); // the bots' browser; only usable when AllowLocalProcesses is on
     s.Replace(Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Singleton<IAppRestarter, WebRestarter>());
     s.AddSingleton<IAccessInfo>(sp => new ServerAccessInfo(sp.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>(), passwordSet, () => accountStore.Enabled,
-        microsoft is not null, microsoft?.PasswordSignIn ?? true));
+        microsoft is not null, microsoft?.PasswordSignIn ?? true, sso is not null));
 }
 ConfigureAccount(builder.Services, null);
 // The app's Hearth services forward to the signed-in account's own set (the owner's when accounts are off).
@@ -70,16 +73,17 @@ if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/error", createSc
 
 // Sign-in. With separate accounts on (Settings → Accounts), each person signs in with their name and password and
 // sees only their own Hearth. Otherwise an optional single password (Hearth:Password / Hearth__Password env var),
-// strongly recommended whenever Hearth is reachable from other machines. Microsoft sign-in (Entra ID), when set up,
-// works alongside either, or alone with Hearth:Microsoft:PasswordSignIn = false. Webhooks keep their own per-routine
-// tokens, the API its key, Twilio its signatures; /health stays open.
+// strongly recommended whenever Hearth is reachable from other machines. Microsoft sign-in (Entra ID) and single
+// sign-on (Hearth:Oidc), when set up, work alongside either, or alone with Hearth:Microsoft:PasswordSignIn = false.
+// Webhooks keep their own per-routine tokens, the API its key, Twilio its signatures; /health stays open.
 var password = Setting(app.Configuration, "Password");
 var accounts = app.Services.GetRequiredService<AccountStore>();
 var passwordsOn = microsoft?.PasswordSignIn ?? true;
 var cookieValue = string.IsNullOrEmpty(password) ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hearth-session:" + password)));
+if (microsoft is not null || sso is not null)
+    app.UseAuthentication(); // answers Microsoft's redirect back to /signin-oidc and single sign-on's under /login/sso
 if (microsoft is not null)
 {
-    app.UseAuthentication(); // also answers Microsoft's redirect back to /signin-oidc
     if (!accounts.Enabled && microsoft.AllowedUsers.Count == 0)
         app.Logger.LogWarning("Microsoft sign-in is set up, but separate accounts are off and Hearth:Microsoft:AllowedUsers is empty, so nobody can sign in with Microsoft yet.");
     if (!microsoft.PasswordSignIn && accounts.Enabled && accounts.Owner is { MicrosoftUser: null })
@@ -102,29 +106,28 @@ app.Use(async (ctx, next) =>
             if (who is not null) ctx.User = Hearth.Web.CurrentAccount.Principal(who);
         }
     }
-    if (!signedIn && passwordsOn)
+    // Hearth's own account cookie, set by a password sign-in or by single sign-on (Hearth:Oidc).
+    if (!signedIn && accounts.Enabled && (passwordsOn || sso is not null))
     {
-        if (accounts.Enabled)
+        if (accounts.FromCookie(ctx.Request.Cookies["hearth_user"]) is { } who)
         {
-            if (accounts.FromCookie(ctx.Request.Cookies["hearth_user"]) is { } who)
-            {
-                ctx.User = Hearth.Web.CurrentAccount.Principal(who);
-                signedIn = true;
-            }
+            ctx.User = Hearth.Web.CurrentAccount.Principal(who);
+            signedIn = true;
         }
-        else if (password is { Length: > 0 })
-            signedIn = ctx.Request.Cookies.TryGetValue("hearth_auth", out var c)
-                       && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c), Encoding.UTF8.GetBytes(cookieValue));
     }
-    var noSignIn = !accounts.Enabled && password is not { Length: > 0 } && microsoft is null;
+    else if (!signedIn && passwordsOn && password is { Length: > 0 })
+        signedIn = ctx.Request.Cookies.TryGetValue("hearth_auth", out var c)
+                   && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c), Encoding.UTF8.GetBytes(cookieValue));
+    // With single sign-on, nobody gets in before the owner has signed in (the sign-in pages stay open).
+    var noSignIn = !accounts.Enabled && password is not { Length: > 0 } && microsoft is null && sso is null;
     if (open || signedIn || noSignIn) { await next(); return; }
     if (HttpMethods.IsGet(ctx.Request.Method) && !path.StartsWith("/_")) ctx.Response.Redirect("/login");
     else ctx.Response.StatusCode = 401;
 });
-app.MapGet("/login", (HttpRequest req) => accounts.Enabled || password is { Length: > 0 } || microsoft is not null
+app.MapGet("/login", (HttpRequest req) => accounts.Enabled || password is { Length: > 0 } || microsoft is not null || sso is not null
     ? Results.Content(LoginPage(new(req.Query.ContainsKey("wrong"), accounts.Enabled, req.Query.ContainsKey("wait"),
         Passwords: passwordsOn && (accounts.Enabled || password is { Length: > 0 }), Microsoft: microsoft is not null,
-        Denied: req.Query.ContainsKey("denied"), MicrosoftFailed: req.Query.ContainsKey("msfail"))), "text/html")
+        Denied: req.Query.ContainsKey("denied"), MicrosoftFailed: req.Query.ContainsKey("msfail"), SsoButton: sso?.LoginButton())), "text/html")
     : Results.Redirect("/"));
 app.MapGet("/login/microsoft", (HttpContext ctx) => microsoft is null
     ? Results.Redirect("/login")
@@ -156,6 +159,7 @@ app.MapPost("/login", async (HttpContext ctx) =>
     ctx.Response.Cookies.Append("hearth_auth", cookieValue, cookie);
     return Results.Redirect("/");
 }).DisableAntiforgery();
+sso?.MapEndpoints(app, accounts);
 app.MapGet("/signout", async (HttpContext ctx) =>
 {
     ctx.Response.Cookies.Delete("hearth_user");
@@ -343,9 +347,10 @@ static string LoginPage(LoginState s) => $$"""
       h1{margin:0;font-size:1.3rem} input{font-family:inherit;padding:.65rem .8rem;border-radius:10px;border:1px solid #2a2a2a;background:#0a0a0a;color:#ececec;font-size:1rem}
       button,.ms{padding:.65rem;border-radius:10px;border:0;background:#f5f5f5;color:#0a0a0a;font-family:inherit;font-weight:600;font-size:1rem;cursor:pointer}
       .ms{display:flex;align-items:center;justify-content:center;gap:.6rem;text-decoration:none;border:1px solid #2a2a2a}
-      .ms:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
+      .ms:focus-visible,.sso:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
       .or{display:flex;align-items:center;gap:.6rem;color:#8a8a8a;font-size:.85rem}.or::before,.or::after{content:"";flex:1;border-top:1px solid #2a2a2a}
       .err{color:#ff6b6b;font-size:.9rem}
+      .sso{display:block;text-align:center;padding:.65rem;border-radius:10px;background:#2563eb;color:#fff;font-family:inherit;font-weight:600;font-size:1rem;text-decoration:none}
     </style></head><body>
     <form method="post" action="/login"><h1>◎ Hearth</h1>
       {{(s.Wrong ? $"<div class=\"err\" role=\"alert\">Wrong {(s.WithName ? "name or password" : "password")}.</div>" : "")}}
@@ -353,14 +358,19 @@ static string LoginPage(LoginState s) => $$"""
       {{(s.Denied ? "<div class=\"err\" role=\"alert\">That Microsoft account isn't allowed to use this Hearth. Ask whoever runs it to add you.</div>" : "")}}
       {{(s.MicrosoftFailed ? "<div class=\"err\" role=\"alert\">Microsoft sign-in didn't finish. Try again.</div>" : "")}}
       {{(s.Microsoft ? "<a class=\"ms\" href=\"/login/microsoft\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 21 21\" aria-hidden=\"true\"><rect width=\"10\" height=\"10\" fill=\"#f25022\"/><rect x=\"11\" width=\"10\" height=\"10\" fill=\"#7fba00\"/><rect y=\"11\" width=\"10\" height=\"10\" fill=\"#00a4ef\"/><rect x=\"11\" y=\"11\" width=\"10\" height=\"10\" fill=\"#ffb900\"/></svg>Sign in with Microsoft</a>" : "")}}
-      {{(s.Microsoft && s.Passwords ? "<div class=\"or\">or</div>" : "")}}
-      {{(s.Passwords && s.WithName ? "<input name=\"name\" placeholder=\"Your name\" aria-label=\"Your name\" autocomplete=\"username\" autocapitalize=\"none\"" + (s.Microsoft ? "" : " autofocus") + ">" : "")}}
-      {{(s.Passwords ? "<input type=\"password\" name=\"password\" placeholder=\"Password\" aria-label=\"Password\" autocomplete=\"current-password\"" + (s.Microsoft || s.WithName ? "" : " autofocus") + "><button type=\"submit\">Sign in</button>" : "")}}
+      {{s.SsoButton ?? ""}}
+      {{(s.Buttons && s.Passwords ? "<div class=\"or\">or</div>" : "")}}
+      {{(s.Passwords && s.WithName ? "<input name=\"name\" placeholder=\"Your name\" aria-label=\"Your name\" autocomplete=\"username\" autocapitalize=\"none\"" + (s.Buttons ? "" : " autofocus") + ">" : "")}}
+      {{(s.Passwords ? "<input type=\"password\" name=\"password\" placeholder=\"Password\" aria-label=\"Password\" autocomplete=\"current-password\"" + (s.Buttons || s.WithName ? "" : " autofocus") + "><button type=\"submit\">Sign in</button>" : "")}}
       </form></body></html>
     """;
 
 /// <summary>What the sign-in page shows.</summary>
-record LoginState(bool Wrong, bool WithName, bool Wait, bool Passwords, bool Microsoft, bool Denied, bool MicrosoftFailed);
+record LoginState(bool Wrong, bool WithName, bool Wait, bool Passwords, bool Microsoft, bool Denied, bool MicrosoftFailed, string? SsoButton = null)
+{
+    /// <summary>A Microsoft or single sign-on button is shown.</summary>
+    public bool Buttons => Microsoft || SsoButton is not null;
+}
 
 /// <summary>Where this server listens, for the "Phone access" card.</summary>
 /// <summary>Stops the server; the background service (launchd/systemd/Docker) starts it again.</summary>
@@ -371,9 +381,9 @@ sealed class WebRestarter(IHostApplicationLifetime lifetime) : IAppRestarter
 }
 
 sealed class ServerAccessInfo(Microsoft.AspNetCore.Hosting.Server.IServer server, bool passwordSet, Func<bool> accountsOn,
-    bool microsoftSignIn, bool passwordSignIn) : IAccessInfo
+    bool microsoftSignIn, bool passwordSignIn, bool singleSignOn) : IAccessInfo
 {
-    public bool SignInRequired => passwordSet || accountsOn() || microsoftSignIn;
+    public bool SignInRequired => passwordSet || accountsOn() || microsoftSignIn || singleSignOn;
     public bool MicrosoftSignIn => microsoftSignIn;
     public bool PasswordSignIn => passwordSignIn;
     public IReadOnlyList<string> ListenUrls =>

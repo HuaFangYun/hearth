@@ -87,6 +87,38 @@ Good to know:
   logs a warning).
 - `/health` and the `/hooks/…` webhooks stay open, as with passwords.
 
+### Single sign-on with other providers
+
+Hearth can send people to your company's identity provider (Keycloak, Okta, Authentik…) instead of asking for a
+password. For Microsoft Entra ID, use [Sign in with Microsoft](#sign-in-with-microsoft-entra-id) instead: it accepts
+only your organization's accounts, and you choose which address each account uses.
+
+Register a client with the redirect URI `https://<hearth>/login/sso/callback`, then set:
+
+```bash
+Hearth__Oidc__Authority=https://idp.example.com/realms/company
+Hearth__Oidc__ClientId=hearth
+Hearth__Oidc__ClientSecret=…            # for a confidential client
+Hearth__Oidc__OwnerUser=alice           # the provider user name of Hearth's owner
+Hearth__Oidc__DisplayName="Company sign-in"
+Hearth__Oidc__AutoCreateAccounts=true   # false: only people the owner added may sign in
+```
+
+The sign-in page then shows **Sign in with Company sign-in**. Each person gets their own Hearth account (as in
+*Separate accounts*), linked to their identity, so they see only their own bots, chats and memories. With single sign-on
+alone, nobody can use Hearth until the owner has signed in; the owner's first sign-in turns accounts on and keeps the existing data as theirs. People
+added this way have no Hearth password (the owner can set one) and no computer access unless the owner allows it. An
+existing account with the same name is linked on its first single sign-on.
+
+Good to know:
+
+- A single sign-on lasts 30 days. **Sign out** ends the Hearth session, not the provider's.
+- The first single sign-on links an existing account with the same name, and with `AutoCreateAccounts` on (the
+  default) anyone your provider lets in gets an account. Set `AutoCreateAccounts=false` unless every person the
+  provider admits should use Hearth, and make sure people can't choose their own provider user name.
+- It works alongside Microsoft sign-in and Hearth's own passwords. With both sign-ins set up, turn on separate
+  accounts first.
+
 ## Permissions (what bots may do)
 
 ![Settings → Permissions](images/permissions.png)

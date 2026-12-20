@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Sign-in with Microsoft work accounts (Entra ID); see MicrosoftSignIn.cs. -->
+    <!-- Sign-in with Microsoft work accounts (Entra ID) and optional single sign-on; see MicrosoftSignIn.cs and HearthSso.cs. MIT. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
