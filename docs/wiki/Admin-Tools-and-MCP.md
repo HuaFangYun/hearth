@@ -24,7 +24,7 @@ the **sandbox**, or what it still needs (e.g. *Set a SearXNG URL*, *Add document
 
 | Tool | Does | Needs |
 |---|---|---|
-| Calculator (`calculate`) | Exact math (safe parser, no code) | — |
+| Calculator (`calculate`) | Exact math (safe parser, no code); several labeled sums in one call, e.g. `North: 120 + 95; South: 88 + 140` | — |
 | Date & time | Date/time in any time zone | — |
 | Unit converter | Length, mass, volume, temperature, speed, data… | — |
 | Web search | Search with numbered citations | SearXNG URL |

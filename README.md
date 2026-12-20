@@ -510,7 +510,7 @@ asks **Allow / Deny** first (configurable in **Settings → Tools and MCP**).
 
 | Tool | What it does | Needs |
 |---|---|---|
-| 🧮 calculate | Exact math (safe parser, no code exec) | — |
+| 🧮 calculate | Exact math (safe parser, no code exec); several labeled sums in one call | — |
 | 🕒 get_current_datetime | Date/time in any time zone | — |
 | 📏 convert_units | Length, mass, volume, temp, speed, data… | — |
 | 🔎 web_search | Search with numbered citations | SearXNG URL |

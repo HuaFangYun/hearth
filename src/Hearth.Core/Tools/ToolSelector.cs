@@ -24,6 +24,10 @@ public static partial class ToolSelector
 
     private static Regex R(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>A file name with a common extension ("sales.csv", "notes/plan.md"): the message is about a file even
+    /// without the word "file", so the workspace tools have to be there.</summary>
+    private const string FileName = @"|[\p{L}\p{N}_\-]\.(txt|md|markdown|csv|tsv|json|jsonl|xml|ya?ml|toml|ini|cfg|conf|log|html?|css|js|ts|py|cs|java|go|rs|sql|sh|ps1|bat|docx?|dotx|xlsx?|xlsm|pptx?|potx|pdf|rtf|odt|ods|odp|png|jpe?g|gif|svg|zip)\b";
+
     public static readonly IReadOnlyList<Group> Groups =
     [
         new("email", "read, search, draft and send email (Gmail, Outlook)",
@@ -49,7 +53,7 @@ public static partial class ToolSelector
         new("workspace", "files in Hearth's workspace and your document library",
             t => t is "list_files" or "read_file" or "write_file" or "search_documents" or "read_linked_file" or "list_linked_files"
                  or "edit_project_file" or "write_project_file" or "undo_project_change" or "list_project_changes",
-            R(@"\b(files?|save|saved|folders?|notes?|documents?|library|pdfs?|attachments?|attached|project|word|excel|power ?point|docx|xlsx|pptx?|slides?|decks?|presentations?|spreadsheets?|workbooks?)\b")),
+            R(@"\b(files?|save|saved|folders?|notes?|documents?|library|pdfs?|attachments?|attached|project|word|excel|power ?point|docx|xlsx|pptx?|slides?|decks?|presentations?|spreadsheets?|workbooks?)\b" + FileName)),
         new("notes", "search, read and write notes in the user's Obsidian vault, and their daily note",
             t => t.StartsWith("obsidian_"),
             R(@"\b(obsidian|vault|notes?|daily note|journal|wiki-?links?|backlinks?|zettel\w*|second brain|knowledge base)\b")),

@@ -1305,7 +1305,9 @@ public sealed class ChatService(
         if (byName.Count > 0)
         {
             system.AppendLine().AppendLine()
-                .Append("You can call tools. Use them whenever they make the answer more accurate: calculate for arithmetic, ")
+                .Append("You can call tools. Use them whenever they make the answer more accurate: calculate for arithmetic ")
+                .Append("(never add up, multiply or average numbers in your head, even ones you just read from a file; one call ")
+                .Append("can do several labeled sums, e.g. \"North: 120 + 95; South: 88 + 140\"), ")
                 .Append("get_current_datetime for anything time-related, web tools for current or niche facts, ")
                 .Append("search_documents for the user's own files. Don't invent tool results. After using tools, answer naturally.");
             if (byName.ContainsKey("save_memory"))
