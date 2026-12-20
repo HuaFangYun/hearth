@@ -26,7 +26,7 @@ public static partial class OfficePreview
     private const long MaxPart = 60_000_000;
     private const int MaxBlocks = 3000, MaxRows = 200, MaxColumns = 30, MaxSheets = 12, MaxCell = 200, MaxSlides = 200;
 
-    public static bool Handles(string extension) => extension.ToLowerInvariant() is ".docx" or ".xlsx" or ".pptx";
+    public static bool Handles(string extension) => extension.ToLowerInvariant() is ".docx" or ".dotx" or ".xlsx" or ".pptx" or ".potx";
 
     /// <summary>A preview of the file, or null when it isn't one this can read.</summary>
     public static string? ToMarkdown(string extension, byte[] file)
@@ -36,9 +36,9 @@ public static partial class OfficePreview
             using var zip = new ZipArchive(new MemoryStream(file), ZipArchiveMode.Read);
             return extension.ToLowerInvariant() switch
             {
-                ".docx" => Word(zip),
+                ".docx" or ".dotx" => Word(zip),
                 ".xlsx" => Excel(zip),
-                ".pptx" => Slides(zip),
+                ".pptx" or ".potx" => Slides(zip),
                 _ => null,
             };
         }
@@ -49,7 +49,7 @@ public static partial class OfficePreview
 
     private static string? Word(ZipArchive zip)
     {
-        if (Load(zip, "word/document.xml")?.Root?.Element(W + "body") is not { } body) return null;
+        if (Load(zip, MainPart(zip, "word/document.xml"))?.Root?.Element(W + "body") is not { } body) return null;
         var sb = new StringBuilder();
         var blocks = 0;
         foreach (var block in body.Elements())
@@ -119,12 +119,13 @@ public static partial class OfficePreview
 
     private static string? Excel(ZipArchive zip)
     {
-        if (Load(zip, "xl/workbook.xml")?.Root is not { } workbook) return null;
-        var strings = (Load(zip, "xl/sharedStrings.xml")?.Root?.Elements(S + "si") ?? [])
+        var main = MainPart(zip, "xl/workbook.xml");
+        if (Load(zip, main)?.Root is not { } workbook) return null;
+        var targets = Targets(zip, main);
+        string Of(string type, string fallback) => targets.Values.FirstOrDefault(t => t.Type.EndsWith("/" + type, StringComparison.Ordinal)).Path ?? fallback;
+        var strings = (Load(zip, Of("sharedStrings", "xl/sharedStrings.xml"))?.Root?.Elements(S + "si") ?? [])
             .Select(si => string.Concat(si.Descendants(S + "t").Select(t => t.Value))).ToList();
-        var dates = DateStyles(Load(zip, "xl/styles.xml"));
-        var targets = (Load(zip, "xl/_rels/workbook.xml.rels")?.Root?.Elements(Rel + "Relationship") ?? [])
-            .ToDictionary(r => (string?)r.Attribute("Id") ?? "", r => (string?)r.Attribute("Target") ?? "");
+        var dates = DateStyles(Load(zip, Of("styles", "xl/styles.xml")));
 
         var sheets = workbook.Element(S + "sheets")?.Elements(S + "sheet").ToList() ?? [];
         if (sheets.Count == 0) return "*This workbook has no sheets.*";
@@ -133,8 +134,7 @@ public static partial class OfficePreview
         {
             var name = (string?)sheet.Attribute("name") ?? "Sheet";
             if (sheets.Count > 1) sb.AppendLine($"## {Escape(name)}").AppendLine();
-            var target = targets.GetValueOrDefault((string?)sheet.Attribute(R + "id") ?? "");
-            var path = target is null ? null : target.StartsWith('/') ? target.TrimStart('/') : "xl/" + target;
+            var path = targets.TryGetValue((string?)sheet.Attribute(R + "id") ?? "", out var target) ? target.Path : null;
             if (path is null || Load(zip, path)?.Root?.Element(S + "sheetData") is not { } data) { sb.AppendLine("*Couldn't read this sheet.*").AppendLine(); continue; }
 
             var rows = new List<List<string>>();
@@ -230,8 +230,9 @@ public static partial class OfficePreview
 
     private static string? Slides(ZipArchive zip)
     {
-        if (Load(zip, "ppt/presentation.xml")?.Root is not { } pres) return null;
-        var targets = Targets(zip, "ppt/presentation.xml");
+        var main = MainPart(zip, "ppt/presentation.xml");
+        if (Load(zip, main)?.Root is not { } pres) return null;
+        var targets = Targets(zip, main);
         var ids = pres.Element(P + "sldIdLst")?.Elements(P + "sldId").ToList() ?? [];
         if (ids.Count == 0) return "*This presentation has no slides.*";
         var sb = new StringBuilder();
@@ -301,7 +302,14 @@ public static partial class OfficePreview
     private static string SlideText(XElement p) => Escape(string.Concat(p.Elements().Select(e =>
         e.Name == A + "r" || e.Name == A + "fld" ? (string?)e.Element(A + "t") ?? "" : e.Name == A + "br" ? " " : "")));
 
-    /// <summary>A part's relationships: id → (type, path inside the zip).</summary>
+    /// <summary>
+    /// The file's main part, as the package's own relationships name it. Usually word/document.xml (or the like), but
+    /// Office and other tools may use another name, for example word/document2.xml after a template becomes a document.
+    /// </summary>
+    private static string MainPart(ZipArchive zip, string usual) =>
+        Targets(zip, "").Values.FirstOrDefault(t => t.Type.EndsWith("/officeDocument", StringComparison.Ordinal)).Path is { Length: > 0 } main ? main : usual;
+
+    /// <summary>A part's relationships: id → (type, path inside the zip). "" gives the package's own.</summary>
     private static Dictionary<string, (string Type, string Path)> Targets(ZipArchive zip, string part)
     {
         var cut = part.LastIndexOf('/');

@@ -46,8 +46,10 @@ bot that searches only HR files).
 
 ![Library → Files](images/files.png)
 
-**Library → Files** collects everything bots made: files in the workspace folder and images from chats. Filter them,
-preview them, **Download**, **Delete**, or **Open chat** to see where a file came from.
+**Library → Files** collects everything bots made: files in the workspace folder and images from chats. Filter them
+(by name or folder), preview them, **Download**, **Delete**, or **Open chat** to see where a file came from. **Company
+templates** at the top sets the Word and PowerPoint templates bots' files start from (see [Company
+templates](#company-templates)).
 
 Word (`.docx`) files preview with their headings, lists, bold and italic, and tables. Excel (`.xlsx`) files show each
 sheet's first 200 rows. PowerPoint (`.pptx`) files show each slide's title, text, tables and speaker notes. PDFs show
@@ -88,5 +90,44 @@ Good to know:
 - **Undo.** **Undo** on the reply puts back the file as it was (or removes a new one), unless it changed again since.
 - **Marking.** If a marking banner such as CUI is set (Settings or `HEARTH_MARKING`), it's printed at the top and bottom of
   every page, slide and printed sheet. Marking a file doesn't make it safe to share; follow your organization's rules.
-- **Fonts.** Files use Calibri; PDFs use Helvetica, so a few symbols are swapped for plain text (→ becomes ->).
+- **Fonts.** Files made without a template use Calibri; PDFs use Helvetica, so a few symbols are swapped for plain text
+  (→ becomes ->).
+- **Reviewing changes.** With **Review changes to files** on (Settings → Permissions), you see what will change in a file
+  before it's saved (see [Review changes to files](Admin-Security-and-Permissions.md#review-changes-to-files)).
 - **Not included:** charts drawn inside Excel or PowerPoint, tracked changes, comments, and editing existing slide layouts.
+
+## Company templates
+
+Word and PowerPoint files can start from your organization's template, so they carry its letterhead, styles, fonts,
+headers, footers, logo and slide layouts.
+
+- **Add one:** in **Library → Files**, click **Add a template…** under **Company templates** and pick a Word template or
+  document (`.dotx`, `.docx`) or a PowerPoint template or deck (`.potx`, `.pptx`), up to 30 MB. It's saved in the
+  workspace's `templates` folder and becomes the default for its kind. Hearth makes a short sample from it first, so a
+  file that won't work is refused right away.
+- **Use a file already in the workspace:** select it and click **Use as the company Word template** (or PowerPoint).
+- **Clear** goes back to Hearth's own look.
+
+Which template a new file uses (the first that applies):
+
+1. The one asked for in the chat, for example "use the proposal template". It's looked up in the workspace and its
+   `templates` folder. Asking for "none" gives Hearth's own look.
+2. The template of the chat's [program workspace](Chatting.md#program-workspaces).
+3. The company default.
+4. Hearth's own look.
+
+**Word templates.** The content goes where the template has a paragraph that says only `{{content}}`. Without one, the
+template's body text is replaced and its headers, footers, styles and page setup are kept; to keep a cover page, put
+`{{content}}` after it. `{{title}}`, `{{date}}` (for example December 20, 2026) and `{{marking}}` are filled in anywhere,
+headers and footers included. If a marking is set, it's added to the top of each header and the bottom of each footer
+that doesn't already show it.
+
+**PowerPoint templates.** The template's slide master, theme and logo are used, with its Title Slide, Title and Content,
+Section Header and Title Only layouts. The template's own sample slides are left out.
+
+Good to know:
+
+- Templates with macros (`.dotm`, `.docm`, `.potm`, `.pptm`) and slide shows (`.ppsx`) aren't used.
+- The link from a Word file to the template it came from is removed, so Word doesn't reach for that path when the file opens.
+- Excel and PDF files don't use templates.
+- If a template file is deleted or moved, Hearth's own look is used and the bot says so.

@@ -96,6 +96,8 @@ public sealed class ToolCall
     public string? Result { get; set; }
     /// <summary>Why approval was asked for when it normally isn't (e.g. the run read untrusted content).</summary>
     public string? ApprovalReason { get; set; }
+    /// <summary>What the call would change (or changed) in a file, shown on its approval card; null for other tools.</summary>
+    public FileChanges? Changes { get; set; }
     public long DurationMs { get; set; }
     /// <summary>The change this call made can be undone from its card (for a day; see UndoLog).</summary>
     public bool Undoable { get; set; }

@@ -69,12 +69,16 @@
                     var collapsed = _collapsed.Contains(groupMode + ":" + key);
                     @if (group.Folder)
                     {
-                        @* A folder: drop a chat on it to file it there. *@
-                        <button class="conv-group conv-group-btn folder @(_dropOn == key ? "drop" : "")" aria-expanded="@((!collapsed) ? "true" : "false")"
-                                @onclick="() => ToggleGroup(groupMode, key)" @ondragover:preventDefault="true" @ondragenter="() => _dropOn = key"
-                                @ondragleave="() => _dropOn = null" @ondrop="() => DropInFolder(key)">
-                            <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="12" /><Icon Name="folder" Size="13" /> @key <span class="conv-count">@group.Items.Count</span>
-                        </button>
+                        @* A folder: drop a chat on it to file it there. Its program workspace: settings shared by its chats. *@
+                        <div class="folder-head">
+                            <button class="conv-group conv-group-btn folder @(_dropOn == key ? "drop" : "")" aria-expanded="@((!collapsed) ? "true" : "false")"
+                                    @onclick="() => ToggleGroup(groupMode, key)" @ondragover:preventDefault="true" @ondragenter="() => _dropOn = key"
+                                    @ondragleave="() => _dropOn = null" @ondrop="() => DropInFolder(key)">
+                                <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="12" /><Icon Name="folder" Size="13" /> @key <span class="conv-count">@group.Items.Count</span>
+                            </button>
+                            <a class="folder-act" href="@($"?folder={Uri.EscapeDataString(key)}")" title="@($"New chat in {key}")" aria-label="@($"New chat in {key}")" @onclick="Close"><Icon Name="plus" Size="14" /></a>
+                            <a class="folder-act" href="@($"workspaces/{Uri.EscapeDataString(key)}")" title="@($"Workspace settings for {key}")" aria-label="@($"Workspace settings for {key}")" @onclick="Close"><Icon Name="settings" Size="14" /></a>
+                        </div>
                     }
                     else
                     {

@@ -151,7 +151,24 @@ For a skill, whatever follows the name is its input:
 - Hover a chat and click **⋯** for **Pin**, **Rename**, **Move to folder**, **Set topic** and **Delete**. Chats get a
   title automatically.
 - **Folders**: **⋯ → Move to folder**, then type a new name or pick an existing folder. Folders show under Pinned. You
-  can also drag a chat onto a folder. **⋯ → Take out of** removes it from its folder.
+  can also drag a chat onto a folder. **⋯ → Take out of** removes it from its folder. Hover a folder for **+** (a new
+  chat in it) and the gear (its [workspace settings](#program-workspaces)).
 - Click a group header to fold it.
+
+## Program workspaces
+
+A chat folder can hold settings that every chat in it uses, so one program's or customer's work stays consistent. Hover
+the folder in the side panel and click the gear, or open a chat started with the folder's **+**.
+
+| Setting | What it does |
+|---|---|
+| **Instructions for every chat here** | Told to every bot in the folder's chats: the program and customer, contract number, words to use, who documents are for. Up to 8,000 characters. |
+| **Bot for new chats here** | The bot a new chat in the folder goes to, in place of the usual default bot. |
+| **Files folder** | A folder in Library → Files for the program (for example `programs/apollo`). Bots look there first and save there. **Create it** makes the folder. |
+| **Word template**, **PowerPoint template** | The [company templates](Documents-and-Files.md#company-templates) for files made in these chats, in place of the company default. |
+| **Marking for documents made here** | Printed at the top and bottom of every page of the Word, Excel, PowerPoint and PDF files made in these chats, in place of the app's marking. The app's banner doesn't change. When IT sets the marking (`HEARTH_MARKING`), that one is always used. |
+
+**Rename the folder** moves its chats and settings to the new name. Settings save as you type. Workspaces belong to the
+account that made them; on a shared server, each person sets up their own.
 
 Chats are saved on the computer running Hearth (see [Backup](Admin-Backup-and-Restore.md)).

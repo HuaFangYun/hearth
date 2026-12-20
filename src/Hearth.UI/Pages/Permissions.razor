@@ -48,6 +48,9 @@
         <MudSwitch T="bool" Color="Color.Primary" Value="@(State.Settings.Tools.GuardUntrustedContent)" ValueChanged="Ev.Change<bool>(ToggleGuard)" Class="check"><span><b>Guard against hidden instructions</b> — after a bot reads web pages, email, shared files or another bot's reply, it asks
             before anything that changes things (sending, writing, running code, saving memories or skills), even where it normally
             wouldn't. Areas set to <b>Allow</b> above still run; routines and tasks with no one to ask skip those actions.</span></MudSwitch>
+        <MudSwitch T="bool" Color="Color.Primary" Value="@(State.Settings.Tools.ReviewFileChanges)" ValueChanged="Ev.Change<bool>(ToggleReview)" Class="check"><span><b>Review changes to files</b> — before a bot in a chat changes a file that's already in the
+            workspace (text, Word, Excel, PowerPoint or PDF), it shows what will change and waits for you, even where files may change
+            without asking. You can leave out single changes to text files. Routines and tasks aren't held up.</span></MudSwitch>
         <div class="row">
             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Careful">Careful preset: ask before every change</MudButton>
             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Reset">Reset all to Default</MudButton>
@@ -151,6 +154,13 @@
     {
         var s = await Store.GetAsync();
         s.Tools.GuardUntrustedContent = (bool)e.Value!;
+        await Store.SaveAsync(s);
+    }
+
+    private async Task ToggleReview(ChangeEventArgs e)
+    {
+        var s = await Store.GetAsync();
+        s.Tools.ReviewFileChanges = (bool)e.Value!;
         await Store.SaveAsync(s);
     }
 

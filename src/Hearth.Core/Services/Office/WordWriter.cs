@@ -67,6 +67,144 @@ public static class WordWriter
         return ms.ToArray();
     }
 
+    /// <summary>Word template kinds a company template may be (macro-enabled ones aren't used).</summary>
+    public static readonly string[] TemplateExtensions = [".dotx", ".docx"];
+
+    /// <summary>
+    /// A new Word file in a company template's look: its styles, page setup, headers, footers and logo. The content goes
+    /// where the template has a paragraph that says only {{content}}, or else in place of the template's body text.
+    /// {{title}}, {{date}} and {{marking}} are filled in wherever they appear, headers and footers included. The marking is
+    /// added to the top of each header and the bottom of each footer that doesn't show it already.
+    /// </summary>
+    public static byte[] FromTemplate(byte[] template, IReadOnlyList<DocBlock> blocks, DocOptions options, List<string> notes)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(template);
+        ms.Position = 0;
+        using (var doc = WordprocessingDocument.Open(ms, true))
+        {
+            if (doc.DocumentType == WordprocessingDocumentType.Template) doc.ChangeDocumentType(WordprocessingDocumentType.Document);
+            else if (doc.DocumentType != WordprocessingDocumentType.Document)
+                throw new ArgumentException("Templates with macros (.dotm, .docm) aren't used. Save the template as a .dotx or .docx.");
+            var main = doc.MainDocumentPart ?? throw new InvalidDataException("That template has no document in it.");
+            var body = main.Document?.Body ?? throw new InvalidDataException("That template has no body.");
+            DropAttachedTemplate(main);
+            EnsureStyles(main);
+
+            var writer = new WordBlocks(main);
+            var content = new List<OpenXmlElement>();
+            var titleSlot = body.InnerText.Contains("{{title}}", StringComparison.OrdinalIgnoreCase);
+            if (options.Title is { Length: > 0 } title && !titleSlot && blocks.FirstOrDefault() is not DocHeading { Level: 1 })
+                content.Add(WordBlocks.StyledParagraph("Title", [new DocRun(title)], writer));
+            foreach (var block in blocks) content.AddRange(writer.Render(block));
+
+            var slot = body.Descendants<W.Paragraph>().FirstOrDefault(p => p.InnerText.Trim().Equals("{{content}}", StringComparison.OrdinalIgnoreCase));
+            if (slot is not null)
+            {
+                foreach (var element in content) slot.InsertBeforeSelf(element);
+                slot.Remove();
+            }
+            else
+            {
+                if (body.ChildElements.Any(e => e is not W.SectionProperties && e.InnerText.Trim().Length > 0))
+                    notes.Add("The template's own body text was replaced. To keep a cover page, put a paragraph that says {{content}} where the content goes.");
+                var end = body.Elements<W.SectionProperties>().LastOrDefault();
+                foreach (var e in body.ChildElements.Where(e => e is not W.SectionProperties).ToList()) e.Remove();
+                foreach (var element in content)
+                {
+                    if (end is not null) body.InsertBefore(element, end);
+                    else body.Append(element);
+                }
+            }
+            if (!body.Elements<W.Paragraph>().Any() && !body.Elements<W.Table>().Any())
+            {
+                var empty = new W.Paragraph();
+                if (body.Elements<W.SectionProperties>().LastOrDefault() is { } last) body.InsertBefore(empty, last);
+                else body.Append(empty);
+            }
+
+            var marking = options.Marking ?? "";
+            ReplaceIn(main, "{{title}}", options.Title ?? "");
+            ReplaceIn(main, "{{date}}", DateTime.Now.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+            ReplaceIn(main, "{{marking}}", marking);
+            if (marking.Length > 0) EnsureMarking(main, body, marking);
+
+            var props = doc.PackageProperties;
+            props.Title = options.Title;
+            props.Subject = null;
+            props.Description = null;
+            props.Keywords = null;
+            props.Creator = "Hearth";
+            props.LastModifiedBy = "Hearth";
+            props.Revision = "1";
+            props.Created = DateTime.UtcNow;
+            props.Modified = DateTime.UtcNow;
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Removes the link to the template the file was made from: Word may try to open that path (or web address) each time
+    /// the file opens, which leaks where it came from and can pull in someone else's template.
+    /// </summary>
+    private static void DropAttachedTemplate(MainDocumentPart main)
+    {
+        if (main.DocumentSettingsPart is not { Settings: { } settings } part) return;
+        foreach (var attached in settings.Elements<W.AttachedTemplate>().ToList())
+        {
+            if (attached.Id?.Value is { } id && part.ExternalRelationships.FirstOrDefault(r => r.Id == id) is { } rel)
+                part.DeleteExternalRelationship(rel);
+            attached.Remove();
+        }
+    }
+
+    /// <summary>
+    /// Puts the marking at the top of every header and the bottom of every footer that doesn't show it. A section without
+    /// its own header shows the one before it, so a new one is made only when no earlier section has that kind.
+    /// </summary>
+    private static void EnsureMarking(MainDocumentPart main, W.Body body, string marking)
+    {
+        var evenOdd = main.DocumentSettingsPart?.Settings?.GetFirstChild<W.EvenAndOddHeaders>() is not null;
+        var seenHeaders = new HashSet<W.HeaderFooterValues>();
+        var seenFooters = new HashSet<W.HeaderFooterValues>();
+        bool Shows(OpenXmlElement? root) => root?.InnerText.Contains(marking, StringComparison.OrdinalIgnoreCase) == true;
+        foreach (var section in body.Descendants<W.SectionProperties>().ToList())
+        {
+            var kinds = new List<W.HeaderFooterValues> { W.HeaderFooterValues.Default };
+            if (section.GetFirstChild<W.TitlePage>() is { } tp && (tp.Val is null || tp.Val.Value)) kinds.Add(W.HeaderFooterValues.First);
+            if (evenOdd) kinds.Add(W.HeaderFooterValues.Even);
+            foreach (var kind in kinds)
+            {
+                if (section.Elements<W.HeaderReference>().FirstOrDefault(r => r.Type?.Value == kind) is { Id.Value: { } hid }
+                    && main.GetPartById(hid) is HeaderPart header)
+                {
+                    header.Header ??= new W.Header();
+                    if (!Shows(header.Header)) header.Header.PrependChild(MarkingParagraph(marking));
+                    seenHeaders.Add(kind);
+                }
+                else if (seenHeaders.Add(kind))
+                {
+                    var made = main.AddNewPart<HeaderPart>();
+                    made.Header = new W.Header(MarkingParagraph(marking));
+                    section.PrependChild(new W.HeaderReference { Type = kind, Id = main.GetIdOfPart(made) });
+                }
+                if (section.Elements<W.FooterReference>().FirstOrDefault(r => r.Type?.Value == kind) is { Id.Value: { } fid }
+                    && main.GetPartById(fid) is FooterPart footer)
+                {
+                    footer.Footer ??= new W.Footer();
+                    if (!Shows(footer.Footer)) footer.Footer.Append(MarkingParagraph(marking));
+                    seenFooters.Add(kind);
+                }
+                else if (seenFooters.Add(kind))
+                {
+                    var made = main.AddNewPart<FooterPart>();
+                    made.Footer = new W.Footer(MarkingParagraph(marking));
+                    section.PrependChild(new W.FooterReference { Type = kind, Id = main.GetIdOfPart(made) });
+                }
+            }
+        }
+    }
+
     /// <summary>Replaces text everywhere in a Word file (body, tables, headers and footers). Returns how many.</summary>
     public static (byte[] file, int count) Replace(byte[] file, string find, string replaceWith)
     {
@@ -77,19 +215,26 @@ public static class WordWriter
         using (var doc = WordprocessingDocument.Open(ms, true))
         {
             var main = doc.MainDocumentPart ?? throw new InvalidDataException("This Word file has no document in it.");
-            var roots = new List<OpenXmlElement?> { main.Document };
-            roots.AddRange(main.HeaderParts.Select(h => (OpenXmlElement?)h.Header));
-            roots.AddRange(main.FooterParts.Select(f => (OpenXmlElement?)f.Footer));
-            foreach (var root in roots.OfType<OpenXmlElement>())
-                foreach (var p in root.Descendants<W.Paragraph>().ToList())
-                    count += TextReplace.InParagraph(p.Descendants<W.Text>().ToList(), t => t.Text, (t, s) =>
-                    {
-                        t.Text = s;
-                        t.Space = SpaceProcessingModeValues.Preserve;
-                    }, find, replaceWith);
+            count = ReplaceIn(main, find, replaceWith);
             if (count > 0) doc.PackageProperties.Modified = DateTime.UtcNow;
         }
         return (ms.ToArray(), count);
+    }
+
+    private static int ReplaceIn(MainDocumentPart main, string find, string replaceWith)
+    {
+        var count = 0;
+        var roots = new List<OpenXmlElement?> { main.Document };
+        roots.AddRange(main.HeaderParts.Select(h => (OpenXmlElement?)h.Header));
+        roots.AddRange(main.FooterParts.Select(f => (OpenXmlElement?)f.Footer));
+        foreach (var root in roots.OfType<OpenXmlElement>())
+            foreach (var p in root.Descendants<W.Paragraph>().ToList())
+                count += TextReplace.InParagraph(p.Descendants<W.Text>().ToList(), t => t.Text, (t, s) =>
+                {
+                    t.Text = s;
+                    t.Space = SpaceProcessingModeValues.Preserve;
+                }, find, replaceWith);
+        return count;
     }
 
     private static W.SectionProperties Section(MainDocumentPart main, string? marking)

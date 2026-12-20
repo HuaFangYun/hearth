@@ -1,0 +1,202 @@
+@page "/workspaces/{Name}"
+@inherits StatefulComponent
+@inject WorkspaceStore Workspaces
+@inject ConversationStore Conversations
+@inject IBotComputer Computer
+@inject NavigationManager Nav
+
+<PageBar>
+    <h2 class="topbar-title"><Icon Name="folder" Size="18" /> @Name</h2>
+    <span class="spacer"></span>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Href="@($"?folder={Uri.EscapeDataString(Name)}")" StartIcon="@Icon.Mud("plus")">New chat here</MudButton>
+</PageBar>
+
+<div class="settings">
+    @if (_w is not null)
+    {
+        <AutoSave For="_w" Save="Save" />
+        <MudPaper Class="card" Elevation="0">
+            <h3>Program workspace</h3>
+            <p class="muted small">
+                Settings for every chat in the <b>@Name</b> folder (@_count chat@(_count == 1 ? "" : "s") now). Bots follow them in
+                each of these chats. File a chat here from its <b>⋯</b> menu, or start one with <b>New chat here</b>. Changes save as you type.
+            </p>
+            <MudTextField T="string" Label="Instructions for every chat here" Variant="Variant.Outlined" Lines="7" @bind-Value="_w.Instructions"
+                          MaxLength="ChatWorkspace.MaxInstructions" Counter="ChatWorkspace.MaxInstructions" Immediate="true"
+                          HelperText="For example the program and customer, the contract number, words to use, and who documents are for." />
+            <MudSelect T="string" Label="Bot for new chats here" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_w.DefaultBotId">
+                <MudSelectItem Value="@("")">The usual default bot</MudSelectItem>
+                @foreach (var b in State.Bots) { <MudSelectItem Value="@(b.Id)">@b.Emoji @b.Name</MudSelectItem> }
+            </MudSelect>
+            <div class="row">
+                <MudTextField T="string" Class="grow" Label="Files folder" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_w.FilesFolder"
+                              Placeholder="@($"programs/{Slug}")" Immediate="true"
+                              HelperText="A folder in Library → Files for this program. Bots look there first and save there." />
+                @if (FolderState is "missing")
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="CreateFolder">Create it</MudButton>
+                }
+                else if (FolderState is "ok")
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Href="@($"files?q={Uri.EscapeDataString(_w.FilesFolder.Trim())}")">Show files</MudButton>
+                }
+            </div>
+            @if (FolderState is "outside") { <span class="tiny-error" role="alert">That folder isn't inside the bots' workspace. Use a path like programs/@Slug.</span> }
+        </MudPaper>
+
+        <MudPaper Class="card" Elevation="0">
+            <h3>Documents made here</h3>
+            <p class="muted small">Word and PowerPoint files bots make in these chats start from these templates. Add templates in Library → Files.</p>
+            <div class="row">
+                <MudSelect T="string" Class="grow" Label="Word template" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_w.WordTemplate">
+                    <MudSelectItem Value="@("")">@DefaultLabel(State.Settings.Templates.WordTemplate)</MudSelectItem>
+                    @foreach (var t in Choices(_word, _w.WordTemplate)) { <MudSelectItem Value="@t">@t</MudSelectItem> }
+                </MudSelect>
+                <MudSelect T="string" Class="grow" Label="PowerPoint template" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_w.PowerPointTemplate">
+                    <MudSelectItem Value="@("")">@DefaultLabel(State.Settings.Templates.PowerPointTemplate)</MudSelectItem>
+                    @foreach (var t in Choices(_slides, _w.PowerPointTemplate)) { <MudSelectItem Value="@t">@t</MudSelectItem> }
+                </MudSelect>
+            </div>
+            @if (State.Settings.Marking.Effective() is { SetByIt: true } it)
+            {
+                <p class="small"><Icon Name="lock" Size="14" /> Documents are marked <b>@it.Text</b>, set by your IT department for every workspace.</p>
+            }
+            else
+            {
+                <MudTextField T="string" Label="Marking for documents made here" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_w.Marking" Immediate="true"
+                              MaxLength="120" Placeholder="@(AppMarking.Length > 0 ? AppMarking : "For example CUI")"
+                              HelperText="@MarkingHelp" />
+            }
+        </MudPaper>
+
+        <MudPaper Class="card" Elevation="0">
+            <h3>Rename the folder</h3>
+            <div class="row">
+                <MudTextField T="string" Class="grow" Label="New name" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_newName" Immediate="true" MaxLength="80" />
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="@(_renaming || string.IsNullOrWhiteSpace(_newName) || _newName.Trim() == Name)" OnClick="Rename">@(_renaming ? "Renaming…" : "Rename")</MudButton>
+            </div>
+            <p class="muted small">Moves its @_count chat@(_count == 1 ? "" : "s") and these settings to the new name.</p>
+            @if (_renameError is not null) { <span class="tiny-error" role="alert">@_renameError</span> }
+        </MudPaper>
+    }
+</div>
+
+@code {
+    [Parameter] public string Name { get; set; } = "";
+
+    private ChatWorkspace? _w;
+    private string? _loadedFor;
+    private int _count;
+    private List<string> _word = [], _slides = [];
+    private string _newName = "";
+    private bool _renaming;
+    private string? _renameError;
+
+    private string Slug => string.Concat(Name.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')).Trim('-') is { Length: > 0 } s ? s : "program";
+    private string AppMarking => State.Settings.Marking.Effective()?.Text ?? "";
+    private string MarkingHelp => "Goes at the top and bottom of every page of the Word, Excel, PowerPoint and PDF files made in these chats" +
+        (AppMarking.Length > 0 ? $", in place of the app's marking ({AppMarking})." : ".") + " The app's banner doesn't change.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Name) return;
+        _loadedFor = Name;
+        _w = await Workspaces.GetAsync(Name) ?? new ChatWorkspace { Name = Name };
+        _w.Name = Name;
+        _newName = Name;
+        _renameError = null;
+        _count = (await Conversations.ListAsync()).Count(c => string.Equals(c.Folder, Name, StringComparison.OrdinalIgnoreCase));
+        (_word, _slides) = await Task.Run(FindTemplates);
+    }
+
+    private async Task Save()
+    {
+        if (_w is null) return;
+        if (FolderState == "outside") throw new ArgumentException("The files folder must be inside the bots' workspace.");
+        // A tidied copy is saved, so the fields don't change under the user's typing.
+        await Workspaces.SaveAsync(new ChatWorkspace
+        {
+            Name = Name,
+            Instructions = _w.Instructions ?? "",
+            DefaultBotId = _w.DefaultBotId ?? "",
+            FilesFolder = (_w.FilesFolder ?? "").Trim().Replace('\\', '/').Trim('/'),
+            WordTemplate = _w.WordTemplate ?? "",
+            PowerPointTemplate = _w.PowerPointTemplate ?? "",
+            Marking = (_w.Marking ?? "").Trim(),
+        });
+    }
+
+    /// <summary>"ok", "missing", "outside", or "" when no folder is set.</summary>
+    private string FolderState
+    {
+        get
+        {
+            var folder = _w?.FilesFolder?.Trim();
+            if (string.IsNullOrEmpty(folder)) return "";
+            try { return Directory.Exists(Workspace.Resolve(Computer.WorkspaceDirectory, folder)) ? "ok" : "missing"; }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or NotSupportedException or IOException) { return "outside"; }
+        }
+    }
+
+    private void CreateFolder()
+    {
+        if (_w is null || FolderState != "missing") return;
+        Directory.CreateDirectory(Workspace.Resolve(Computer.WorkspaceDirectory, _w.FilesFolder.Trim()));
+    }
+
+    /// <summary>Template files in the workspace (.dotx/.docx and .potx/.pptx), templates folder first.</summary>
+    private (List<string> word, List<string> slides) FindTemplates()
+    {
+        var root = Computer.WorkspaceDirectory;
+        var word = new List<string>();
+        var slides = new List<string>();
+        if (!Directory.Exists(root)) return (word, slides);
+        foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Take(2000))
+        {
+            if (System.IO.Path.GetFileName(path).StartsWith('.') || System.IO.Path.GetFileName(path).StartsWith("~$")) continue;
+            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            var rel = Workspace.Relative(root, path);
+            if (Hearth.Core.Services.Office.WordWriter.TemplateExtensions.Contains(ext)) word.Add(rel);
+            else if (Hearth.Core.Services.Office.SlidesWriter.TemplateExtensions.Contains(ext)) slides.Add(rel);
+        }
+        static List<string> Order(List<string> list) => list
+            .OrderBy(p => p.StartsWith(OfficeFiles.TemplatesFolder, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(p => p.EndsWith(".dotx", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".potx", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(p => p, StringComparer.OrdinalIgnoreCase).Take(300).ToList();
+        return (Order(word), Order(slides));
+    }
+
+    private static IEnumerable<string> Choices(List<string> found, string current) =>
+        current.Length > 0 && !found.Contains(current, StringComparer.OrdinalIgnoreCase) ? found.Prepend(current) : found;
+
+    private static string DefaultLabel(string appDefault) =>
+        appDefault.Length > 0 ? $"The company default ({appDefault})" : "The company default (Hearth's own look)";
+
+    /// <summary>Moves the folder's chats and settings to a new name.</summary>
+    private async Task Rename()
+    {
+        var to = _newName.Trim();
+        _renameError = null;
+        if (to.Length == 0 || to == Name || _w is null) return;
+        if (!to.Equals(Name, StringComparison.OrdinalIgnoreCase) && await Workspaces.GetAsync(to) is not null)
+        {
+            _renameError = $"There's already a workspace called {to}. Pick another name.";
+            return;
+        }
+        _renaming = true;
+        try
+        {
+            await Save();
+            foreach (var summary in (await Conversations.ListAsync()).Where(c => string.Equals(c.Folder, Name, StringComparison.OrdinalIgnoreCase)).ToList())
+                if (await Conversations.GetAsync(summary.Id) is { } conv)
+                {
+                    conv.Folder = to;
+                    await Conversations.SaveAsync(conv);
+                }
+            await Workspaces.RenameAsync(Name, to);
+            Nav.NavigateTo($"workspaces/{Uri.EscapeDataString(to)}");
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { _renameError = ex.Message; }
+        finally { _renaming = false; }
+    }
+}

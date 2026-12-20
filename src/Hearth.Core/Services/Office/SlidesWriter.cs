@@ -82,6 +82,64 @@ public static partial class SlidesWriter
         return (ms.ToArray(), added);
     }
 
+    /// <summary>PowerPoint template kinds a company template may be (macro-enabled ones aren't used).</summary>
+    public static readonly string[] TemplateExtensions = [".potx", ".pptx"];
+
+    /// <summary>
+    /// A new deck in a company template's look: its slide master, layouts, theme, fonts and logo. The template's own slides
+    /// (samples and instructions) are left out; the content's slides use its title, content and section layouts.
+    /// </summary>
+    public static byte[] FromTemplate(byte[] template, IReadOnlyList<DocBlock> blocks, DocOptions options, List<string> notes)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(template);
+        ms.Position = 0;
+        using (var doc = PresentationDocument.Open(ms, true))
+        {
+            if (doc.DocumentType == PresentationDocumentType.Template) doc.ChangeDocumentType(PresentationDocumentType.Presentation);
+            else if (doc.DocumentType != PresentationDocumentType.Presentation)
+                throw new ArgumentException("Templates with macros (.potm, .pptm) and slide shows (.ppsx) aren't used. Save the template as a .potx or .pptx.");
+            var pres = doc.PresentationPart ?? throw new InvalidDataException("That template has no presentation in it.");
+            var presentation = pres.Presentation ?? throw new InvalidDataException("That template has no presentation in it.");
+
+            // The template's own slides go; its masters, layouts and theme stay.
+            var sample = 0;
+            foreach (var sid in presentation.SlideIdList?.Elements<P.SlideId>().ToList() ?? [])
+            {
+                if (sid.RelationshipId?.Value is { } rel && pres.GetPartById(rel) is SlidePart part) pres.DeletePart(part);
+                sid.Remove();
+                sample++;
+            }
+            presentation.CustomShowList?.Remove();
+            foreach (var ext in presentation.Descendants<P.PresentationExtension>().Where(e => e.Descendants<P14.SectionList>().Any()).ToList()) ext.Remove();
+            if (sample > 0) notes.Add($"The template's {sample} sample slide{(sample == 1 ? " was" : "s were")} left out; its layouts, theme and master were used.");
+
+            var deck = ReadDeck(pres);
+            var specs = Plan(blocks, options.Title, firstMayBeTitle: true, deck.Area);
+            if (specs.Count == 0) specs.Add(new SlideSpec { Kind = SlideKind.Title, Title = string.IsNullOrWhiteSpace(options.Title) ? "Untitled" : options.Title.Trim() });
+            if (specs.Any(s => s.Notes.Count > 0) && deck.NotesMaster is null) deck.NotesMaster = AddNotesMaster(pres);
+            var list = presentation.SlideIdList ??= new P.SlideIdList();
+            var next = 256U;
+            foreach (var spec in specs)
+            {
+                var (_, rel) = AddSlide(pres, deck, spec, options.Marking);
+                list.Append(new P.SlideId { Id = next++, RelationshipId = rel });
+            }
+
+            var props = doc.PackageProperties;
+            props.Title = options.Title;
+            props.Subject = null;
+            props.Description = null;
+            props.Keywords = null;
+            props.Creator = "Hearth";
+            props.LastModifiedBy = "Hearth";
+            props.Revision = "1";
+            props.Created = DateTime.UtcNow;
+            props.Modified = DateTime.UtcNow;
+        }
+        return ms.ToArray();
+    }
+
     /// <summary>Replaces text on every slide and in the speaker notes. Returns how many.</summary>
     public static (byte[] file, int count) Replace(byte[] file, string find, string replaceWith)
     {

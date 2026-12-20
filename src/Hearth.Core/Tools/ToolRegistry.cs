@@ -16,7 +16,8 @@ public sealed class BuiltInToolProvider(
     ChatHistoryIndex history,
     ConversationStore conversations,
     IBotComputer computer,
-    CodeSandbox sandbox) : IToolProvider
+    CodeSandbox sandbox,
+    WorkspaceStore? workspaces = null) : IToolProvider
 {
     /// <summary>Every built-in tool with whether it can run right now (for the Settings page).</summary>
     public async Task<IReadOnlyList<(ITool tool, string? unavailableReason)>> CatalogAsync(AppSettings s)
@@ -43,8 +44,8 @@ public sealed class BuiltInToolProvider(
             (new ListFilesTool(computer), s.Computer.Enabled ? null : "Computer is off"),
             (new ReadFileTool(computer), s.Computer.Enabled ? null : "Computer is off"),
             (new WriteFileTool(computer), s.Computer.Enabled ? null : "Computer is off"),
-            (new MakeDocumentTool(computer), s.Computer.Enabled ? null : "Computer is off"),
-            (new EditDocumentTool(computer), s.Computer.Enabled ? null : "Computer is off"),
+            (new MakeDocumentTool(computer, workspaces), s.Computer.Enabled ? null : "Computer is off"),
+            (new EditDocumentTool(computer, workspaces), s.Computer.Enabled ? null : "Computer is off"),
             (new RunCommandTool(computer, sandbox),
                 platform.ComputerProblem ?? (!s.Computer.AllowCommands ? "Turned off" : null)),
             (new RunRemoteTool(s.RemoteHosts),
