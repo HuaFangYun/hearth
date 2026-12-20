@@ -11,6 +11,8 @@ plugins:
   - jekyll-relative-links           # Bots.md → Bots.html
   - jekyll-optional-front-matter    # pages need no front matter
   - jekyll-titles-from-headings     # page title = first heading
+optional_front_matter:
+  remove_originals: true            # publish each page once, as .html, not also its raw .md
 relative_links:
   enabled: true
 titles_from_headings:

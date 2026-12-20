@@ -67,7 +67,7 @@ publishes it on every push to `main`. You can also run it by hand from the **Act
 
 | File | What it does |
 |---|---|
-| `_config.yml` | Site title, and the plugins that turn `Bots.md` links into `Bots.html` and use each page's first heading as its title. `Home.md` is the front page. |
+| `_config.yml` | Site title, and the plugins that turn `Bots.md` links into `Bots.html` and use each page's first heading as its title. `Home.md` is the front page. Only the `.html` pages are published, not the `.md` files. |
 | `_layouts/default.html` | The page frame: top bar, the sidebar (read from `_Sidebar.md`), and an *Edit this page on GitHub* link. |
 | `assets/wiki.css` | Styles, light and dark. |
 
