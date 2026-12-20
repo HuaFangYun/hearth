@@ -102,8 +102,9 @@ public sealed class ProductFeatureTests : IDisposable
         var conv = new Conversation();
         conv.Messages.Add(new ChatMessage { Role = ChatRole.User, Content = "2+2?" });
         var reply = await sp.GetRequiredService<ChatService>().RunAgentAsync(conv, null, new SendOptions("m", false, false, true), () => Task.CompletedTask, CancellationToken.None);
-        Assert.Equal(["model", "tool", "model"], reply!.Trace.Select(t => t.Kind));
-        Assert.Equal("calculate", reply.Trace[1].Name);
+        // A "prep" step is added only when preparing took 300 ms or more, which depends on the machine.
+        Assert.Equal(["model", "tool", "model"], reply!.Trace.Where(t => t.Kind != "prep").Select(t => t.Kind));
+        Assert.Equal("calculate", reply.Trace.Single(t => t.Kind == "tool").Name);
     }
 
     [Fact]
