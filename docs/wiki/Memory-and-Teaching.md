@@ -93,4 +93,4 @@ to see things you removed, and **Undo** anything that's wrong. When two facts co
 Everything lives in one SQLite database, `hearth.db` in the data folder: shared facts, each bot's notes (kept apart by
 scope), your profile, and a search index of every chat. Meaning-based search uses a small built-in embedding model
 (all-MiniLM-L6-v2, about 23 MB, downloaded once, runs on the CPU) on desktop and the web host. On phones, or if it can't
-download, Hearth uses your server's embedding model (Settings → Documents) or falls back to keywords.
+download, Hearth uses your server's embedding model (Library → Documents) or falls back to keywords.

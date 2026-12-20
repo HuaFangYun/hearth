@@ -42,7 +42,8 @@ public sealed class ChatMessage
     /// <summary>The message carries content from somewhere untrusted (a web page attached with @): runs are guarded.</summary>
     public string? UntrustedSource { get; set; }
     [JsonIgnore] public bool IsStreaming { get; set; }
-    [JsonIgnore] public string? Error { get; set; }
+    /// <summary>Why the reply failed. Saved with the chat, so the explanation is still there when it's opened again.</summary>
+    public string? Error { get; set; }
     /// <summary>Memories saved automatically after this reply (shown under it).</summary>
     public List<string> Learned { get; set; } = [];
     /// <summary>Skills this reply created or improved ("saved /x", "improved /y").</summary>
@@ -122,6 +123,8 @@ public sealed class ToolCall
     [JsonIgnore] public Func<Task>? AlwaysAllow { get; set; }
     /// <summary>Who "always allow" applies to, for the button label.</summary>
     [JsonIgnore] public string? AlwaysAllowFor { get; set; }
+    /// <summary>While waiting for approval: stops asking for this tool until the current reply ends (null when not offered).</summary>
+    [JsonIgnore] public Action? AllowForRequest { get; set; }
     /// <summary>Screenshot returned by the tool: shown in its card and sent to vision models (latest only).</summary>
     [JsonIgnore] public ImageAttachment? Image { get; set; }
 }
@@ -148,6 +151,11 @@ public sealed class Conversation
     /// (<see cref="Services.Mail.OutlookPrivacy"/>).
     /// </summary>
     public bool HasOutlookContent { get; set; }
+    /// <summary>
+    /// Has had a picture of the screen (taken with the desktop app's shortcut). Once set it stays set, and the chat is
+    /// kept private the same way as one with Outlook content.
+    /// </summary>
+    public bool HasScreenContent { get; set; }
     /// <summary>Set when a bot posts here on its own (routines, bot-to-bot messages).</summary>
     public bool Unread { get; set; }
     /// <summary>Set while a reply is being worked on, so a restart can pick it up again.</summary>
@@ -169,6 +177,8 @@ public sealed class Conversation
     public List<CodeTodo> Plan { get; set; } = [];
     /// <summary>The folder the user filed this chat in (shown above the other chats in the side panel).</summary>
     public string? Folder { get; set; }
+    /// <summary>The chat this one was branched from ("Branch from here"), linked at the top.</summary>
+    public string? BranchedFrom { get; set; }
     /// <summary>A temporary chat: kept in memory only, never saved, and nothing is learned from it.</summary>
     [JsonIgnore] public bool Temporary { get; set; }
 }

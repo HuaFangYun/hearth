@@ -51,7 +51,7 @@ public sealed class ReadFileTool(IBotComputer computer) : ITool
     public string Name => "read_file";
     public string DisplayName => "Read file";
     public string Icon => "📖";
-    public string Description => "Read a file from the shared workspace (text, code, PDF, HTML).";
+    public string Description => "Read a file from the shared workspace (text, code, PDF, HTML, and Word, Excel and PowerPoint files as Markdown).";
     public JsonObject Parameters => Schema.Object(("path", "string", "Path relative to the workspace", true));
     public bool RequiresApproval => false;
 
@@ -143,7 +143,7 @@ public sealed class RunCommandTool(IBotComputer computer, CodeSandbox? sandbox =
         catch (OperationCanceledException)
         {
             proc.Kill(entireProcessTree: true);
-            return ToolResult.Error(ct.IsCancellationRequested ? "Cancelled." : "Timed out after 120 seconds.");
+            return ToolResult.Error(ct.IsCancellationRequested ? "Canceled." : "Timed out after 120 seconds.");
         }
         var o = await stdout;
         var e = await stderr;

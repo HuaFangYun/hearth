@@ -1,15 +1,15 @@
 # Google, Microsoft 365 and the bot inbox
 
 Connect your accounts so bots can work with your spreadsheets, email, calendar and files, and react when something
-changes. All in **Settings → Connections**. On Windows, bots can also search your email in
-[Outlook (classic)](#outlook-on-this-pc) without any account setup.
+changes. All in **Settings**, under **Connections**: **Google**, **Microsoft 365 and Outlook**, and **Email**. On
+Windows, bots can also search your email in [Outlook (classic)](#outlook-on-this-pc) without any account setup.
 
 Tokens and keys are encrypted on disk with Hearth's local key. Each connection only does something for bots that have
 the matching ability switched on (Bots → bot → Abilities).
 
 ## Google: Sheets, Gmail, Calendar, Docs & Drive, Contacts
 
-![Connections → Google](images/connections-google.png)
+![Settings → Google](images/connections-google.png)
 
 There are two ways to connect.
 
@@ -63,7 +63,7 @@ up**. See [Routines and triggers](Routines-and-Triggers.md).
 
 ## Microsoft 365
 
-![Connections → Microsoft](images/connections-microsoft.png)
+![Settings → Microsoft 365 and Outlook](images/connections-microsoft.png)
 
 Outlook mail and calendar, OneDrive, Word, Excel and To Do. One-time setup, about 5 minutes:
 
@@ -76,7 +76,7 @@ Outlook mail and calendar, OneDrive, Word, Excel and To Do. One-time setup, abou
 5. Sign in when asked.
 
 Then turn it on for each bot under **Bots → (bot) → Abilities → Microsoft 365**. Chats without a bot can always use it.
-A work account's organisation may need an admin to approve the permissions; personal accounts (outlook.com, hotmail)
+A work account's organization may need an admin to approve the permissions; personal accounts (outlook.com, hotmail)
 work right away.
 
 The Permissions page has separate rows for **Microsoft 365** and **Sending Outlook email**.
@@ -95,13 +95,13 @@ searchable copy of your mail and calendar on this computer, so bots can find and
 Outlook is closed. Bots can search and read, and save a draft in your Drafts folder when you approve it. They can't
 send, move or delete anything in Outlook or change your calendar.
 
-1. Open **Connections → Microsoft**. Under **Outlook on this PC**, switch on **Index my Outlook email**.
+1. Open **Settings → Microsoft 365 and Outlook**. Under **Outlook on this PC**, switch on **Index my Outlook email**.
 2. Choose the folders: **Inbox and Sent Items** (including folders inside the Inbox) or **All mail folders** (your
    whole mailbox except Deleted Items, Junk Email, Drafts and Outbox). Choose **How far back** (1 year by default).
    **Include my calendar** (on by default) also keeps your default calendar from 30 days back to 90 days ahead, with
    each occurrence of a recurring meeting.
 3. Check **Leave out messages marked**, and leave **Only local models** on (see below).
-4. Click **Save**. If Outlook is open, indexing starts right away.
+4. Changes save by themselves. If Outlook is open, indexing starts right away.
 5. Turn it on for each bot under **Bots → (bot) → Abilities → Outlook on this PC**. Chats without a bot can always use
    it.
 
@@ -122,12 +122,12 @@ ago. Mail that's deleted, moved out of the indexed folders, or older than the wi
 | `mailbox_read` | Reads one email (sender, recipients, date, attachment names and text), or with `thread` the whole conversation, oldest first |
 | `mailbox_calendar` | Lists events in a date range (today and the next 6 days by default), optionally only those with given words in the subject, location, people or notes |
 | `mailbox_event` | Reads one event: time, location, organizer, attendees, your answer and the notes |
-| `mailbox_free_time` | Finds open slots of a given length in working hours (9:00–17:00 on weekdays unless told otherwise). Events shown as free or working elsewhere, declined and cancelled ones don't count; tentative ones do |
+| `mailbox_free_time` | Finds open slots of a given length in working hours (9:00–17:00 on weekdays unless told otherwise). Events shown as free or working elsewhere, declined and canceled ones don't count; tentative ones do |
 | `mailbox_draft` | Saves a reply (in the email's thread, with Outlook's RE: subject and the quoted message) or a new email in your Drafts folder, for you to review and send from Outlook. Never sends. Asks every time; Outlook must be open |
 
 Routines can start when **New mail arrives in Outlook (this PC)**, for mail matching any `mailbox_search` filter
 (every word must match; by default, any mail you received), or a set number of minutes before each Outlook event with **An Outlook
-event is coming up (this PC)**, which skips declined and cancelled events
+event is coming up (this PC)**, which skips declined and canceled events
 ([Routines and triggers](Routines-and-Triggers.md)).
 
 ### Calendar page
@@ -140,7 +140,7 @@ days back to 90 ahead; ↻ reads Outlook again). At the top, worked out from the
   **To answer** (upcoming invites you haven't answered), **Overlaps** and **Back to back** (meetings with 5 minutes or
   less between them, 3 or more in a row, or 2 spanning 2½ hours).
 
-Declined and cancelled events, and ones shown as free or working elsewhere, don't count; tentative ones do, and an
+Declined and canceled events, and ones shown as free or working elsewhere, don't count; tentative ones do, and an
 all-day event shown as busy or out of office takes that day's focus time. Each day lists its
 events with badges (overlap, no break, answer, tentative, online); click one for its details and **Prep with Iris**,
 which opens her chat with the request filled in.
@@ -184,7 +184,7 @@ next check; removing one lets them in.
 
 ## Bot inbox (email)
 
-![Connections → Email](images/connections-email.png)
+![Settings → Email](images/connections-email.png)
 
 Give a bot its own email address. People you allow can email it, and it replies in the same thread.
 
@@ -201,4 +201,5 @@ the Inbox, Telegram…) unless you set **Bot inbox → change** to **Allow** on 
 ## More connections
 
 Anything with an MCP server (GitHub, Notion, Home Assistant, databases…) can be added on
-[Tools and MCP](Admin-Tools-and-MCP.md). The **More** tab also holds the [API and outgoing webhooks](Admin-API-and-Webhooks.md).
+[Tools and MCP](Admin-Tools-and-MCP.md). **Settings → API and webhooks** holds the
+[API and outgoing webhooks](Admin-API-and-Webhooks.md).

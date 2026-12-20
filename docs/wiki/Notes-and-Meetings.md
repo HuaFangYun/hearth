@@ -16,7 +16,7 @@ to be running and no plugin is needed.
 3. Choose who can use it:
    - **The whole team**: every bot, and plain chats, can use it.
    - **Only bots I choose**: switch on **Obsidian** in a bot's **Abilities**.
-4. Click **Save**. The card lists which bots can use Obsidian.
+4. It saves by itself. The card lists which bots can use Obsidian.
 
 ### Give one bot its own vault
 

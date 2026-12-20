@@ -6,18 +6,17 @@
 @inject PlatformInfo Platform
 @inject IJSRuntime JS
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
-    <h2 class="topbar-title">Connections</h2>
-</header>
+<PageBar>
+    <a class="muted small bar-crumb" href="connections">Connections</a><span class="muted small" aria-hidden="true">›</span>
+    <h2 class="topbar-title ellipsis">@(Places.SettingsAt($"connections?tab={_tab}")?.Title ?? "Connections")</h2>
+</PageBar>
 
 <div class="settings">
-    <TabBar Label="Connections" Tabs="ConnectionTabs" @bind-Value="_tab" />
     @if (_tab == "phone")
     {
     <PhoneCard />
     <PhoneAccess />
-    <NotificationsCard />
+    <p class="muted small pad">Phone notifications, quiet hours and the daily summary are in <a href="settings?tab=notifications">Settings → Notifications</a>.</p>
     }
     @if (_tab == "chat")
     {
@@ -35,7 +34,7 @@
     {
     <MudPaper Class="card" Elevation="0">
         <div class="row">
-            <span class="conn-logo">📊</span>
+            <span class="conn-logo"><Icon Name="sheet" Size="20" /></span>
             <span class="grow">
                 <b>Google</b> <span class="muted small">Sheets · Gmail · Calendar</span><br />
                 <span class="muted small">Let bots work with your spreadsheets, email and calendar — and react when something changes.</span>
@@ -65,7 +64,7 @@
                 @foreach (var s in _sheets)
                 {
                     <div class="memory-row">
-                        <span class="grow">📄 @s.Title</span>
+                        <span class="grow"><Icon Name="sheet" Size="16" /> @s.Title</span>
                         <span class="muted small">@s.Modified?.ToString("MMM d")</span>
                         @if (s.Url is not null) { <a class="small" href="@s.Url" target="_blank" rel="noopener">Open</a> }
                     </div>
@@ -136,11 +135,11 @@
     {
         <MudPaper Class="card" Elevation="0">
             <h3>What bots can use</h3>
-            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.SheetsEnabled" @bind-Value:after="Save" Class="check"><span>📊 <b>Sheets</b> — find, read, write, append, create spreadsheets</span></MudSwitch>
-            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.GmailEnabled" @bind-Value:after="Save" Class="check"><span>📧 <b>Gmail</b> — search, read, draft, send and organize email (sign-in only, not service accounts)</span></MudSwitch>
-            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.CalendarEnabled" @bind-Value:after="Save" Class="check"><span>📅 <b>Calendar</b> — check your schedule, add and remove events</span></MudSwitch>
-            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.DocsEnabled" @bind-Value:after="Save" Class="check"><span>📄 <b>Docs &amp; Drive</b> — find and read any file in your Drive, and write new Google Docs</span></MudSwitch>
-            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.ContactsEnabled" @bind-Value:after="Save" Class="check"><span>👥 <b>Contacts</b> — look up names, emails and phone numbers (read-only; sign-in only)</span></MudSwitch>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.SheetsEnabled" @bind-Value:after="Save" Class="check"><span><Icon Name="sheet" Size="16" /> <b>Sheets</b> — find, read, write, append, create spreadsheets</span></MudSwitch>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.GmailEnabled" @bind-Value:after="Save" Class="check"><span><Icon Name="mail" Size="16" /> <b>Gmail</b> — search, read, draft, send and organize email (sign-in only, not service accounts)</span></MudSwitch>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.CalendarEnabled" @bind-Value:after="Save" Class="check"><span><Icon Name="calendar" Size="16" /> <b>Calendar</b> — check your schedule, add and remove events</span></MudSwitch>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.DocsEnabled" @bind-Value:after="Save" Class="check"><span><Icon Name="file-text" Size="16" /> <b>Docs &amp; Drive</b> — find and read any file in your Drive, and write new Google Docs</span></MudSwitch>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Google.ContactsEnabled" @bind-Value:after="Save" Class="check"><span><Icon Name="users" Size="16" /> <b>Contacts</b> — look up names, emails and phone numbers (read-only; sign-in only)</span></MudSwitch>
             @if (_missing.Count > 0 && _conn.Mode == Hearth.Core.Services.Google.GoogleAuthMode.OAuth)
             {
                 <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="hearth-alert notice">
@@ -232,9 +231,12 @@
         finally { _busy = false; await RefreshMissingAsync(); }
     }
 
+    // The Settings list picks the group (?tab=); moving between groups keeps this page and changes the tab.
+    protected override void OnParametersSet() =>
+        _tab = Tab is { Length: > 0 } t && ConnectionTabs.Any(x => x.Id == t) ? t : "phone";
+
     protected override async Task OnInitializedAsync()
     {
-        if (Tab is { Length: > 0 } t && ConnectionTabs.Any(x => x.Id == t)) _tab = t;
         _conn = await Google.GetAsync();
         _clientId = _conn.ClientId ?? "";
         _s = SettingsCopy.Of(await Store.GetAsync());

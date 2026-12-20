@@ -24,7 +24,7 @@ the **sandbox**, or what it still needs (e.g. *Set a SearXNG URL*, *Add document
 
 | Tool | Does | Needs |
 |---|---|---|
-| Calculator (`calculate`) | Exact maths (safe parser, no code) | — |
+| Calculator (`calculate`) | Exact math (safe parser, no code) | — |
 | Date & time | Date/time in any time zone | — |
 | Unit converter | Length, mass, volume, temperature, speed, data… | — |
 | Web search | Search with numbered citations | SearXNG URL |
@@ -55,7 +55,7 @@ search:
   formats: [html, json]
 ```
 
-Then enter `http://localhost:8080` under **Settings → General and models → Web and images → DeepSearch**, and choose
+Then enter `http://localhost:8080` under **Settings → Web and images → DeepSearch**, and choose
 how many **Results** to use. (If Hearth itself runs in Docker on port 8080, publish SearXNG on another port.)
 
 ## Code sandbox

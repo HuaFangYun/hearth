@@ -10,7 +10,7 @@ public sealed record ReferencedContent(string Name, string Text, string? Untrust
 /// <summary>
 /// "@https://…" attaches that page's text and "@/path/to/file" (or "@~/…") attaches a file from a linked folder,
 /// the way other agents use @ for context. Bot names after @ keep working: only links and paths are references.
-/// Web pages are labelled as information (not instructions) and mark the run as having read the web.
+/// Web pages are labeled as information (not instructions) and mark the run as having read the web.
 /// </summary>
 public sealed partial class ContextReferences(IHttpClientFactory http, LinkedFolders folders)
 {

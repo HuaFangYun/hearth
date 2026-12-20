@@ -3,11 +3,12 @@
 @inject PushNotifier Notifier
 
 <MudPaper Class="card" Elevation="0">
+    <AutoSave For="_s" Save="Save" />
     <div class="row">
         <span class="conn-logo"><Icon Name="bell-ring" Size="20" /></span>
         <span class="grow"><b>Phone notifications</b><br />
             <span class="muted small">Approvals, heartbeat alerts and finished tasks, straight to your phone with the free ntfy app. Works even if Telegram is down.</span></span>
-        <MudSwitch T="bool" Color="Color.Primary" role="switch" Value="@(_s.Enabled)" ValueChanged="(bool v) => Change(s => s.Enabled = v)" Class="check"></MudSwitch>
+        <MudSwitch T="bool" Color="Color.Primary" role="switch" @bind-Value="_s.Enabled" Class="check"></MudSwitch>
     </div>
 
     <details class="steps" open="@(!_s.Enabled)">
@@ -21,11 +22,11 @@
         <div class="row">
             <div class="qr small-qr">@((MarkupString)Qr($"{_s.Server.TrimEnd('/')}/{_s.Topic}"))</div>
             <div class="grow" style="display:flex;flex-direction:column;gap:.5rem">
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_server" @bind-Value:after="SaveServer" Placeholder="https://ntfy.sh or your own ntfy server" Label="Server" />
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="Server" Placeholder="https://ntfy.sh or your own ntfy server" Label="Server" />
                 <label>Topic (keep it secret: anyone who knows it can read your notifications)
                     <span class="row"><MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Value="@(_s.Topic)" ReadOnly="true" /><MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="NewTopic">New topic</MudButton></span></label>
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_open" @bind-Value:after="SaveOpen" Placeholder="https://my-mac.tailnet.ts.net or http://192.168.1.20:5290" Label="Open Hearth at (when you tap a notification)" />
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" @bind-Value="_token" @bind-Value:after="SaveToken" Placeholder="@(_s.Token is null ? "none" : "saved — type to replace")" Label="Access token (only for a protected self-hosted server)" />
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="OpenUrl" Placeholder="https://my-mac.tailnet.ts.net or http://192.168.1.20:5290" Label="Open Hearth at (when you tap a notification)" />
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" @bind-Value="_token" @bind-Value:after="SetToken" Placeholder="@(_s.Token is null ? "none" : "saved — type to replace")" Label="Access token (only for a protected self-hosted server)" />
             </div>
         </div>
         <span class="muted small">ntfy.sh is a free public server; for full privacy run your own (<code>docker compose --profile ntfy up -d</code>) and point the server field at it.</span>
@@ -48,43 +49,70 @@
 </MudPaper>
 
 @code {
+    /// <summary>This card's copy of the settings. Quiet hours and the daily summary belong to other cards.</summary>
     private NotificationSettings _s = new();
-    private string _server = "", _open = "", _token = "";
+    private string _token = "";
     private string? _message;
     private bool _ok, _busy;
 
     protected override async Task OnInitializedAsync()
     {
-        _s = (await Settings.GetAsync()).Notifications;
-        _server = _s.Server;
-        _open = _s.OpenUrl ?? "";
+        var n = (await Settings.GetAsync()).Notifications;
+        _s = System.Text.Json.JsonSerializer.Deserialize<NotificationSettings>(System.Text.Json.JsonSerializer.Serialize(n))!;
+    }
+
+    private string Server
+    {
+        get => _s.Server;
+        set => _s.Server = string.IsNullOrWhiteSpace(value) ? "https://ntfy.sh" : value.Trim().TrimEnd('/');
+    }
+
+    private string OpenUrl
+    {
+        get => _s.OpenUrl ?? "";
+        set => _s.OpenUrl = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     private RenderFragment Toggle(string label, bool value, Action<bool> set) => __builder =>
     {
         <label class="option-row">
             <span class="grow-text">@label</span>
-            <input type="checkbox" class="switch" role="switch" checked="@value" @onchange="e => Change(_ => set((bool)e.Value!))" />
+            <input type="checkbox" class="switch" role="switch" checked="@value" @onchange="e => set((bool)e.Value!)" />
         </label>
     };
 
-    private async Task Change(Action<NotificationSettings> change)
-    {
-        var settings = await Settings.GetAsync();
-        change(settings.Notifications);
-        await Settings.SaveAsync(settings);
-        _s = settings.Notifications;
-    }
-
-    private Task SaveServer() => Change(s => s.Server = string.IsNullOrWhiteSpace(_server) ? "https://ntfy.sh" : _server.Trim().TrimEnd('/'));
-    private Task SaveOpen() => Change(s => s.OpenUrl = string.IsNullOrWhiteSpace(_open) ? null : _open.Trim());
-    private async Task SaveToken()
+    private void SetToken()
     {
         if (string.IsNullOrWhiteSpace(_token)) return;
-        await Change(s => s.Token = _token.Trim());
+        _s.Token = _token.Trim();
         _token = "";
     }
-    private Task NewTopic() => Change(s => s.Topic = NotificationSettings.NewTopic());
+
+    private void NewTopic() => _s.Topic = NotificationSettings.NewTopic();
+
+    /// <summary>
+    /// AutoSave calls it. Only what this card edits goes into the stored settings: the quiet hours card changes
+    /// the rest.
+    /// </summary>
+    private async Task Save()
+    {
+        var settings = await Settings.GetAsync();
+        var n = settings.Notifications;
+        n.Enabled = _s.Enabled;
+        n.Server = _s.Server;
+        n.Topic = _s.Topic;
+        n.Token = _s.Token;
+        n.OpenUrl = _s.OpenUrl;
+        n.Approvals = _s.Approvals;
+        n.Heartbeat = _s.Heartbeat;
+        n.Tasks = _s.Tasks;
+        n.FollowUps = _s.FollowUps;
+        n.Routines = _s.Routines;
+        n.Problems = _s.Problems;
+        n.Recap = _s.Recap;
+        n.IncludeDetails = _s.IncludeDetails;
+        await Settings.SaveAsync(settings);
+    }
 
     private async Task Test()
     {

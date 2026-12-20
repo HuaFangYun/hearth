@@ -17,7 +17,7 @@
             <MudSelectItem Value="@c.Id">@c.Label</MudSelectItem>
         }
     </MudSelect>
-    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Test" Disabled="@_testing">🔊 Test</MudButton>
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Test" Disabled="@_testing"><Icon Name="volume-2" Size="16" /> Test</MudButton>
 </div>
 <span class="muted small">@(_note ?? (Server ? "From the text-to-speech server in Settings → Voice." : "From this device's voices; with a text-to-speech server in Settings → Voice (such as Natural voices), its voices are listed instead."))</span>
 @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }

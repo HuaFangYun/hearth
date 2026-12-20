@@ -30,7 +30,7 @@ public static class ReplyFiles
             {
                 switch (tc.Name)
                 {
-                    case "write_file":
+                    case "write_file" or "make_document" or "edit_document":
                         var path = Workspace.Resolve(workspaceDirectory, args.Str("path"));
                         if (File.Exists(path) && new FileInfo(path).Length is > 0 and <= MaxBytes)
                             file = new OutFile(Path.GetFileName(path), Mime(path), await File.ReadAllBytesAsync(path, ct));
@@ -77,6 +77,7 @@ public static class ReplyFiles
         ".pdf" => "application/pdf",
         ".docx" => DocxMime,
         ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ".png" => "image/png",
         ".jpg" or ".jpeg" => "image/jpeg",
         _ => "application/octet-stream",

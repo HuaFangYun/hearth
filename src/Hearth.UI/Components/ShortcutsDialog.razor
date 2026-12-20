@@ -1,5 +1,7 @@
 @* The keyboard shortcuts list. Opens with Ctrl+/ (⌘/ on a Mac) or from Settings → Keyboard shortcuts (hearth.js).
    A native dialog: Esc or a click outside closes it. *@
+@inherits StatefulComponent
+@inject IDesktopShell Shell
 <dialog id="shortcuts" class="shortcuts" aria-labelledby="shortcuts-title" closedby="any">
     <form method="dialog">
         <div class="shortcuts-head">
@@ -19,6 +21,18 @@
                     <dd>@what</dd>
                 </div>
             }
+            @if (Shell.Available && State.Settings.Desktop is { AskAboutScreen: true } desktop)
+            {
+                <div class="shortcut">
+                    <dt>
+                        @foreach (var k in desktop.Shortcut.Split('+'))
+                        {
+                            <kbd>@k</kbd>
+                        }
+                    </dt>
+                    <dd>Ask about your screen, from any app</dd>
+                </div>
+            }
         </dl>
         <p class="muted small">On a Mac, use ⌘ instead of Ctrl.</p>
     </form>
@@ -27,7 +41,7 @@
 @code {
     private static readonly (string[] keys, string what)[] Keys =
     [
-        (["Ctrl", "K"], "Search chats"),
+        (["Ctrl", "K"], "Search everything"),
         (["Ctrl", "Shift", "O"], "New chat"),
         (["Ctrl", "Shift", "S"], "Show or hide the side panel"),
         (["/"], "Type a message (when you're not typing somewhere else)"),

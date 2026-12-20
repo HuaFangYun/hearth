@@ -83,6 +83,27 @@ public sealed class AgentHub : IAsyncDisposable
     }
 
     private bool _statusAvailable;
+    private int _refreshing;
+
+    /// <summary>
+    /// What's installed, from file checks only, so it's quick enough for every reply (asking each agent for its
+    /// version can take seconds). Versions come from the last full check, which is redone in the background.
+    /// </summary>
+    public IReadOnlyList<AgentStatus> Installed()
+    {
+        var available = Available;
+        if (_status is { } known && _statusAvailable == available && DateTime.UtcNow - _statusAt < TimeSpan.FromMinutes(10)) return known;
+        if (Interlocked.Exchange(ref _refreshing, 1) == 0)
+            _ = Task.Run(async () =>
+            {
+                try { await StatusAsync(refresh: true); }
+                catch { /* the Agents page shows problems */ }
+                finally { Volatile.Write(ref _refreshing, 0); }
+            });
+        var last = _status;
+        return AgentCatalog.All.Select(def => new AgentStatus(def, available ? Find(def) : null,
+            last?.FirstOrDefault(s => s.Def.Id == def.Id)?.Version)).ToList();
+    }
 
     private string? Find(AgentDef def) => Locator is { } l ? l(def) : AgentCatalog.Locate(def.Command);
 
@@ -247,6 +268,9 @@ public sealed class AgentHub : IAsyncDisposable
     // ------------------------------------------------------------------ runs
 
     public async Task<AgentRun?> GetAsync(string id) => _live.TryGetValue(id, out var r) ? r : await _store.GetAsync(id);
+
+    /// <summary>Runs working now or waiting on you (for "Running now" in the top bar).</summary>
+    public IReadOnlyList<AgentRun> Working => _live.Values.Where(r => r.Active).ToList();
 
     public async Task<List<AgentRun>> RecentAsync(int max = 30)
     {

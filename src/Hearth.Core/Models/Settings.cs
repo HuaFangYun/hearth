@@ -24,7 +24,7 @@ public sealed class ProviderProfile
     public decimal? InputPricePerMillion { get; set; }
     public decimal? OutputPricePerMillion { get; set; }
     /// <summary>The models' context window in tokens (null = a default for the kind of server); long chats are
-    /// summarised to fit.</summary>
+    /// summarized to fit.</summary>
     public int? ContextTokens { get; set; }
     /// <summary>More API keys for the same server: calls take turns and move on when one is rate-limited
     /// (encrypted at rest).</summary>
@@ -65,6 +65,8 @@ public sealed class AppSettings
     /// <summary>Permission overrides keyed "area.read"/"area.write" (see PermissionCatalog).</summary>
     public Dictionary<string, PermissionLevel> Permissions { get; set; } = [];
     public bool AutoTitle { get; set; } = true;
+    /// <summary>After a reply, the model guesses your next message; it shows in the empty message box and Tab takes it.</summary>
+    public bool SuggestNextMessage { get; set; } = true;
     /// <summary>How the sidebar groups chats: "time", "person", "topic" or "project".</summary>
     public string ChatGroupBy { get; set; } = "time";
 
@@ -82,6 +84,12 @@ public sealed class AppSettings
     public Services.BackupSettings Backup { get; set; } = new();
     /// <summary>First-run setup finished (or skipped because Hearth was already in use).</summary>
     public bool SetupDone { get; set; }
+    /// <summary>The "Get started" checklist on the Inbox was closed.</summary>
+    public bool GetStartedHidden { get; set; }
+    /// <summary>A marking banner across the top of the app and on exports (for example CUI).</summary>
+    public MarkingSettings Marking { get; set; } = new();
+    /// <summary>Text size, line spacing, font and link underlines, for easier reading (Settings → Appearance).</summary>
+    public ReadingSettings Reading { get; set; } = new();
     /// <summary>Bots act on clear next steps without asking, schedule their own follow-ups and hand big jobs to tasks.</summary>
     public bool TakeInitiative { get; set; } = true;
     /// <summary>Other computers bots may run commands on over SSH.</summary>
@@ -92,6 +100,8 @@ public sealed class AppSettings
     public ObsidianSettings Obsidian { get; set; } = new();
     public MeetingSettings Meetings { get; set; } = new();
     public OutlookMailSettings OutlookMail { get; set; } = new();
+    public DesktopAppSettings Desktop { get; set; } = new();
+    public Services.UpdateSettings Updates { get; set; } = new();
     public ModelRoutingSettings ModelRouting { get; set; } = new();
     /// <summary>"Always allow": bot id (or "hearth") → tools that bot may run without asking, chosen on approval cards.</summary>
     public Dictionary<string, List<string>> AlwaysAllow { get; set; } = [];
@@ -114,7 +124,7 @@ public sealed class AppSettings
     public TeamworkSettings Teamwork { get; set; } = new();
     public ComputerSettings Computer { get; set; } = new();
     public GoogleSettings Google { get; set; } = new();
-    /// <summary>How the app looks: light/dark mode, colour theme and accent.</summary>
+    /// <summary>How the app looks: light/dark mode, color theme and accent.</summary>
     public ThemeSettings Theme { get; set; } = new();
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -127,18 +137,71 @@ public sealed class AppSettings
         bot?.ProviderId is { } id && Providers.FirstOrDefault(p => p.Id == id) is { } own ? own : ActiveProvider;
 }
 
+/// <summary>
+/// A marking shown in a banner across the top of every page and at the top of exported chats. HEARTH_MARKING (and
+/// HEARTH_MARKING_COLOR) set by IT take its place and can't be changed in the app.
+/// </summary>
+public sealed class MarkingSettings
+{
+    /// <summary>The banner text, for example CUI. Empty: no banner.</summary>
+    public string Text { get; set; } = "";
+    /// <summary>green, purple, blue, red, orange or yellow.</summary>
+    public string Color { get; set; } = "green";
+
+    public static readonly string[] Colors = ["green", "purple", "blue", "red", "orange", "yellow"];
+
+    /// <summary>The marking in force: IT's from the environment if set, else this one. Null when there's none.</summary>
+    public (string Text, string Color, bool SetByIt)? Effective()
+    {
+        var it = Environment.GetEnvironmentVariable("HEARTH_MARKING");
+        if (!string.IsNullOrWhiteSpace(it))
+        {
+            var color = Environment.GetEnvironmentVariable("HEARTH_MARKING_COLOR")?.Trim().ToLowerInvariant();
+            return (it.Trim(), Colors.Contains(color) ? color! : "green", true);
+        }
+        return string.IsNullOrWhiteSpace(Text) ? null : (Text.Trim(), Colors.Contains(Color) ? Color : "green", false);
+    }
+}
+
+/// <summary>Settings → Appearance → Text and reading. Applies on every device, like the theme.</summary>
+public sealed class ReadingSettings
+{
+    /// <summary>The sizes offered, in percent of the standard size.</summary>
+    public static readonly int[] Sizes = [90, 100, 112, 125, 150];
+    /// <summary>Text size in percent of the standard size (80–200).</summary>
+    public int TextSize { get; set; } = 100;
+    /// <summary>"normal", or "roomy" for more space between lines and paragraphs.</summary>
+    public string Spacing { get; set; } = "normal";
+    /// <summary>"standard", "legible" (wider letters that are hard to mix up) or "serif".</summary>
+    public string Font { get; set; } = "standard";
+    /// <summary>Underline links in text, so they don't stand out by color alone.</summary>
+    public bool UnderlineLinks { get; set; }
+
+    public int Size => Math.Clamp(TextSize, 80, 200);
+    public bool IsDefault => Size == 100 && Spacing != "roomy" && Font is not ("legible" or "serif") && !UnderlineLinks;
+    /// <summary>What the page script applies (see hearth.js).</summary>
+    public object ForJs() => new
+    {
+        size = Size,
+        spacing = Spacing == "roomy" ? "roomy" : "normal",
+        font = Font is "legible" or "serif" ? Font : "standard",
+        underline = UnderlineLinks,
+    };
+    public string Key => $"{Size}|{Spacing}|{Font}|{UnderlineLinks}";
+}
+
 public sealed class ThemeSettings
 {
     /// <summary>"system" (follow the device), "light" or "dark".</summary>
     public string Mode { get; set; } = "system";
     /// <summary>
-    /// Colour theme id (see ThemeCatalog in Hearth.UI): "hearth" is the default, following the flame icon; "custom" uses
+    /// Color theme id (see ThemeCatalog in Hearth.UI): "hearth" is the default, following the flame icon; "custom" uses
     /// <see cref="CustomDark"/> and <see cref="CustomLight"/>.
     /// </summary>
     public string Palette { get; set; } = "hearth";
-    /// <summary>Optional custom accent colour (#rrggbb) used instead of the theme's own.</summary>
+    /// <summary>Optional custom accent color (#rrggbb) used instead of the theme's own.</summary>
     public string? Accent { get; set; }
-    /// <summary>The person's own theme in dark mode: CSS colour variable (e.g. "--bg") → #rrggbb.</summary>
+    /// <summary>The person's own theme in dark mode: CSS color variable (e.g. "--bg") → #rrggbb.</summary>
     public Dictionary<string, string> CustomDark { get; set; } = [];
     /// <summary>The person's own theme in light mode.</summary>
     public Dictionary<string, string> CustomLight { get; set; } = [];
@@ -370,6 +433,28 @@ public sealed class OutlookMailSettings
     /// local network, and not to chat apps (<see cref="Services.Mail.OutlookPrivacy"/>).
     /// </summary>
     public bool LocalModelsOnly { get; set; } = true;
+}
+
+/// <summary>The desktop app on Windows: its icon by the clock, and asking about part of the screen.</summary>
+public sealed class DesktopAppSettings
+{
+    /// <summary>H for Hearth. (Not Alt+Q: that's the search box in Office.)</summary>
+    public const string DefaultShortcut = "Alt+Shift+H";
+
+    /// <summary>Closing the window leaves Hearth running behind its icon, so routines and replies carry on.</summary>
+    public bool KeepRunning { get; set; } = true;
+    /// <summary>The "still running" message was shown once.</summary>
+    public bool KeepRunningExplained { get; set; }
+    /// <summary>While the window is closed or behind other apps: approvals, problems, tasks and follow-ups by the clock.</summary>
+    public bool Alerts { get; set; } = true;
+    /// <summary>The shortcut to ask about part of the screen is on.</summary>
+    public bool AskAboutScreen { get; set; } = true;
+    public string Shortcut { get; set; } = DefaultShortcut;
+    /// <summary>
+    /// Chats with a picture of the screen go only to models on this computer or the local network, since anything could
+    /// be in view (<see cref="Services.Mail.OutlookPrivacy"/>).
+    /// </summary>
+    public bool ScreenToLocalModelsOnly { get; set; } = true;
 }
 
 public sealed class ObsidianSettings

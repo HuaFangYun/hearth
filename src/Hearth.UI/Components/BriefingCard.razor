@@ -6,6 +6,7 @@
 @inject SettingsStore SettingsStore
 
 <MudPaper Class="card" Elevation="0">
+    <AutoSave For="_b" Save="Save" />
     <h3>Morning brief</h3>
     <p class="muted small">Every morning a bot checks your calendar, email, tasks, new job openings, news and weather and sends you one short brief: in its chat, and in Telegram or phone notifications if you've set those up.</p>
     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Enabled" Class="check" Label="Send me a morning brief" />
@@ -15,50 +16,55 @@
                 <MudSelectItem Value="@("weekdays")">Weekdays</MudSelectItem>
                 <MudSelectItem Value="@("daily")">Every day</MudSelectItem>
             </MudSelect>
-        <MudSelect Class="grow" Label="Written by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_botId">
+        <MudSelect Class="grow" Label="Written by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="BotId">
                 <MudSelectItem Value="@("")">@(_default is null ? "(add a bot first)" : $"{_default.Emoji} {_default.Name} (default)")</MudSelectItem>
                 @foreach (var b in State.Bots) { <MudSelectItem Value="@(b.Id)">@b.Emoji @b.Name</MudSelectItem> }
             </MudSelect>
     </div>
 
     <div class="brief-parts">
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Calendar" Class="check" Label="📅 Today's calendar" />
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Email" Class="check" Label="📧 Email that needs you" />
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Tasks" Class="check" Label="✅ Tasks due and follow-ups" />
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Jobs" Class="check" Label="💼 New job openings" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Calendar" Class="check" Label="Today's calendar" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Email" Class="check" Label="Email that needs you" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Tasks" Class="check" Label="Tasks due and follow-ups" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Jobs" Class="check" Label="New job openings" />
         @if (_b.Jobs)
         {
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_b.JobCriteria" Placeholder="e.g. Director/VP of Engineering, robotics or manufacturing, Phoenix or remote, $150k+" />
         }
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.News" Class="check" Label="📰 News on topics" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.News" Class="check" Label="News on topics" />
         @if (_b.News) { <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_b.NewsTopics" Placeholder="e.g. robotics, renewable energy, AI chips" /> }
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Weather" Class="check" Label="🌤️ Weather" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Weather" Class="check" Label="Weather" />
         @if (_b.Weather) { <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_b.Location" Placeholder="City, e.g. Phoenix" /> }
-        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Learned" Class="check" Label="🧠 What Hearth learned since the last brief" />
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_b.Learned" Class="check" Label="What Hearth learned since the last brief" />
         <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_b.Extra" Placeholder="e.g. a motivational line, or my Globex Labs application status" Label="Anything else" />
     </div>
     @if (Missing.Count > 0)
     {
-        <p class="muted small">⚠ @(Writer?.Name ?? "The bot") needs these abilities for the parts you picked: @string.Join(", ", Missing) (Bots → @(Writer?.Name) → Abilities).</p>
+        <p class="muted small"><Icon Name="circle-alert" Size="14" /> @(Writer?.Name ?? "The bot") needs these abilities for the parts you picked: @string.Join(", ", Missing) (Bots → @(Writer?.Name) → Abilities).</p>
     }
 
     <div class="row end">
-        @if (_message is not null) { <span class="muted small grow">@_message</span> }
-        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RunNow" Disabled="@(_running || !_b.Enabled)">@(_running ? "Writing…" : "▶ Send one now")</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+        @if (Problem is { } problem) { <span class="tiny-error grow">@problem</span> }
+        else if (_message is not null) { <span class="muted small grow">@_message</span> }
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RunNow" Disabled="@(_running || !_b.Enabled)" StartIcon="@Icon.Mud("play")">@(_running ? "Writing…" : "Send one now")</MudButton>
     </div>
 </MudPaper>
 
 @code {
     private BriefingSettings _b = new();
-    private string _botId = "";
     private Bot? _default;
     private bool _running;
     private string? _message;
+    private readonly SemaphoreSlim _saving = new(1, 1);
 
     private string Days { get => _b.WeekdaysOnly ? "weekdays" : "daily"; set => _b.WeekdaysOnly = value == "weekdays"; }
 
-    private Bot? Writer => State.Bots.FirstOrDefault(b => b.Id == _botId) ?? _default;
+    /// <summary>The chosen bot ("" = the default).</summary>
+    private string BotId { get => _b.BotId ?? ""; set => _b.BotId = string.IsNullOrEmpty(value) ? null : value; }
+
+    private Bot? Writer => State.Bots.FirstOrDefault(b => b.Id == _b.BotId) ?? _default;
+
+    private string? Problem => _b.Enabled && Writer is null ? "Add a bot first: the brief is written by one of your bots." : null;
 
     /// <summary>Abilities the chosen bot is missing for the picked parts.</summary>
     private List<string> Missing
@@ -78,33 +84,39 @@
     protected override async Task OnInitializedAsync()
     {
         var s = await SettingsStore.GetAsync();
-        _b = System.Text.Json.JsonSerializer.Deserialize<BriefingSettings>(System.Text.Json.JsonSerializer.Serialize(s.Briefing))!;
-        _botId = _b.BotId ?? "";
+        _b = Copy(s.Briefing);
         _default = await Briefing.BotAsync(new BriefingSettings());
     }
 
+    private static BriefingSettings Copy(BriefingSettings b) =>
+        System.Text.Json.JsonSerializer.Deserialize<BriefingSettings>(System.Text.Json.JsonSerializer.Serialize(b))!;
+
+    /// <summary>Saves the choices and keeps the brief's routine on the chosen bot in step (AutoSave calls it).</summary>
     private async Task Save()
     {
-        _message = null;
+        // One at a time: two saves at once could each add a routine.
+        await _saving.WaitAsync();
         try
         {
-            _b.BotId = string.IsNullOrEmpty(_botId) ? null : _botId;
-            await Briefing.ApplyAsync(_b);
-            _message = _b.Enabled ? $"Saved: {(_b.WeekdaysOnly ? "weekdays" : "every day")} at {_b.Time} from {Writer?.Name}." : "Morning brief is off.";
+            // A copy, so the stored settings never share this card's object.
+            var b = Copy(_b);
+            await Briefing.ApplyAsync(b);
+            _b.RoutineId = b.RoutineId; // the next save updates this routine instead of adding another
         }
-        catch (Exception ex) { _message = ex.Message; }
+        finally { _saving.Release(); }
     }
 
     private async Task RunNow()
     {
-        await Save();
-        if (_b.RoutineId is null || Writer is not { } bot) return;
-        var saved = await Bots.GetAsync(bot.Id);
-        var routine = saved?.Routines.FirstOrDefault(r => r.Id == _b.RoutineId);
-        if (saved is null || routine is null) return;
+        _message = null;
         _running = true;
         try
         {
+            await Save(); // what's on screen, even if it hasn't saved yet
+            if (_b.RoutineId is null || Writer is not { } bot) return;
+            var saved = await Bots.GetAsync(bot.Id);
+            var routine = saved?.Routines.FirstOrDefault(r => r.Id == _b.RoutineId);
+            if (saved is null || routine is null) return;
             var result = await Routines.RunAsync(saved, routine, null, CancellationToken.None);
             _message = result == "Done." ? $"Done: it's in {bot.Name}'s chat." : result;
         }

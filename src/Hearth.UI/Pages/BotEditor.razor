@@ -21,18 +21,24 @@
 @inject DocumentStore Documents
 @inject LinkedFolders LinkedFolders
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     @if (_bot is not null) { <BotAvatar Bot="_bot" /> }
     <h2 class="topbar-title">@(_isNew ? "New bot" : _bot?.Name)</h2>
     <span class="spacer"></span>
-    @if (_saved) { <span class="ok-text"><Icon Name="check" Size="16" /> Saved</span> }
-    @if (!_isNew) { <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@($"bot/{Id}")">Chat</MudButton> }
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
-</header>
+    @if (_isNew)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Create bot</MudButton>
+    }
+    else
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"bot/{Id}")" StartIcon="@Icon.Mud("message-circle")">Chat</MudButton>
+    }
+</PageBar>
 
 @if (_bot is not null)
 {
+@* A bot that exists saves itself; a new one is created with Create bot. *@
+<AutoSave For="_bot" Save="AutoSaveAsync" Enabled="!_isNew" />
 <div class="settings">
     @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
     <TabBar Label="Bot settings" Tabs="@(Tabs().Select(t => new TabBar.Item(t.id, t.label, t.icon, t.badge)).ToList())" @bind-Value="_tab" />
@@ -40,11 +46,23 @@
     @if (_tab == "profile")
     {
     <MudPaper Class="card" Elevation="0">
-        <h3>Identity</h3>
+        <h3>Who it is</h3>
+        <div class="row">
+            <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_bot.Name" Placeholder="e.g. Researcher" Label="Name" AutoFocus="_isNew" />
+            <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_bot.Title" Placeholder="e.g. Research & fact-checking" Label="Title / role" />
+        </div>
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="7" @bind-Value="_bot.Instructions" Placeholder="What this bot does, how it works, its tone, what it should never do…" Label="What it does (instructions)" />
+        <div class="picture-row">
+            <BotAvatar Bot="_bot" Size="lg" />
+            <span class="grow-text">Picture<small>Shown in chats and the side panel. Chat apps (Telegram, Discord…) show the emoji.</small></span>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="() => _picking = !_picking" aria-expanded="@(_picking ? "true" : "false")">@(_picking ? "Done" : "Change picture")</MudButton>
+        </div>
+        @if (_picking)
+        {
+        <div class="picture-picker">
         <div class="row">
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_bot.Emoji" Style="width:4.5rem;text-align:center;font-size:1.3rem" MaxLength="8" Label="Emoji" />
-            <label>Colour <input type="color" @bind="_bot.Color" style="width:4rem;padding:.2rem" /></label>
-            <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_bot.Name" Placeholder="e.g. Researcher" Label="Name" />
+            <label>Color <input type="color" @bind="_bot.Color" style="width:4rem;padding:.2rem" /></label>
         </div>
         <div class="avatar-picker">
             <div class="avatar-preview" title="How it looks, and how it moves while thinking">
@@ -74,9 +92,9 @@
                 <InputFile OnChange="OnAvatarPicked" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none" /></label>
         </div>
         @if (_avatarError is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_avatarError</MudAlert> }
-        <p class="muted small">Pick a symbol, a character, the emoji, or upload your own picture. Chat apps (Telegram, Discord…) show the emoji.</p>
-        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_bot.Title" Placeholder="e.g. Research & fact-checking" Label="Title / role" />
-        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="7" @bind-Value="_bot.Instructions" Placeholder="What this bot does, how it works, its tone, what it should never do…" Label="Instructions" />
+        <p class="muted small">Pick a symbol, a character, the emoji, or upload your own picture.</p>
+        </div>
+        }
         <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_bot.IsCoordinator" Class="check" Label='Coordinator ("chief of staff"): routes work to the other bots and combines their results' />
     </MudPaper>
 
@@ -322,7 +340,7 @@
                 Starting a recording asks you first (change that under Permissions → Meeting recording). Where notes are saved, the
                 microphone and keeping the audio are set in <a href="settings?tab=notes">Settings → Notes and meetings</a>.
             </p>
-            @if (_recordProblem is { } recordProblem) { <span class="muted small">⚠ @recordProblem</span> }
+            @if (_recordProblem is { } recordProblem) { <span class="muted small"><Icon Name="circle-alert" Size="14" /> @recordProblem</span> }
         </MudPaper>
     }
 
@@ -341,7 +359,7 @@
             @if (!_isNew && Computer.Status.Available)
             {
                 <div class="row">
-                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="SignInBrowser" Disabled="@_busy">🔑 Open @(_bot.Abilities.BrowserProfile == BrowserProfile.Own ? "its" : "the shared") browser to sign in</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="SignInBrowser" Disabled="@_busy"><Icon Name="key" Size="16" /> Open @(_bot.Abilities.BrowserProfile == BrowserProfile.Own ? "its" : "the shared") browser to sign in</MudButton>
                     @if (_bot.Abilities.BrowserProfile == BrowserProfile.Own)
                     {
                         <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="ResetBrowser" Disabled="@_busy" title="Deletes this bot's cookies and sign-ins">Reset its browser</MudButton>
@@ -370,7 +388,7 @@
             </div>
             @if (_bot.Abilities.Desktop == DesktopTarget.Sandbox)
             {
-                @if (_isNew) { <span class="muted small">Save the bot first; its desktop starts the first time it's used.</span> }
+                @if (_isNew) { <span class="muted small">Create the bot first; its desktop starts the first time it's used.</span> }
                 else { <SandboxView BotId="@_bot.Id" /> }
             }
         </MudPaper>
@@ -410,8 +428,8 @@
                         {
                             <span class="grow">@mem.Text</span>
                             <span class="muted small">@mem.CreatedAt.ToString("MMM d")</span>
-                            <MudIconButton Size="Size.Small" title="Edit" OnClick="() => { _editingMemory = mem.Id; _editMemoryText = mem.Text; }">✎</MudIconButton>
-                            <MudIconButton Size="Size.Small" title="Forget" OnClick="() => DeleteMemory(mem.Id)">🗑</MudIconButton>
+                            <MudIconButton Size="Size.Small" title="Edit" aria-label="Edit" OnClick="() => { _editingMemory = mem.Id; _editMemoryText = mem.Text; }"><Icon Name="pencil" Size="16" /></MudIconButton>
+                            <MudIconButton Size="Size.Small" title="Forget" aria-label="Forget" OnClick="() => DeleteMemory(mem.Id)"><Icon Name="trash-2" Size="16" /></MudIconButton>
                         }
                     </div>
                 }
@@ -477,7 +495,7 @@
                     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="routine.Enabled" Class="check" Label="On" />
                     <MudSwitch T="bool" Color="Color.Primary" @bind-Value="routine.NotifyChannels" title="Also send results to linked Telegram/Discord/Slack chats that have routine notifications on" Class="check" Label="Send to chat apps" />
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Name" Placeholder="Name, e.g. Morning briefing" />
-                    <MudIconButton Size="Size.Small" title="Remove" OnClick="() => _bot.Routines.Remove(routine)">🗑</MudIconButton>
+                    <MudIconButton Size="Size.Small" title="Remove" aria-label="Remove" OnClick="() => _bot.Routines.Remove(routine)"><Icon Name="trash-2" Size="16" /></MudIconButton>
                 </div>
                 <TriggerFields Routine="routine" IsNew="_isNew" PollState="@(_states.GetValueOrDefault(routine.Id))" />
                 <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" @bind-Value="routine.Prompt" Placeholder="@PromptHint(routine)" />
@@ -523,7 +541,7 @@
                 <div class="row">
                     <span class="muted small grow">@(routine.LastRun is { } lr ? $"Last run {lr:MMM d, h:mm tt}" : "Never run")</span>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_isNew || _runningRoutine is not null)" OnClick="() => RunNow(routine)">
-                        @(_runningRoutine == routine.Id ? "Running…" : routine.Polls ? "▶ Check now" : "▶ Test run")
+                        @if (_runningRoutine == routine.Id) { <text>Running…</text> } else { <text><Icon Name="play" Size="16" /> @(routine.Polls ? "Check now" : "Test run")</text> }
                     </MudButton>
                 </div>
                 @if (_runResult.TryGetValue(routine.Id, out var rr)) { <span class="muted small">@rr</span> }
@@ -567,7 +585,7 @@
     {
         yield return ("profile", "Profile", "user", null);
         var on = _bot is null ? 0 : AbilityList().Count(a => a.Get());
-        yield return ("abilities", "Abilities", "wrench", on.ToString());
+        yield return ("abilities", $"Abilities ({on} on)", "wrench", null); // in the label: a badge cuts the words off
         yield return ("memory", "Memory", "brain", null);
         var routines = _bot?.Routines.Count ?? 0;
         yield return ("routines", "Routines", "clock", routines > 0 ? routines.ToString() : null);
@@ -580,7 +598,6 @@
 
     private Bot? _bot;
     private bool _isNew;
-    private bool _saved;
     private bool _confirmDelete;
     private string? _error;
     private string? _runningRoutine;
@@ -749,14 +766,19 @@
         try
         {
             await Store.SaveAsync(_bot);
-            if (_isNew) { Nav.NavigateTo($"bots/{_bot.Id}"); return; }
-            _saved = true;
-            StateHasChanged();
-            await Task.Delay(1800);
-            _saved = false;
+            if (_isNew) Nav.NavigateTo($"bots/{_bot.Id}");
         }
         catch (Exception ex) { _error = ex.Message; }
     }
+
+    /// <summary>AutoSave's save: a problem (no name, two versions with one name…) shows on the page and in the top bar.</summary>
+    private async Task AutoSaveAsync()
+    {
+        await Save();
+        if (_error is not null) throw new InvalidOperationException(_error);
+    }
+
+    private bool _picking;
 
     private readonly Dictionary<string, TriggerState> _states = [];
     private readonly Dictionary<string, string> _runResult = [];
@@ -852,7 +874,7 @@
             _microsoftConnected ? null : "Connect Microsoft on the Connections page", "connections");
         yield return new("mail", "Outlook on this PC", "Search and read your email and calendar from Outlook (classic) on this computer (read-only)",
             () => a.OutlookClassic, v => a.OutlookClassic = v,
-            _outlookProblem ?? (s.OutlookMail.Enabled ? null : "Turn on Outlook on this PC under Connections → Microsoft"), "connections?tab=microsoft");
+            _outlookProblem ?? (s.OutlookMail.Enabled ? null : "Turn on Outlook on this PC under Settings → Microsoft 365 and Outlook"), "connections?tab=microsoft");
         yield return new("book-open", "Obsidian",
             s.Obsidian.EveryBot && !string.IsNullOrWhiteSpace(s.Obsidian.VaultPath)
                 ? "Every bot already has the team vault; switch on to give it a vault of its own"

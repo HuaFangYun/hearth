@@ -40,7 +40,7 @@ public sealed class ChatService(
     /// <summary>Entry point from the chat UI: replies to the last user message in any kind of conversation.</summary>
     public async Task GenerateAsync(Conversation conv, SendOptions opts, Func<Task> onUpdate, CancellationToken ct)
     {
-        // A chat with Outlook content stays on local models: planning, routing, titles and topics included.
+        // A chat with Outlook content or a picture of the screen stays on local models: planning, routing, titles and topics included.
         using var outlookPrivacy = Services.Mail.OutlookPrivacy.Enter(await settingsStore.GetAsync(), conv);
         try
         {
@@ -275,6 +275,8 @@ public sealed class ChatService(
         var settings = await settingsStore.GetAsync();
         if (!settings.Teamwork.Plan || !coordinator.Abilities.MessageBots || !opts.UseTools) return null;
         if (lastUser.Content.TrimStart().StartsWith('/')) return null;
+        // A question about the screen is quick, and the plan is made from the text alone, without the picture.
+        if (conv.HasScreenContent && lastUser.Images.Count > 0) return null;
         var team = (await bots.ListAsync()).Where(b => b.Id != coordinator.Id).ToList();
         if (team.Count == 0) return null;
         using var usageScope = UsageScope.Begin("Routing", coordinator.Id, conv.Id);
@@ -552,7 +554,11 @@ public sealed class ChatService(
 
         try
         {
-            var available = opts.UseTools ? (await tools.GetToolsAsync(settings, ct)).ToList() : [];
+            // Getting ready can be slow the first time (tools that look for apps, the memory model): shown in the reply's steps.
+            var prep = System.Diagnostics.Stopwatch.StartNew();
+            var slowTools = new List<(string provider, long ms)>();
+            var available = opts.UseTools ? (await tools.GetToolsAsync(settings, ct, slowTools)).ToList() : [];
+            Prep(reply, "Gathering tools" + (slowTools.Count == 0 ? "" : $" (slowest: {string.Join(", ", slowTools.OrderByDescending(s => s.ms).Take(2).Select(s => $"{s.provider} {s.ms} ms"))})"), prep);
             if (bot is not null)
             {
                 available = bot.ToolMode switch
@@ -612,7 +618,9 @@ public sealed class ChatService(
                 }
             }
 
+            prep.Restart();
             var system = await BuildSystemPromptAsync(conv, bot, members, allBots, settings, byName, opts, unattended, codeSession);
+            Prep(reply, "Writing instructions", prep);
             if (extraInstruction is not null) system.AppendLine().AppendLine().AppendLine("RIGHT NOW: " + extraInstruction);
 
             if (opts.DeepSearch && !byName.ContainsKey("web_search") && !string.IsNullOrWhiteSpace(settings.SearxngUrl))
@@ -659,15 +667,20 @@ public sealed class ChatService(
             // Long-running tasks pass a window so their history doesn't outgrow the model's context.
             var window = historyWindow is > 0 && history.Count > historyWindow ? history.TakeLast(historyWindow.Value).ToList() : history;
             // Fit the model's context window: tool schemas and the system prompt first, then as much history as fits
-            // (summarising the oldest part of long chats).
+            // (summarizing the oldest part of long chats).
             var budget = ContextWindow.BudgetFor(server, settings);
             var toolTokens = offered.Sum(t => ContextWindow.Tokens(t.Name + t.Description + t.Parameters.ToJsonString()) + 10);
             var historyRoom = budget - toolTokens - ContextWindow.Tokens(system.ToString());
+            prep.Restart();
             baseMessages.AddRange(await FitHistoryAsync(conv, window, bot, allBots, skills, client, model, historyRoom, reply, onUpdate, ct));
+            Prep(reply, "Fitting the chat", prep);
+            prep.Restart();
             // Long-term memories that match this message ride along with it rather than in the system prompt, so the
             // start of the prompt stays the same from message to message (local servers reuse it).
-            if (settings.MemoryEnabled && baseMessages.FindLastIndex(m => m.Role == "user") is var ask and >= 0
-                && await RelevantMemoriesAsync(bot, lastUser.Content, Math.Max(5, bot?.Memory.MaxInPrompt ?? 60)) is { Count: > 0 } recalled)
+            var ask = baseMessages.FindLastIndex(m => m.Role == "user");
+            var recalled = settings.MemoryEnabled && ask >= 0 ? await RelevantMemoriesAsync(bot, lastUser.Content, Math.Max(5, bot?.Memory.MaxInPrompt ?? 60)) : [];
+            Prep(reply, "Recalling memories", prep);
+            if (recalled.Count > 0)
             {
                 recalledMemories = recalled;
                 var m = baseMessages[ask];
@@ -795,6 +808,7 @@ public sealed class ChatService(
                     if (chunk.Stats is not null) reply.Stats = roundStats = chunk.Stats;
                     if (chunk.ToolCalls is not null) calls.AddRange(chunk.ToolCalls);
                     if (chunk.Notice is not null) reply.Notice = chunk.Notice;
+                    if (chunk.Model is not null) reply.Model = chunk.Model;
                     if (chunk.Notice?.StartsWith(CutOffPrefix) == true) cutOff = true;
                     if (chunk.ProviderState is not null) providerState = chunk.ProviderState;
                     reply.Content = StripSelfPrefix(content.ToString(), bot).Trim();
@@ -921,7 +935,7 @@ public sealed class ChatService(
             foreach (var tc in reply.ToolCalls.Where(t => t.Status is ToolCallStatus.Running or ToolCallStatus.AwaitingApproval or ToolCallStatus.Pending))
             {
                 tc.Status = ToolCallStatus.Error;
-                tc.Result = "Cancelled.";
+                tc.Result = "Canceled.";
             }
             if (reply.Content.Length == 0) reply.Content = "_(stopped)_";
         }
@@ -939,19 +953,17 @@ public sealed class ChatService(
             if (reply.Error is null && reply.Content.Length > 0 && !reply.Ack)
                 try { reply.Used = await loop.UsedAsync(bot, settings, reply, recalledMemories); }
                 catch { /* a nicety */ }
-            var failed = reply.Error is not null && reply.Content.Length == 0 && reply.ToolCalls.Count == 0;
-            if (failed) conv.Messages.Remove(reply);
+            // A failed reply is saved with its error, so the explanation is still there later (it isn't sent to models).
             await store.SaveAsync(conv);
-            if (failed) conv.Messages.Add(reply); // show the error, but don't persist it
             await onUpdate();
             _ = usage.RecordReplyAsync(new ReplyRecord(DateTimeOffset.Now, settings.ProviderFor(routedBot).Name, model, bot?.Id, conv.Id,
                 UsageScope.Active?.Source ?? "Chat", replyTimer.ElapsedMilliseconds, firstWordsMs, reply.Trace.Count(t => t.Kind == "model" && !t.Name.StartsWith("check: ") && !t.Name.StartsWith("revise: ")),
                 reply.ToolCalls.Count, checkRan, reply.Checked is not null, reply.Error is not null));
         }
 
-        // Nothing is learned automatically from a chat with Outlook content: memories, people notes and skills reach
-        // every bot and model.
-        if (conv.HasOutlookContent && settings.OutlookMail.LocalModelsOnly) learn = false;
+        // Nothing is learned automatically from a chat with Outlook content or a picture of the screen: memories, people
+        // notes and skills reach every bot and model.
+        if (Services.Mail.OutlookPrivacy.KeepsLocal(settings, conv)) learn = false;
         // Nor from a temporary chat: it's meant to leave nothing behind.
         if (conv.Temporary) learn = false;
         // Helpers count too: delegated bots often do the real multi-step work.
@@ -1413,6 +1425,13 @@ public sealed class ChatService(
             tc.Result = problem;
             return;
         }
+        // A call that can't go ahead anyway isn't put to the user for approval.
+        if (tool is Tools.IPrecheck precheck && await precheck.PrecheckAsync(args, ctx) is { } refused)
+        {
+            tc.Status = ToolCallStatus.Error;
+            tc.Result = refused;
+            return;
+        }
 
         var held = ContentTrust.ShouldHold(tool, ctx) && !PermissionCatalog.IsBlocked(tool, ctx.Settings);
         if (held) tc.ApprovalReason = $"Asking because this conversation just read {ctx.TaintedBy}, which could contain hidden instructions.";
@@ -1420,10 +1439,22 @@ public sealed class ChatService(
         // "Always allow" (chosen on an earlier approval card) skips asking for this tool and this bot. Never for calls.
         var alwaysAllowed = AlwaysAllowable(tool.Name) && !PermissionCatalog.IsBlocked(tool, ctx.Settings)
             && ctx.Settings.AlwaysAllow.GetValueOrDefault(who)?.Contains(tool.Name) == true;
-        if (!alwaysAllowed && (held || PermissionCatalog.NeedsApproval(tool, ctx.Settings, ctx)))
+        var needsOk = !alwaysAllowed && (held || PermissionCatalog.NeedsApproval(tool, ctx.Settings, ctx));
+        // "Allow for this request" (chosen on an earlier card in this reply) skips asking until the reply ends. An OK given
+        // before the run read untrusted content doesn't cover a call held because of that content.
+        if (needsOk && !PermissionCatalog.IsBlocked(tool, ctx.Settings)
+            && ctx.AllowedThisRequest.TryGetValue(tool.Name, out var coversHeld) && (!held || coversHeld))
         {
+            needsOk = false;
+            await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Approval,
+                $"Allowed {tc.Name}", "Allowed earlier for this request, so it didn't ask again.", ctx.Bot?.Id, ctx.Conversation.Id, true));
+        }
+        if (needsOk)
+        {
+            var forRequest = false;
             if (AlwaysAllowable(tool.Name))
             {
+                tc.AllowForRequest = () => { forRequest = true; ctx.AllowedThisRequest[tool.Name] = held; };
                 tc.AlwaysAllowFor = ctx.Bot?.Name ?? "Hearth";
                 tc.AlwaysAllow = async () =>
                 {
@@ -1462,6 +1493,7 @@ public sealed class ChatService(
                 approvals.Cancel(pending.Id);
                 tc.Approval = null;
                 tc.AlwaysAllow = null;
+                tc.AllowForRequest = null;
                 tc.Status = ToolCallStatus.Denied;
                 tc.Result = $"The user didn't answer within {Waited(ctx.ApprovalWait!.Value)}, so this wasn't run. Continue without it, " +
                     "and say in your report what still needs their OK.";
@@ -1473,8 +1505,10 @@ public sealed class ChatService(
             catch (OperationCanceledException) { approvals.Cancel(pending.Id); throw; }
             tc.Approval = null;
             tc.AlwaysAllow = null;
+            tc.AllowForRequest = null;
             await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Approval,
-                $"{(approved ? "Allowed" : "Denied")} {tc.Name}", null, ctx.Bot?.Id, ctx.Conversation.Id, approved));
+                $"{(approved ? "Allowed" : "Denied")} {tc.Name}", approved && forRequest ? "For the rest of this request." : null,
+                ctx.Bot?.Id, ctx.Conversation.Id, approved));
             if (!approved)
             {
                 tc.Status = ToolCallStatus.Denied;
@@ -1638,7 +1672,7 @@ public sealed class ChatService(
     /// <summary>Replays a reply's tool rounds as assistant tool_calls + tool results.</summary>
     /// <summary>
     /// The chat history to send, within <paramref name="room"/> tokens. Only the last two replies keep their tool
-    /// steps. When it still doesn't fit, the oldest part is summarised (saved on the chat and extended later) and
+    /// steps. When it still doesn't fit, the oldest part is summarized (saved on the chat and extended later) and
     /// sent as a note instead of those messages.
     /// </summary>
     private async Task<List<LlmMessage>> FitHistoryAsync(Conversation conv, List<ChatMessage> window, Bot? bot, List<Bot> allBots,
@@ -1694,7 +1728,7 @@ public sealed class ChatService(
             conv.Messages.Insert(replyAt < 0 ? conv.Messages.Count : replyAt, new ChatMessage
             {
                 Role = ChatRole.Assistant,
-                Notice = $"This chat is long, so the earlier part ({older.Count} messages) was summarised to fit the model.",
+                Notice = $"This chat is long, so the earlier part ({older.Count} messages) was summarized to fit the model.",
             });
             await store.SaveAsync(conv);
             await onUpdate();
@@ -1872,7 +1906,7 @@ public sealed class ChatService(
         catch (OperationCanceledException)
         {
             tc.Status = ToolCallStatus.Error;
-            tc.Result = "Cancelled.";
+            tc.Result = "Canceled.";
         }
         reply.IsStreaming = false;
         if (conv.Title == "New chat") conv.Title = "🎨 " + (prompt.Length > 40 ? prompt[..40] + "…" : prompt);
@@ -2166,6 +2200,59 @@ public sealed class ChatService(
         finally { lock (_titling) _titling.Remove(conv.Id); }
     }
 
+    /// <summary>
+    /// What the user will most likely say next, from the last exchange: shown in the empty message box, where Tab takes
+    /// it. Null when nothing obvious comes to mind, or the model is busy or unreachable.
+    /// </summary>
+    public async Task<string?> SuggestNextAsync(Conversation conv, CancellationToken ct = default)
+    {
+        if (conv.Messages.LastOrDefault() is not { Role: ChatRole.Assistant, Error: null, Notice: null, IsStreaming: false } reply
+            || reply.Content.Trim().Length == 0) return null;
+        var question = conv.Messages.LastOrDefault(m => m.Role == ChatRole.User && m.Content.Trim().Length > 0)?.Content;
+        if (question is null) return null;
+        using var usageScope = UsageScope.Begin("Suggestions", reply.BotId, conv.Id);
+        var settings = await settingsStore.GetAsync();
+        using var privacy = Services.Mail.OutlookPrivacy.Enter(settings, conv);
+        try
+        {
+            var bot = reply.BotId is null ? null : await bots.GetAsync(reply.BotId);
+            var client = factory.CreateForBot(settings, bot);
+            var model = reply.Model ?? conv.Model;
+            if (model is null) return null;
+            var prompt = new List<LlmMessage>
+            {
+                LlmMessage.System("Guess the user's next message in this chat. Reply with ONLY that message, written as the user " +
+                                  "would type it: one short sentence (under 15 words), first person, no quotes. Prefer the natural " +
+                                  "next step: a follow-up question, a request to go on, or a choice the reply offered. If nothing " +
+                                  "obvious comes to mind, reply NONE."),
+                LlmMessage.User($"The user wrote:\n{Clip(question, 800)}\n\nThe assistant replied:\n{Clip(reply.Content, 1500)}\n\nThe user's next message:"),
+            };
+            var sb = new StringBuilder();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(45)); // stale after that: the user has moved on
+            await foreach (var c in client.StreamChatAsync(new LlmRequest(model, prompt, 0.4, 1200, 4096, false), cts.Token))
+                sb.Append(c.Content);
+            return Suggestion(sb.ToString());
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { return null; }
+    }
+
+    /// <summary>A step of getting a reply ready, kept in its steps and timing when it took a while.</summary>
+    private static void Prep(ChatMessage reply, string what, System.Diagnostics.Stopwatch timer)
+    {
+        if (timer.ElapsedMilliseconds >= 300) reply.Trace.Add(new TraceStep("prep", what, timer.ElapsedMilliseconds));
+    }
+
+    /// <summary>Cleans a model's guess at the next message; null when there's nothing usable.</summary>
+    public static string? Suggestion(string raw)
+    {
+        var line = Title(raw);
+        if (line is null) return null;
+        line = System.Text.RegularExpressions.Regex.Replace(line, @"^(user|me|next message)\s*:\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        if (line.Length is < 2 or > 120 || line.Equals("NONE", StringComparison.OrdinalIgnoreCase) || line.StartsWith("NONE", StringComparison.Ordinal)) return null;
+        return line;
+    }
+
     /// <summary>Files the chat under a short topic (reusing an existing one when it fits), so chats can be grouped by topic.</summary>
     public async Task<string?> AutoTopicAsync(Conversation conv, Func<Task>? onUpdate = null, CancellationToken ct = default)
     {
@@ -2284,7 +2371,7 @@ internal sealed class DelegateTool(ChatService chat, Bot? self, SendOptions opts
     public string Icon => "👥";
     public string Description =>
         "Split a job into independent parts and hand them to temporary helper agents that work at the same time and " +
-        "return their results (e.g. research 5 companies, check 8 job postings, summarise 4 documents). Each goal must " +
+        "return their results (e.g. research 5 companies, check 8 job postings, summarize 4 documents). Each goal must " +
         "stand on its own: include everything the helper needs. Helpers have your tools but can't ask the user anything.";
     public JsonObject Parameters => new()
     {

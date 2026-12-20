@@ -42,7 +42,7 @@ public static class StarterSkills
                 2. The role: the posting (job tracker or link) — must-haves, team, level.
                 3. The company: what they build, recent news (last 3 months), funding/financials, leadership, competitors, anything that changed recently. Cite sources.
                 4. The people: each interviewer's role, background and anything public they've written or said (web_search, fetch_url). Don't speculate about private matters.
-                5. Likely questions: 8-10, split into role-specific, leadership/behavioural and "why us". For each, map one of the user's real stories (from memory, the résumé, the tailored application) — situation, action, result, numbers.
+                5. Likely questions: 8-10, split into role-specific, leadership/behavioral and "why us". For each, map one of the user's real stories (from memory, the résumé, the tailored application) — situation, action, result, numbers.
                 6. Questions for them: 5 sharp ones that show homework.
                 7. Logistics and gates: time zone, link/location, comp range if known, any red flags.
                 8. Save it as a document ("Interview prep - Company - Date") with onedrive_write (.docx) or docs_create, and reply with the top 5 things to remember.

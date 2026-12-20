@@ -151,7 +151,7 @@ public sealed class MicrosoftAuth(IAppPaths paths, IHttpClientFactory http)
     {
         if (_access is { } a && a.expires > DateTimeOffset.Now) return a.token;
         var c = await GetAsync();
-        if (!c.Connected) throw new InvalidOperationException("Microsoft 365 isn't connected (Connections → Microsoft).");
+        if (!c.Connected) throw new InvalidOperationException("Microsoft 365 isn't connected (Settings → Microsoft 365 and Outlook).");
         using var res = await Client.PostAsync(Endpoint(c.Tenant, "token"), new FormUrlEncodedContent(
         [
             new("grant_type", "refresh_token"), new("client_id", c.ClientId), new("refresh_token", _box.Open(c.RefreshTokenSealed!)), new("scope", Scopes),

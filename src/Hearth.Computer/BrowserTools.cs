@@ -18,7 +18,7 @@ public sealed class ComputerToolProvider(PlaywrightComputer computer, PlatformIn
         var protect = settings.Computer.ProtectSensitiveFields;
         var logins = await vault.ListAsync();
         var loginList = logins.Count == 0 ? "none saved yet"
-            : string.Join(", ", logins.Select(l => $"\"{l.Name}\"{(l.Site.Length > 0 ? $" ({l.Site})" : "")}"));
+            : string.Join(", ", logins.Select(l => l.Describe()));
         List<ITool> tools =
         [
             new BrowserTool(computer, "browser_open", "Open web page", "🧭",
@@ -58,14 +58,16 @@ public sealed class ComputerToolProvider(PlaywrightComputer computer, PlatformIn
                     ("username_element", "integer", "Element number of the username/email field (optional)", false),
                     ("password_element", "integer", "Element number of the password field (optional)", false),
                     ("submit", "boolean", "Press Enter after filling", false)), ask,
-                (p, a, c) => FillLoginAsync(p, a, vault)));
+                (p, a, c) => FillLoginAsync(p, a, c, vault),
+                Guard: (a, c) => vault.RefusalForAsync(a.Str("login") ?? "", c.Bot?.Id, c.Bot?.Name)));
         return tools;
     }
 
-    private static async Task<ToolResult> FillLoginAsync(IPage page, JsonObject args, LoginVault vault)
+    private static async Task<ToolResult> FillLoginAsync(IPage page, JsonObject args, ToolContext ctx, LoginVault vault)
     {
-        var login = await vault.FindAsync(args.Str("login") ?? "");
-        if (login is null) return ToolResult.Error("No saved login with that name. Ask the user to add it on the Computer page.");
+        SavedLogin login;
+        try { login = await vault.FindForAsync(args.Str("login") ?? "", ctx.Bot?.Id, ctx.Bot?.Name); }
+        catch (InvalidOperationException ex) { return ToolResult.Error(ex.Message); }
         var user = (int?)args.Num("username_element");
         var pass = (int?)args.Num("password_element");
         if (user is null && pass is null) return ToolResult.Error("Give username_element and/or password_element.");
@@ -214,8 +216,11 @@ public sealed class ComputerToolProvider(PlaywrightComputer computer, PlatformIn
 internal sealed class BrowserTool(
     PlaywrightComputer computer,
     string name, string displayName, string icon, string description, JsonObject parameters, bool requiresApproval,
-    Func<IPage, JsonObject, ToolContext, Task<ToolResult>> action) : ITool
+    Func<IPage, JsonObject, ToolContext, Task<ToolResult>> action,
+    Func<JsonObject, ToolContext, Task<string?>>? Guard = null) : ITool, IPrecheck
 {
+    public Task<string?> PrecheckAsync(JsonObject args, ToolContext ctx) => Guard is null ? Task.FromResult<string?>(null) : Guard(args, ctx);
+
     public string Name => name;
     public string DisplayName => displayName;
     public string Icon => icon;
@@ -225,6 +230,7 @@ internal sealed class BrowserTool(
 
     public async Task<ToolResult> ExecuteAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
     {
+        if (Guard is not null && await Guard(args, ctx) is { } refused) return ToolResult.Error(refused);
         var page = await computer.PageForAsync(ctx.Bot?.Id ?? Bot.PlainId, ctx.Bot?.BrowserProfileKey ?? "shared");
         try { return await action(page, args, ctx); }
         catch (PlaywrightException ex) { return ToolResult.Error($"Browser: {ex.Message.Split('\n')[0]}"); }

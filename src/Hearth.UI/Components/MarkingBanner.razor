@@ -1,0 +1,8 @@
+@* The marking banner (for example CUI) across the top of the app, from Settings → Appearance or set by IT
+   (HEARTH_MARKING). Nothing shows when there's no marking. *@
+@inherits StatefulComponent
+
+@if (State.Settings.Marking.Effective() is { } marking)
+{
+    <div class="marking-banner marking-@marking.Color" role="note" aria-label="@($"Marking: {marking.Text}")">@marking.Text</div>
+}

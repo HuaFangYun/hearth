@@ -7,14 +7,17 @@
 @inject IDesktopControl Desktop
 @inject LoginVault Vault
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Bot computer</h2>
     <span class="spacer"></span>
     @if (_status.Running) { <span class="live-pill">● live</span> }
-</header>
+</PageBar>
 
 <div class="settings">
+    @if (_s is not null)
+    {
+        <AutoSave For="_s.Computer" Save="Save" />
+    }
     <MudPaper Class="card" Elevation="0">
         <p class="muted">
             A browser and a workspace folder your bots share, plus (optionally) control of this computer's screen, mouse and
@@ -50,7 +53,7 @@
                         <MudSelectItem Value="@(b.Id)">@b.Emoji @b.Name's own browser</MudSelectItem>
                     }
                 </MudSelect>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ShowWindow" Disabled="@_busy" title="Opens a visible browser window so you can sign in to sites">🔑 Show browser to sign in</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ShowWindow" Disabled="@_busy" title="Opens a visible browser window so you can sign in to sites" StartIcon="@Icon.Mud("key")">Show browser to sign in</MudButton>
             </div>
             @if (_status.Error is not null || _message is not null)
             {
@@ -97,10 +100,6 @@
                 <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Computer.AllowCommands" Class="check" Label="Allow shell commands in the workspace (asks every time unless tools are auto-approved)" />
             }
             <label>Close the browser after <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Computer.IdleMinutes" Style="width:5rem" /> idle minutes (0 = never)</label>
-            <div class="row end">
-                @if (_saved) { <span class="ok-text">Saved ✓</span> }
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
-            </div>
         </MudPaper>
     }
 
@@ -126,9 +125,8 @@
                 <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Desktop.RequestPermissions">Request permissions</MudButton>
             }
             <div class="row">
-                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="TestScreenshot" Disabled="@_busy">📸 Test screenshot</MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="TestScreenshot" Disabled="@_busy" StartIcon="@Icon.Mud("image")">Test screenshot</MudButton>
                 <span class="muted small grow">@Desktop.LastAction</span>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
             </div>
             @if (_desktopShot is not null)
             {
@@ -145,15 +143,15 @@
         </p>
         @if (_s is not null)
         {
-            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Computer.ProtectSensitiveFields" @bind-Value:after="Save" Class="check" Label="Protect password and payment fields (bots can only use saved logins, not type passwords themselves)" />
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Computer.ProtectSensitiveFields" Class="check" Label="Protect password and payment fields (bots can only use saved logins, not type passwords themselves)" />
         }
         @foreach (var l in _logins)
         {
             var login = l;
             <div class="memory-row">
-                <span class="grow"><b>@login.Name</b> <span class="muted small">@login.Site · @login.Username · ••••••</span></span>
-                <MudIconButton Size="Size.Small" title="Edit" OnClick="() => EditLogin(login)">✎</MudIconButton>
-                <MudIconButton Size="Size.Small" title="Delete" OnClick="() => Vault.DeleteAsync(login.Id)">🗑</MudIconButton>
+                <span class="grow"><b>@login.Name</b> <span class="muted small">@login.Site · @login.Username · •••••• · @WhoCanUse(login)</span></span>
+                <MudIconButton Size="Size.Small" title="Edit login" aria-label="Edit login" OnClick="() => EditLogin(login)"><Icon Name="pencil" Size="16" /></MudIconButton>
+                <MudIconButton Size="Size.Small" title="Delete login" aria-label="Delete login" OnClick="() => Vault.DeleteAsync(login.Id)"><Icon Name="trash-2" Size="16" /></MudIconButton>
             </div>
         }
         @if (_editLogin is not null)
@@ -166,6 +164,16 @@
                 <div class="row">
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="_editLogin.Username" Placeholder="Username or email" />
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_newPassword" Placeholder="@(_isNewLogin ? "Password" : "New password (blank = keep)")" />
+                </div>
+                <div class="login-bots" role="group" aria-label="Bots that can use this login">
+                    <span class="muted small">Who can use it:</span>
+                    <button type="button" class="chip @(_editLogin.AllowedBotIds.Count == 0 ? "on" : "")" aria-pressed="@(_editLogin.AllowedBotIds.Count == 0)" @onclick="() => _editLogin.AllowedBotIds.Clear()">Every bot</button>
+                    <button type="button" class="chip @(_editLogin.AllowedBotIds.Contains(Bot.PlainId) ? "on" : "")" aria-pressed="@(_editLogin.AllowedBotIds.Contains(Bot.PlainId))" @onclick="() => ToggleBot(Bot.PlainId)">Hearth (no bot)</button>
+                    @foreach (var b in State.Bots)
+                    {
+                        var bot = b;
+                        <button type="button" class="chip @(_editLogin.AllowedBotIds.Contains(bot.Id) ? "on" : "")" aria-pressed="@(_editLogin.AllowedBotIds.Contains(bot.Id))" @onclick="() => ToggleBot(bot.Id)">@bot.Name</button>
+                    }
                 </div>
                 <div class="row end">
                     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => _editLogin = null">Cancel</MudButton>
@@ -186,9 +194,9 @@
         {
             var file = f;
             <div class="memory-row">
-                <span class="grow ellipsis">📄 @file.rel</span>
+                <span class="grow ellipsis"><Icon Name="file-text" Size="15" /> @file.rel</span>
                 <span class="muted small">@FormatSize(file.size) · @file.modified.ToString("MMM d, HH:mm")</span>
-                <MudIconButton Size="Size.Small" title="Delete" OnClick="() => DeleteFile(file.full)">🗑</MudIconButton>
+                <MudIconButton Size="Size.Small" title="Delete file" aria-label="Delete file" OnClick="() => DeleteFile(file.full)"><Icon Name="trash-2" Size="16" /></MudIconButton>
             </div>
         }
         @if (_files.Count == 0) { <p class="muted">Empty. Bots save downloads and files they write here.</p> }
@@ -202,7 +210,6 @@
     private string? _shot;
     private string? _message;
     private bool _busy;
-    private bool _saved;
     private List<(string rel, string full, long size, DateTime modified)> _files = [];
     private CancellationTokenSource? _loop;
 
@@ -219,13 +226,22 @@
         _message = $"This is what bots see: {img.FileName}.";
     });
 
+    private void ToggleBot(string id)
+    {
+        if (_editLogin is null) return;
+        if (!_editLogin.AllowedBotIds.Remove(id)) _editLogin.AllowedBotIds.Add(id);
+    }
+
+    private string WhoCanUse(SavedLogin l) => l.AllowedBotIds.Count == 0 ? "every bot"
+        : "only " + string.Join(", ", l.AllowedBotIds.Select(id => id == Bot.PlainId ? "Hearth" : State.BotById(id)?.Name).OfType<string>().DefaultIfEmpty("bots that were deleted"));
+
     private void NewLogin() { _isNewLogin = true; _newPassword = ""; _editLogin = new SavedLogin(); }
 
     private void EditLogin(SavedLogin l)
     {
         _isNewLogin = false;
         _newPassword = "";
-        _editLogin = new SavedLogin { Id = l.Id, Name = l.Name, Site = l.Site, Username = l.Username, PasswordSealed = l.PasswordSealed };
+        _editLogin = new SavedLogin { Id = l.Id, Name = l.Name, Site = l.Site, Username = l.Username, PasswordSealed = l.PasswordSealed, AllowedBotIds = [.. l.AllowedBotIds] };
     }
 
     private async Task SaveLogin()
@@ -312,14 +328,14 @@
 
     private Task Install() => Run(async () => _message = await Computer.InstallBrowserAsync());
 
+    /// <summary>Saves this page's settings (AutoSave calls it).</summary>
     private async Task Save()
     {
         if (_s is null) return;
-        await Store.SaveAsync(SettingsCopy.Of(_s));
-        _saved = true;
-        StateHasChanged();
-        await Task.Delay(1500);
-        _saved = false;
+        // Only this page's part: other pages may have changed the rest since it opened, and the old copy mustn't undo that.
+        var current = SettingsCopy.Of(await Store.GetAsync());
+        current.Computer = SettingsCopy.Of(_s).Computer;
+        await Store.SaveAsync(current);
     }
 
     private void DeleteFile(string full)

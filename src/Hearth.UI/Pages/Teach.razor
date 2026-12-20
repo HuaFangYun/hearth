@@ -4,10 +4,9 @@
 @inject SkillStore Skills
 @inject Hearth.Core.Services.PeopleStore People
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Teach Hearth</h2>
-</header>
+</PageBar>
 
 <div class="settings teach">
     <MudPaper Class="card" Elevation="0">
@@ -22,7 +21,7 @@
     </MudPaper>
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">💬</span> 1. Just tell it</h3>
+        <h3><Icon Name="message-circle" Size="16" /> 1. Just tell it</h3>
         <p class="muted">Facts, preferences and rules, in your own words. They're remembered in every chat from then on.</p>
         <div class="teach-examples">
             @foreach (var e in TellExamples)
@@ -35,11 +34,11 @@
     </MudPaper>
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">📒</span> 2. Save how it did something</h3>
+        <h3><Icon Name="zap" Size="16" /> 2. Save how it did something</h3>
         <p class="muted">When a bot handles something well, tap <Icon Name="zap" Size="14" /> <b>Save as skill</b> under its reply. It writes
             down the method, step by step, and does it the same way next time. Run a skill any time by typing <code>/</code> and its name.</p>
         <p class="muted small">Bots also save methods on their own after jobs that took several steps@(State.Settings.SkillLearning.Enabled ? "" : " (turned off right now)").
-            Fix or write skills yourself on the <a href="skills">Skills</a> page, which also flags skills that keep getting 👎 or go unused.</p>
+            Fix or write skills yourself on the <a href="skills">Skills</a> page, which also flags skills that keep getting <Icon Name="thumbs-down" Size="14" /> or go unused.</p>
         <div class="teach-examples">
             @foreach (var e in SkillExamples)
             {
@@ -49,13 +48,13 @@
     </MudPaper>
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">🖱</span> 3. Show it</h3>
+        <h3><Icon Name="mouse-pointer-click" Size="16" /> 3. Show it</h3>
         <p class="muted">For a job on a website, do it once while Hearth watches: <a href="skills">Skills</a> → <b>Teach by showing</b> → Record.
             Do the task in the browser window on this computer, click Stop, and your clicks become a skill.</p>
     </MudPaper>
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">⏰</span> 4. Make it a habit</h3>
+        <h3><Icon Name="clock" Size="16" /> 4. Make it a habit</h3>
         <p class="muted small">Ask for the same kind of thing a few times and Hearth offers to make it a skill, or a routine when it comes up on a schedule.</p>
         <p class="muted">Ask for anything on a schedule, or when something happens, and it becomes a routine.</p>
         <div class="teach-examples">
@@ -68,7 +67,7 @@
     </MudPaper>
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">🛠</span> When it gets something wrong</h3>
+        <h3><Icon Name="wrench" Size="16" /> When it gets something wrong</h3>
         <ul class="teach-tips">
             <li>Tap <Icon Name="thumbs-down" Size="14" /> under the reply and say what was wrong in a line. Hearth works out the cause and fixes it:
                 corrects or forgets a wrong memory, fixes the skill it followed, or keeps a new rule. Each fix has Undo.</li>
@@ -83,7 +82,7 @@
     <AssistantImportCard />
 
     <MudPaper Class="card" Elevation="0">
-        <h3><span aria-hidden="true">📱</span> From your phone</h3>
+        <h3><Icon Name="smartphone" Size="16" /> From your phone</h3>
         <p class="muted">In Telegram (and Discord, Slack), answers come with <b>👎 Wrong</b> and <b>⚡ Save as skill</b> buttons. What a reply taught
             Hearth follows as a short <b>🧠 Learned</b> message with Undo buttons, and once a week you get a recap of everything it learned
             (set the day on <a href="learned">What Hearth learned</a>).</p>

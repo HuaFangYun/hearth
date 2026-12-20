@@ -43,7 +43,7 @@ The agent reads the folder's `CLAUDE.md` or `AGENTS.md` and knows the git branch
 
 Switch any time from the bar under the chat header.
 
-| Mode | Behaviour |
+| Mode | Behavior |
 |---|---|
 | **Ask before edits** | Every edit and every command asks first. Safest. |
 | **Accept edits** | File edits apply straight away; commands still ask (unless they run in the sandbox). |

@@ -122,7 +122,7 @@ public sealed partial class CalendarInsights(SettingsStore settingsStore, BotSto
         return OutlookPrivacy.Allows(settings, server) ? null
             : $"AI insights stay on local models, and {bot?.Name ?? "Hearth"} runs on {server.Name}, a cloud service. Give " +
               $"{(bot is null ? "Hearth" : bot.Name)} a model on this computer or your network, or turn off \"Only local models\" " +
-              "under Connections → Microsoft → Outlook on this PC if your organization allows it.";
+              "under Settings → Microsoft 365 and Outlook → Outlook on this PC if your organization allows it.";
     }
 
     /// <summary>The brief written earlier for exactly these events, if any.</summary>

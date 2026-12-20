@@ -1,0 +1,278 @@
+@* Search everything: Ctrl+K (⌘K on a Mac) or the search button in the top bar. Finds pages and settings, chats (by
+   title and by what was said), bots, workflows, skills, saved prompts, documents and files, and runs actions like
+   "New bot". Arrow keys move, Enter opens, Esc closes. *@
+@implements IDisposable
+@inject AppState State
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IDesktopShell Shell
+@inject IServiceProvider Services
+@inject ChatHistoryIndex History
+@inject Hearth.Core.Services.Workflows.WorkflowStore WorkflowStore
+@inject SkillStore Skills
+@inject PromptStore Prompts
+@inject DocumentStore Documents
+@inject IBotComputer Computer
+
+@if (_open)
+{
+    <div class="palette-scrim" @onclick="Close"></div>
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Search everything">
+        <div class="palette-input">
+            <Icon Name="search" Size="18" />
+            <input @ref="_input" type="search" placeholder="Search chats, bots, settings, files… or type an action" aria-label="Search everything"
+                   aria-controls="palette-results" aria-activedescendant="@(_hits.Count > 0 ? $"palette-{_active}" : null)"
+                   value="@_query" @oninput="OnInput" @onkeydown="Key" autocomplete="off" spellcheck="false" />
+            <kbd class="only-desktop">Esc</kbd>
+        </div>
+        <div class="palette-results" id="palette-results" role="listbox" aria-label="Results">
+            @if (_hits.Count == 0)
+            {
+                <div class="pop-empty"><p>@(_searching ? "Searching…" : $"Nothing matches “{_query.Trim()}”.")</p></div>
+            }
+            @{ var i = 0; }
+            @foreach (var group in _hits.GroupBy(h => h.Group))
+            {
+                <div class="pop-group" role="presentation">@group.Key</div>
+                @foreach (var hit in group)
+                {
+                    var index = i++;
+                    var h = hit;
+                    <button type="button" id="@($"palette-{index}")" role="option" aria-selected="@(index == _active ? "true" : "false")"
+                            class="palette-hit @(index == _active ? "active" : "")" @onclick="() => Run(h)" @onmousemove="() => _active = index">
+                        <Icon Name="@h.Icon" Size="16" />
+                        <span class="palette-title">@h.Title</span>
+                        @if (h.Sub is { Length: > 0 }) { <span class="palette-sub">@h.Sub</span> }
+                    </button>
+                }
+            }
+        </div>
+        <div class="palette-foot muted small"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
+    </div>
+}
+
+@code {
+    private sealed record Hit(string Group, string Icon, string Title, string? Sub, string? Href, Func<Task>? Action = null);
+
+    private bool _open;
+    private string _query = "";
+    private List<Hit> _hits = [];
+    private int _active;
+    private bool _focus, _searching;
+    private ElementReference _input;
+    private CancellationTokenSource? _deep;
+
+    // Read once per opening.
+    private List<Hearth.Core.Models.Workflow> _workflows = [];
+    private List<Skill> _skills = [];
+    private List<SavedPrompt> _prompts = [];
+    private List<DocumentInfo> _docs = [];
+    private List<(string name, string path)> _files = [];
+
+    protected override void OnInitialized() => State.SearchRequested += OnRequested;
+
+    private void OnRequested() => InvokeAsync(OpenAsync);
+
+    private async Task OpenAsync()
+    {
+        if (_open) { _focus = true; StateHasChanged(); return; }
+        _open = true;
+        _query = "";
+        _focus = true;
+        Compute();
+        StateHasChanged();
+        try { _workflows = await WorkflowStore.ListAsync(); } catch { _workflows = []; }
+        try { _skills = await Skills.ListAsync(); } catch { _skills = []; }
+        try { _prompts = await Prompts.ListAsync(); } catch { _prompts = []; }
+        try { _docs = await Documents.ListAsync(); } catch { _docs = []; }
+        _files = await Task.Run(ListFiles);
+        Compute();
+        StateHasChanged();
+    }
+
+    /// <summary>A message excerpt as one plain line: no code fences or Markdown marks, at most 90 characters.</summary>
+    /// <summary>"Just now", "5 min ago", "3:40 PM", "Yesterday, 3:40 PM" or a date.</summary>
+    private static string When(DateTimeOffset time)
+    {
+        var ago = DateTimeOffset.Now - time;
+        var local = time.LocalDateTime;
+        if (ago < TimeSpan.FromMinutes(1)) return "Just now";
+        if (ago < TimeSpan.FromHours(1)) return $"{(int)ago.TotalMinutes} min ago";
+        if (local.Date == DateTime.Today) return local.ToString("h:mm tt");
+        if (local.Date == DateTime.Today.AddDays(-1)) return "Yesterday, " + local.ToString("h:mm tt");
+        return local.ToString(local.Year == DateTime.Today.Year ? "MMM d, h:mm tt" : "MMM d, yyyy");
+    }
+
+    private static string Plain(string excerpt)
+    {
+        var t = System.Text.RegularExpressions.Regex.Replace(excerpt, @"```\w*|[*`#>]+", " ");
+        t = System.Text.RegularExpressions.Regex.Replace(t, @"\s+", " ").Trim();
+        return t.Length > 90 ? t[..90].TrimEnd() + "…" : t;
+    }
+
+    private void Close()
+    {
+        _open = false;
+        _deep?.Cancel();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focus || !_open) return;
+        _focus = false;
+        try
+        {
+            await _input.FocusAsync();
+            await JS.InvokeVoidAsync("hearth.paletteKeys", _input);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _active = 0;
+        Compute();
+        await SearchMessagesAsync(_query);
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape": Close(); break;
+            case "ArrowDown": if (_hits.Count > 0) _active = (_active + 1) % _hits.Count; break;
+            case "ArrowUp": if (_hits.Count > 0) _active = (_active + _hits.Count - 1) % _hits.Count; break;
+            case "Enter": if (_active < _hits.Count) await Run(_hits[_active]); break;
+        }
+    }
+
+    private async Task Run(Hit hit)
+    {
+        Close();
+        if (hit.Action is not null) await hit.Action();
+        else if (hit.Href is not null) Nav.NavigateTo(hit.Href);
+    }
+
+    /// <summary>Everything found without waiting: places, actions and names. Chat messages follow (SearchMessagesAsync).</summary>
+    private void Compute()
+    {
+        var words = Places.Words(_query);
+        var hits = new List<Hit>();
+        bool Has(string text) => words.All(text.ToLowerInvariant().Contains);
+        foreach (var a in Actions().Where(a => words.Length == 0 || Has(a.Title + " " + a.Sub)))
+            hits.Add(a);
+        if (words.Length == 0)
+        {
+            foreach (var c in State.Conversations.Where(c => c.Project is null).OrderByDescending(c => c.UpdatedAt).Take(6))
+                hits.Add(new("Recent chats", "message-circle", c.Title, When(c.UpdatedAt), $"c/{c.Id}"));
+            _hits = hits;
+            return;
+        }
+        foreach (var p in Places.Pages.Where(p => Places.Matches(p, words)))
+            hits.Add(new("Pages", p.Icon, p.Title, p.Group == p.Title ? null : p.Group, p.Href));
+        var settingsHrefs = new HashSet<string>();
+        foreach (var p in Places.Settings.Where(p => Shows(p) && Places.Matches(p, words)))
+        {
+            settingsHrefs.Add(p.Href);
+            hits.Add(new("Settings", p.Icon, p.Title, "Settings", p.Href));
+        }
+        foreach (var link in SettingsIndex.Find(_query).Where(l => !settingsHrefs.Contains(l.Href)).Take(6))
+            hits.Add(new("Settings", link.Icon, link.Title, link.Page, link.Href));
+        foreach (var c in State.Conversations.Where(c => Has(c.Title)).OrderByDescending(c => c.UpdatedAt).Take(6))
+            hits.Add(new("Chats", c.Project is null ? "message-circle" : "terminal", c.Title, When(c.UpdatedAt),
+                $"{(c.Project is null ? "c" : "code")}/{c.Id}"));
+        foreach (var b in State.Bots.Where(b => Has($"{b.Name} {b.Title}")).Take(5))
+            hits.Add(new("Bots", "bot", b.Name, b.Title, $"bots/{b.Id}"));
+        foreach (var w in _workflows.Where(w => Has($"{w.Name} {w.Description}")).Take(5))
+            hits.Add(new("Workflows", "workflow", w.Name, w.Description, $"workflows/{w.Id}"));
+        foreach (var s in _skills.Where(s => Has($"{s.Name} {s.Description}")).Take(4))
+            hits.Add(new("Skills", "zap", s.Name, s.Description, "skills"));
+        foreach (var p in _prompts.Where(p => Has($"{p.Title} {p.Command}")).Take(4))
+            hits.Add(new("Saved prompts", "bookmark", p.Title, p.Command.Length > 0 ? "/" + p.Command.TrimStart('/') : null, "prompts"));
+        foreach (var d in _docs.Where(d => Has(d.Name)).Take(4))
+            hits.Add(new("Documents", "file-text", d.Name, "Documents", "documents"));
+        foreach (var (name, _) in _files.Where(f => Has(f.name)).Take(5))
+            hits.Add(new("Files", "folder", name, "Files", $"files?q={Uri.EscapeDataString(name)}"));
+        // Keep the chat-message hits from the last search while typing on.
+        hits.AddRange(_hits.Where(h => h.Group == "In chats" && words.Length > 0));
+        _hits = hits;
+        if (_active >= _hits.Count) _active = 0;
+    }
+
+    private async Task SearchMessagesAsync(string query)
+    {
+        _deep?.Cancel();
+        var words = Places.Words(query);
+        if (words.Length == 0 || query.Trim().Length < 3)
+        {
+            _hits.RemoveAll(h => h.Group == "In chats");
+            return;
+        }
+        var cts = _deep = new CancellationTokenSource();
+        _searching = true;
+        try
+        {
+            await Task.Delay(250, cts.Token);
+            var found = await History.SearchAsync(query.Trim(), null, 6);
+            if (cts.IsCancellationRequested) return;
+            var titled = _hits.Where(h => h.Group == "Chats").Select(h => h.Href).ToHashSet();
+            _hits.RemoveAll(h => h.Group == "In chats");
+            foreach (var f in found.Where(f => !titled.Contains($"c/{f.ConversationId}")))
+                _hits.Add(new("In chats", "search", f.Title, Plain(f.Excerpt), $"c/{f.ConversationId}"));
+        }
+        catch (OperationCanceledException) { }
+        catch { /* message search is extra; names and places still show */ }
+        finally
+        {
+            if (_deep == cts) _searching = false;
+        }
+    }
+
+    private IEnumerable<Hit> Actions()
+    {
+        yield return new("Actions", "message-square-plus", "New chat", "Start a chat", "");
+        yield return new("Actions", "message-square-dashed", "New temporary chat", "Not saved or learned from", "?temporary=1");
+        yield return new("Actions", "bot", "New bot", "Make a bot", "bots/new");
+        yield return new("Actions", "workflow", "New workflow", "Automate something", "workflows?new=1");
+        yield return new("Actions", "target", "Start a task", "A long job a bot works through", "tasks");
+        yield return new("Actions", "keyboard", "Keyboard shortcuts", "Show them", null, ShowShortcutsAsync);
+    }
+
+    private bool Shows(Place p) => p.Id switch
+    {
+        "desktop" => Shell.Available,
+        "accounts" => Services.GetService<AccountStore>() is not null,
+        _ => true,
+    };
+
+    private async Task ShowShortcutsAsync()
+    {
+        try { await JS.InvokeVoidAsync("hearth.showShortcuts"); } catch (JSDisconnectedException) { }
+    }
+
+    /// <summary>File names in the bot workspace (and its downloads), a few folders deep.</summary>
+    private List<(string, string)> ListFiles()
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            if (!Directory.Exists(Computer.WorkspaceDirectory)) return list;
+            var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true };
+            foreach (var path in Directory.EnumerateFiles(Computer.WorkspaceDirectory, "*", options).Take(3000))
+            {
+                var name = System.IO.Path.GetFileName(path);
+                if (!name.StartsWith('.')) list.Add((name, path));
+            }
+        }
+        catch { /* a folder went away while looking */ }
+        return list;
+    }
+
+    public void Dispose()
+    {
+        State.SearchRequested -= OnRequested;
+        _deep?.Cancel();
+    }
+}

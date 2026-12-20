@@ -66,6 +66,9 @@ internal static class Json
         Converters = { new JsonStringEnumConverter() },
     };
 
+    /// <summary>A deep copy, through JSON (what isn't saved isn't copied).</summary>
+    public static T Clone<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, Options), Options)!;
+
     public static async Task WriteAtomicAsync<T>(string path, T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -293,8 +296,8 @@ public sealed class ConversationStore(IAppPaths paths)
 
     public DateTime FileTime(string id) => File.Exists(FileFor(id)) ? File.GetLastWriteTimeUtc(FileFor(id)) : DateTime.UtcNow;
 
-    /// <summary>Chats marked as holding Outlook content this run, so an older copy of one saved later keeps the mark.</summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _outlook = new();
+    /// <summary>Chats marked as holding private content this run, so an older copy of one saved later keeps the mark.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Mail.PrivateContent> _private = new();
 
     public async Task SaveAsync(Conversation conversation, bool notify = true)
     {
@@ -304,10 +307,11 @@ public sealed class ConversationStore(IAppPaths paths)
             Saved?.Invoke(conversation);
             return;
         }
-        // Saved by work that holds Outlook content (a bot it messaged, a helper, a task it started): it holds some too.
-        if (Mail.OutlookPrivacy.Active) conversation.HasOutlookContent = true;
-        if (conversation.HasOutlookContent) _outlook[conversation.Id] = true;
-        else if (_outlook.ContainsKey(conversation.Id)) conversation.HasOutlookContent = true;
+        // Saved by work that holds private content (a bot it messaged, a helper, a task it started): it holds some too.
+        if (Mail.OutlookPrivacy.MarkSaved(conversation) is var kinds and not Mail.PrivateContent.None)
+            kinds = _private.AddOrUpdate(conversation.Id, kinds, (_, before) => before | kinds);
+        else if (!_private.TryGetValue(conversation.Id, out kinds)) kinds = Mail.PrivateContent.None;
+        Mail.OutlookPrivacy.MarkAgain(conversation, kinds);
         await _lock.WaitAsync();
         try { await Json.WriteAtomicAsync(FileFor(conversation.Id), conversation); }
         finally { _lock.Release(); }
@@ -315,14 +319,17 @@ public sealed class ConversationStore(IAppPaths paths)
         if (notify) Changed?.Invoke();
     }
 
-    /// <summary>The bot's main 1:1 chat (most recent), created on first use.</summary>
+    /// <summary>
+    /// The bot's main 1:1 chat (most recent), created on first use. A question about the screen is never it: routines and
+    /// messages from other bots would land next to the picture, and be held to local models with it.
+    /// </summary>
     public async Task<Conversation> GetOrCreateDirectAsync(Bot bot)
     {
-        var existing = (await ListAsync())
+        foreach (var existing in (await ListAsync())
             .Where(c => c.BotIds.Count == 1 && c.BotIds[0] == bot.Id && c.Project is null) // code sessions live in the Code tab
-            .OrderByDescending(c => c.UpdatedAt).FirstOrDefault();
-        if (existing is not null && await GetAsync(existing.Id) is { } conv) return conv;
-        conv = new Conversation { Title = bot.Name, BotIds = [bot.Id] };
+            .OrderByDescending(c => c.UpdatedAt))
+            if (await GetAsync(existing.Id) is { HasScreenContent: false } found) return found;
+        var conv = new Conversation { Title = bot.Name, BotIds = [bot.Id] };
         await SaveAsync(conv);
         return conv;
     }
@@ -341,6 +348,28 @@ public sealed class ConversationStore(IAppPaths paths)
     }
 
     private static string HandoffId(string chatId, string botId) => $"{chatId}-handoff-{botId}";
+
+    /// <summary>
+    /// "Branch from here": a new chat holding this one's messages up to and including <paramref name="messageId"/>, to
+    /// take the conversation another way without changing this one. Its privacy marks come along. Null when it can't be
+    /// branched (a temporary or behind-the-scenes chat, or the message is gone).
+    /// </summary>
+    public async Task<Conversation?> BranchAsync(string conversationId, string messageId)
+    {
+        if (await GetAsync(conversationId) is not { Temporary: false, HandoffFrom: null } from) return null;
+        var at = from.Messages.FindIndex(m => m.Id == messageId);
+        if (at < 0 || from.Messages.Skip(at).Any(m => m.IsStreaming)) return null;
+        var copy = Json.Clone(from);
+        copy.Id = Guid.NewGuid().ToString("N");
+        copy.Messages = copy.Messages.Take(at + 1).ToList();
+        copy.Title = (from.Title.EndsWith(" (branch)") ? from.Title : from.Title + " (branch)");
+        copy.CreatedAt = copy.UpdatedAt = DateTimeOffset.Now;
+        (copy.Pinned, copy.Unread, copy.Running, copy.BranchedFrom) = (false, false, null, from.Id);
+        if (copy.SummaryThroughId is { } through && copy.Messages.All(m => m.Id != through)) (copy.Summary, copy.SummaryThroughId) = (null, null);
+        if (_private.TryGetValue(from.Id, out var kinds)) Mail.OutlookPrivacy.MarkAgain(copy, kinds); // marked this run, maybe not saved yet
+        await SaveAsync(copy);
+        return copy;
+    }
 
     public async Task DeleteAsync(string id)
     {

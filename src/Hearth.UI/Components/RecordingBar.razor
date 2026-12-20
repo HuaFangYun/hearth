@@ -41,7 +41,7 @@ else if (Recorder.Working is { } step)
 else if (Recorder.Last is { } last && last.At > _dismissedAt)
 {
     <div class="rec-bar @(last.Ok ? "done" : "failed")" role="status">
-        <span>@(last.Ok ? "📝" : "⚠") <b>@last.Title</b>: @last.Message</span>
+        <span><Icon Name="@(last.Ok ? "file-text" : "circle-alert")" Size="16" /> <b>@last.Title</b>: @last.Message</span>
         <span class="spacer"></span>
         @if (last.Ok) { <a class="mud-button-root" href="meetings/@last.MeetingId" @onclick="() => _dismissedAt = DateTimeOffset.Now">View notes</a> }
         @if (last.OpenUri is { } uri) { <a class="mud-button-root" href="@uri">Open in Obsidian</a> }
@@ -51,7 +51,7 @@ else if (Recorder.Last is { } last && last.At > _dismissedAt)
 }
 @if (_error is not null)
 {
-    <div class="rec-bar failed" role="alert"><span>⚠ @_error</span><span class="spacer"></span>
+    <div class="rec-bar failed" role="alert"><span><Icon Name="circle-alert" Size="16" /> @_error</span><span class="spacer"></span>
         <MudIconButton Size="Size.Small" title="Dismiss" aria-label="Dismiss" OnClick="() => _error = null"><Icon Name="x" Size="16" /></MudIconButton></div>
 }
 

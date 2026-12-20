@@ -26,9 +26,11 @@ Then:
    webhook, folder, feed, page change, Google Sheet, Gmail, Google Calendar, or Outlook mail and events on this PC).
 3. Click a step to edit it, and **Done** to close it. Use the **＋** between steps to add one there, or **Add a step**
    at the end. **Up**, **Down** and **Remove** are at the bottom of an open step.
-4. **Save**. The top of the page says how many things need fixing, and each step with a problem is marked in red. It
-   can't run or be turned on until they're fixed.
-5. Try it with **Run now**, then turn it **On** so its trigger starts it. A workflow that runs only by hand has no switch.
+4. A workflow started from scratch needs **Create workflow** once. After that, and for templates and drafts, changes
+   save by themselves; the top bar shows *Saving…* and *Saved*. The top of the page says how many things need fixing,
+   and each step with a problem is marked in red. It can't run or be turned on until they're fixed.
+5. Try it with **Run now** (the main button at the top), then turn it **On** so its trigger starts it. A workflow that
+   runs only by hand has no switch.
 
 ## Steps
 

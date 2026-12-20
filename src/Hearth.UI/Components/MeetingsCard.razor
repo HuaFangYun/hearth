@@ -7,6 +7,7 @@
 @inject AppState State
 
 <MudPaper Class="card notes-card" Elevation="0">
+    <AutoSave For="_m" Save="Save" />
     <h3>Meeting notes</h3>
     <p class="muted small">
         Record this computer's audio during a meeting (the other people in the call and, if you like, your microphone) and a
@@ -20,15 +21,15 @@
 
     @if (Recorder.Problem() is { } problem)
     {
-        <span class="muted small">⚠ @problem</span>
+        <span class="muted small"><Icon Name="circle-alert" Size="14" /> @problem</span>
     }
     else
     {
-        <span class="small">@(_transcription is { } t ? (t.ready ? "✅ Transcription ready: " : "⚠ Transcription not set up: ") + t.how + (t.ready ? "" : ". See the Voice tab.") : "Checking transcription…")</span>
+        <span class="small">@(_transcription is { } t ? (t.ready ? "Transcription ready: " : "Transcription not set up: ") + t.how + (t.ready ? "" : ". See Settings → Voice.") : "Checking transcription…")</span>
     }
     <span class="small">Record, and read past meetings and their transcripts, on the <a href="meetings">Meetings</a> page.</span>
 
-    <MudSelect T="string" Label="Notes are written by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_botId">
+    <MudSelect T="string" Label="Notes are written by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="BotId">
         <MudSelectItem T="string" Value="@Auto">@AutoLabel()</MudSelectItem>
         @foreach (var b in State.Bots)
         {
@@ -71,41 +72,41 @@
     <div class="row">
         <MudNumericField T="int" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width:9rem" Label="Stop after (minutes)" Min="5" Max="720" @bind-Value="_m.MaxMinutes" />
         <span class="grow muted small">A forgotten recording stops by itself.</span>
-        @if (_saved is not null) { <span class="muted small">@_saved</span> }
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
     </div>
 </MudPaper>
 
 @code {
     private const string Auto = "auto";
     private MeetingSettings _m = new();
-    private string _botId = Auto;
-    private string? _saved;
     private (bool ready, string how)? _transcription;
+
+    /// <summary>The note-taker (<see cref="Auto"/> = the first bot with Meeting notes).</summary>
+    private string BotId { get => _m.BotId ?? Auto; set => _m.BotId = value == Auto ? null : value; }
 
     protected override async Task OnInitializedAsync()
     {
         var s = await SettingsStore.GetAsync();
-        _m = System.Text.Json.JsonSerializer.Deserialize<MeetingSettings>(System.Text.Json.JsonSerializer.Serialize(s.Meetings))!;
-        _botId = _m.BotId ?? Auto;
+        _m = Copy(s.Meetings);
         State.Changed += OnStateChanged; // the vault set in the Obsidian card above
         _transcription = await Transcriber.StatusAsync(wavOnly: true);
     }
 
+    private static MeetingSettings Copy(MeetingSettings m) =>
+        System.Text.Json.JsonSerializer.Deserialize<MeetingSettings>(System.Text.Json.JsonSerializer.Serialize(m))!;
+
     private string AutoLabel() =>
         State.Bots.FirstOrDefault(b => b.Abilities.MeetingNotes) is { } b ? $"Automatic ({b.Name}, the first bot with Meeting notes)" : "Automatic (no bot: notes are saved only)";
 
+    /// <summary>Saves a tidied copy (AutoSave calls it), so the stored settings never share this card's object.</summary>
     private async Task Save()
     {
+        var m = Copy(_m);
+        m.VaultFolder = (m.VaultFolder ?? "").Trim().Trim('/', '\\');
+        m.FolderPath = ObsidianVaults.Clean(m.FolderPath);
+        m.MaxMinutes = Math.Clamp(m.MaxMinutes, 5, 720);
         var s = await SettingsStore.GetAsync();
-        _m.BotId = _botId == Auto ? null : _botId;
-        _m.VaultFolder = (_m.VaultFolder ?? "").Trim().Trim('/', '\\');
-        _m.FolderPath = ObsidianVaults.Clean(_m.FolderPath);
-        _m.MaxMinutes = Math.Clamp(_m.MaxMinutes, 5, 720);
-        s.Meetings = _m;
+        s.Meetings = m;
         await SettingsStore.SaveAsync(s);
-        _m = System.Text.Json.JsonSerializer.Deserialize<MeetingSettings>(System.Text.Json.JsonSerializer.Serialize(s.Meetings))!;
-        _saved = "Saved.";
     }
 
     private void OnStateChanged() => InvokeAsync(StateHasChanged);

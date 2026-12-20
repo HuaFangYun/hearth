@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Hearth.Core.Tests;
 
-/// <summary>Long chats are summarised to fit the model instead of overflowing its context window.</summary>
+/// <summary>Long chats are summarized to fit the model instead of overflowing its context window.</summary>
 public sealed class ContextWindowTests : IDisposable
 {
     private sealed class TempPaths : IAppPaths
@@ -79,7 +79,7 @@ public sealed class ContextWindowTests : IDisposable
         var saved = await sp.GetRequiredService<ConversationStore>().GetAsync(conv.Id);
         Assert.Contains("job in Phoenix", saved!.Summary);
         Assert.NotNull(saved.SummaryThroughId);
-        Assert.Contains(saved.Messages, m => m.Notice?.Contains("summarised") == true);
+        Assert.Contains(saved.Messages, m => m.Notice?.Contains("summarized") == true);
 
         // Next turn: the saved summary is reused, no new summary needed while it fits.
         _requests.Clear();

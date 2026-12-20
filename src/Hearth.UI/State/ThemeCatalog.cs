@@ -2,12 +2,12 @@ using Hearth.Core.Models;
 
 namespace Hearth.UI.State;
 
-/// <summary>A built-in colour theme: CSS custom property values for dark and light mode. Empty sets mean
+/// <summary>A built-in color theme: CSS custom property values for dark and light mode. Empty sets mean
 /// "use the defaults in hearth.css".</summary>
 public sealed record ThemePalette(string Id, string Name, string Description,
     IReadOnlyDictionary<string, string> Dark, IReadOnlyDictionary<string, string> Light)
 {
-    /// <summary>Colours for the picker's preview: background, panel, accent (dark first, then light).</summary>
+    /// <summary>Colors for the picker's preview: background, panel, accent (dark first, then light).</summary>
     public (string bg, string panel, string accent) Swatch(bool light)
     {
         var vars = light ? Light : Dark;
@@ -25,7 +25,7 @@ public static class ThemeCatalog
     /// <summary>The person's own theme (<see cref="ThemeSettings.CustomDark"/> and <see cref="ThemeSettings.CustomLight"/>).</summary>
     public const string CustomId = "custom";
 
-    /// <summary>The colours someone can set in their own theme, in plain words.</summary>
+    /// <summary>The colors someone can set in their own theme, in plain words.</summary>
     public static readonly IReadOnlyList<(string Var, string Name)> Editable =
     [
         ("--bg", "Background"), ("--bg-2", "Panels and cards"), ("--bg-3", "Raised and hover"), ("--bg-rail", "Side rail"),
@@ -67,7 +67,7 @@ public static class ThemeCatalog
     public static readonly IReadOnlyList<ThemePalette> All =
     [
         new(DefaultId, "Hearth", "Flame orange on warm charcoal", new Dictionary<string, string>(), new Dictionary<string, string>()),
-        new("indigo", "Indigo", "Indigo on neutral greys",
+        new("indigo", "Indigo", "Indigo on neutral grays",
             Surfaces("#0e0f11", "#15161a", "#1e2025", "#0b0c0e", "#26282f", "#363944", "#ececf1", "#9396a0").With("#8587ff", "#6366f1"),
             Surfaces("#ffffff", "#f6f6f8", "#ececf0", "#efeff3", "#e3e3e9", "#cfd0d8", "#17181c", "#646872").With("#4f52e0", "#4f46e5")),
         new("ocean", "Ocean", "Cool blues",
@@ -85,7 +85,7 @@ public static class ThemeCatalog
         new("grape", "Grape", "Rich purples",
             Surfaces("#100d14", "#17131d", "#211b29", "#0c0a10", "#2a2234", "#3b3049", "#efe9f6", "#9d93ab").With("#b78cff", "#8b5cf6"),
             Surfaces("#fdfcff", "#f7f4fc", "#ede7f7", "#f1ecf9", "#e0d7ee", "#cdc0e2", "#1d1428", "#655a74").With("#7340d9", "#7c3aed")),
-        new("graphite", "Graphite", "Monochrome, no colour",
+        new("graphite", "Graphite", "Monochrome, no color",
             Surfaces("#0f0f0f", "#171717", "#212121", "#0a0a0a", "#292929", "#3a3a3a", "#ededed", "#9a9a9a").With("#e0e0e0", "#e6e6e6", "#111111"),
             Surfaces("#ffffff", "#f6f6f6", "#ececec", "#f0f0f0", "#e2e2e2", "#cdcdcd", "#141414", "#666666").With("#262626", "#1f1f1f")),
         new("paper", "Paper", "Warm cream and ink",
@@ -98,12 +98,12 @@ public static class ThemeCatalog
 
     public static ThemePalette Find(string? id) => All.FirstOrDefault(p => p.Id == id) ?? All[0];
 
-    /// <summary>The palette these settings use: a built-in one, or the person's own colours.</summary>
+    /// <summary>The palette these settings use: a built-in one, or the person's own colors.</summary>
     public static ThemePalette For(ThemeSettings t) => t.Palette == CustomId
-        ? new ThemePalette(CustomId, "Custom", "Your own colours", Clean(t.CustomDark), Clean(t.CustomLight))
+        ? new ThemePalette(CustomId, "Custom", "Your own colors", Clean(t.CustomDark), Clean(t.CustomLight))
         : Find(t.Palette);
 
-    /// <summary>Every editable colour of <paramref name="p"/> in one mode: its own values over the Hearth defaults.</summary>
+    /// <summary>Every editable color of <paramref name="p"/> in one mode: its own values over the Hearth defaults.</summary>
     public static Dictionary<string, string> Full(ThemePalette p, bool light)
     {
         var all = new Dictionary<string, string>(light ? LightDefaults : DarkDefaults);
@@ -112,22 +112,22 @@ public static class ThemeCatalog
         return all;
     }
 
-    /// <summary>Only editable colours with #rrggbb values (what a pasted or saved theme may set).</summary>
+    /// <summary>Only editable colors with #rrggbb values (what a pasted or saved theme may set).</summary>
     public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string>? vars) =>
         (vars ?? new Dictionary<string, string>()).Where(kv => Editable.Any(e => e.Var == kv.Key) && IsHex(kv.Value))
             .ToDictionary(kv => kv.Key, kv => kv.Value.ToLowerInvariant());
 
-    /// <summary>The theme as JSON to copy and share: name, dark and light colours (with a custom accent applied).</summary>
+    /// <summary>The theme as JSON to copy and share: name, dark and light colors (with a custom accent applied).</summary>
     public static string Export(ThemeSettings t, string name)
     {
         var p = For(t);
-        Dictionary<string, string> Colours(bool light)
+        Dictionary<string, string> Colors(bool light)
         {
             var all = Full(p, light);
             if (IsHex(t.Accent)) { all["--accent"] = t.Accent!.ToLowerInvariant(); all["--accent-text"] = TextOn(t.Accent!); }
             return all;
         }
-        return System.Text.Json.JsonSerializer.Serialize(new { name, dark = Colours(false), light = Colours(true) },
+        return System.Text.Json.JsonSerializer.Serialize(new { name, dark = Colors(false), light = Colors(true) },
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
     }
 
@@ -145,7 +145,7 @@ public static class ThemeCatalog
         catch (System.Text.Json.JsonException) { return null; }
     }
 
-    /// <summary>WCAG contrast ratio of two #rrggbb colours, 1 to 21 (4.5 or more reads well).</summary>
+    /// <summary>WCAG contrast ratio of two #rrggbb colors, 1 to 21 (4.5 or more reads well).</summary>
     public static double Contrast(string a, string b)
     {
         static double Channel(int v) { var c = v / 255.0; return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
@@ -159,7 +159,7 @@ public static class ThemeCatalog
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
     }
 
-    /// <summary>Readable text on a colour: near-black on light ones, white on dark ones.</summary>
+    /// <summary>Readable text on a color: near-black on light ones, white on dark ones.</summary>
     public static string TextOn(string hex) => Contrast(hex, "#111111") >= Contrast(hex, "#ffffff") ? "#111111" : "#ffffff";
 
     /// <summary>What hearth.applyTheme needs: the mode, both property sets and the custom accent.</summary>

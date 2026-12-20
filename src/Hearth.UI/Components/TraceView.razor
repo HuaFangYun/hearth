@@ -1,23 +1,24 @@
 @* How a reply was produced: every model round and tool call, with time and tokens. *@
 <div class="trace">
     <div class="trace-head">
-        <b>@Steps.Count(s => s.Kind is not ("route" or "note")) steps · @Fmt(Steps.Sum(s => s.Ms))</b>
+        <b>@Steps.Count(s => s.Kind is not ("route" or "note" or "prep")) steps · @Fmt(Steps.Sum(s => s.Ms))</b>
         <span class="muted small">model @Fmt(Steps.Where(s => s.Kind == "model").Sum(s => s.Ms)) · tools @Fmt(Steps.Where(s => s.Kind == "tool").Sum(s => s.Ms))
+            @if (Steps.Any(s => s.Kind == "prep")) { <text> · getting ready @Fmt(Steps.Where(s => s.Kind == "prep").Sum(s => s.Ms))</text> }
             @if (Steps.Any(s => s.InputTokens is not null)) { <text> · @Steps.Sum(s => s.InputTokens ?? 0).ToString("N0") in / @Steps.Sum(s => s.OutputTokens ?? 0).ToString("N0") out tokens</text> }</span>
     </div>
     @foreach (var r in Steps.Where(s => s.Kind == "route"))
     {
-        <div class="muted small">🔀 Automatic model choice: @r.Name</div>
+        <div class="muted small"><Icon Name="git-branch" Size="14" /> Automatic model choice: @r.Name</div>
     }
     @foreach (var n in Steps.Where(s => s.Kind == "note"))
     {
-        <div class="muted small">⚠ @n.Name</div>
+        <div class="muted small"><Icon Name="circle-alert" Size="14" /> @n.Name</div>
     }
     @foreach (var s in Steps.Where(s => s.Kind is not ("route" or "note")))
     {
         <div class="trace-row @s.Kind">
-            <span class="trace-icon"><Icon Name="@(s.Kind == "model" ? "sparkles" : ToolCallView.IconFor(s.Name))" Size="13" /></span>
-            <span class="trace-name">@(s.Kind == "model" ? "Model" : ToolCallView.LabelFor(s.Name))</span>
+            <span class="trace-icon"><Icon Name="@(s.Kind == "model" ? "sparkles" : s.Kind == "prep" ? "clock" : ToolCallView.IconFor(s.Name))" Size="13" /></span>
+            <span class="trace-name" title="@(s.Kind == "prep" ? s.Name : null)">@(s.Kind == "model" ? "Model" : s.Kind == "prep" ? s.Name : ToolCallView.LabelFor(s.Name))</span>
             <span class="trace-bar"><span style="width:@(Max == 0 ? 0 : Math.Max(2, s.Ms * 100 / Max))%"></span></span>
             <span class="trace-ms">@Fmt(s.Ms)@if (s.OutputTokens is { } o) { <small> · @o tok</small> }</span>
         </div>

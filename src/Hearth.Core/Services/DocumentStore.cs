@@ -200,7 +200,7 @@ public sealed class DocumentStore(IAppPaths paths, SettingsStore settingsStore, 
             .ToList();
     }
 
-    /// <summary>Linked-folder files are labelled with their path so bots can open them.</summary>
+    /// <summary>Linked-folder files are labeled with their path so bots can open them.</summary>
     private static string Label(DocumentInfo d) => d.Source ?? d.Name;
 
     /// <summary>

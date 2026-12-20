@@ -1,14 +1,16 @@
 @inject BotInbox Inbox
 @inject AppState State
+@inject SaveStatus Saves
 
 <MudPaper Class="card" Elevation="0">
+    <AutoSave For="_c" Save="Save" />
     <div class="row">
-        <span class="conn-logo">📮</span>
+        <span class="conn-logo"><Icon Name="mail" Size="20" /></span>
         <span class="grow">
             <b>Bot inbox</b><br />
             <span class="muted small">Give a bot its own email address. People you allow can email it, and it replies in the same thread.</span>
         </span>
-        @if (_c.Enabled && _c.LastError is null && _c.LastCheck is not null) { <span class="ok-text">● checking every @_c.PollMinutes min</span> }
+        @if (_c.Enabled && _error is null && _lastCheck is not null) { <span class="ok-text">● checking every @_c.PollMinutes min</span> }
     </div>
     <details class="steps" open="@(!_c.Enabled)">
         <summary>Setup</summary>
@@ -26,29 +28,32 @@
         </div>
         <div class="row">
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="_c.Username" Placeholder="Mailbox login (usually the email address)" />
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="@(_c.PasswordSealed is null ? "Password / app password" : "Password (saved — blank keeps it)")" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" @bind-Value:after="SavePassword" Placeholder="@(_hasPassword ? "Password (saved — blank keeps it)" : "Password / app password")" />
         </div>
         <MudSelect Label="Who answers" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_c.BotId">
-                <MudSelectItem Value="@("")">💬 Hearth</MudSelectItem>
+                <MudSelectItem Value="@("")">Hearth</MudSelectItem>
                 @foreach (var b in State.Bots) { <MudSelectItem Value="@(b.Id)">@b.Emoji @b.Name</MudSelectItem> }
             </MudSelect>
         <label>Allowed senders (one per line; use @@yourcompany.com for a whole domain)
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" @bind-Value="Senders" />
         </label>
-        <span class="muted small">Mail from anyone else is marked read and ignored. Replies ask you first — change that under 🛡 Permissions → Bot inbox.</span>
+        <span class="muted small">Mail from anyone else is marked read and ignored. Replies ask you first — change that under Permissions → Bot inbox.</span>
     </details>
     <div class="row">
         <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_c.Enabled" Class="check grow" Label="Check this mailbox" />
         <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Check" Disabled="@_busy">Check now</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy">Save</MudButton>
     </div>
-    @if (_c.LastError is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_c.LastError</MudAlert> }
+    @if ((SendersProblem ?? _error) is { } problem) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@problem</MudAlert> }
     @if (_message is not null) { <div class="ok-text">@_message</div> }
 </MudPaper>
 
 @code {
+    /// <summary>This card's copy of the settings (the inbox's own copy changes as it checks mail).</summary>
     private InboxConfig _c = new();
     private string _password = "";
+    private bool _hasPassword;
+    private string? _error;
+    private DateTimeOffset? _lastCheck;
     private string? _message;
     private bool _busy;
 
@@ -58,34 +63,62 @@
         set => _c.AllowedSenders = (value ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
     }
 
+    private string? SendersProblem => _c.Enabled && _c.AllowedSenders.Count == 0 ? "Add at least one allowed sender, so strangers can't email your bot." : null;
+
     protected override async Task OnInitializedAsync()
     {
         var c = await Inbox.GetAsync();
         _c = System.Text.Json.JsonSerializer.Deserialize<InboxConfig>(System.Text.Json.JsonSerializer.Serialize(c))!;
+        _hasPassword = c.PasswordSealed is not null;
+        _error = c.LastError;
+        _lastCheck = c.LastCheck;
     }
 
+    /// <summary>Saves what this card edits (AutoSave calls it). The password saves by itself when it's typed.</summary>
     private async Task Save()
     {
-        _message = null;
-        if (_c.AllowedSenders.Count == 0 && _c.Enabled) { _message = null; _c.LastError = "Add at least one allowed sender, so strangers can't email your bot."; return; }
-        if (string.IsNullOrEmpty(_c.BotId)) _c.BotId = null;
+        if (SendersProblem is { } problem) throw new InvalidOperationException(problem);
+        // Into the inbox's own copy, so its threads, last check and password stay as they are.
         var current = await Inbox.GetAsync();
-        _c.Threads = current.Threads;
-        await Inbox.SaveAsync(_c, _password);
-        _password = "";
-        _message = "Saved.";
+        current.Enabled = _c.Enabled;
+        current.ImapHost = _c.ImapHost;
+        current.ImapPort = _c.ImapPort;
+        current.SmtpHost = _c.SmtpHost;
+        current.SmtpPort = _c.SmtpPort;
+        current.Username = _c.Username;
+        current.BotId = string.IsNullOrEmpty(_c.BotId) ? null : _c.BotId;
+        current.AllowedSenders = [.. _c.AllowedSenders];
+        await Inbox.SaveAsync(current, null);
+    }
+
+    private async Task SavePassword()
+    {
+        if (_password.Length == 0) return;
+        Saves.Saving();
+        try
+        {
+            await Inbox.SaveAsync(await Inbox.GetAsync(), _password);
+            _password = "";
+            _hasPassword = true;
+            Saves.Saved();
+        }
+        catch (Exception ex) { Saves.Failed(ex.Message, SavePassword); }
     }
 
     private async Task Check()
     {
+        if (SendersProblem is not null) return;
         _busy = true;
+        _message = null;
         try
         {
-            await Save();
-            if (_c.LastError?.StartsWith("Add at least") == true) return;
+            await Save(); // what's on screen, even if it hasn't saved yet
             _message = await Inbox.CheckNowAsync();
-            _c.LastError = (await Inbox.GetAsync()).LastError;
+            var now = await Inbox.GetAsync();
+            _error = now.LastError;
+            _lastCheck = now.LastCheck;
         }
+        catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
     }
 }

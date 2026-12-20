@@ -20,7 +20,7 @@ public static class ServerConnection
 
     public static void Forget() => Preferences.Default.Remove(ModeKey);
 
-    /// <summary>Normalises what the user typed: adds http:// and drops a trailing slash.</summary>
+    /// <summary>Normalizes what the user typed: adds http:// and drops a trailing slash.</summary>
     public static string? Normalize(string? input)
     {
         var s = (input ?? "").Trim();

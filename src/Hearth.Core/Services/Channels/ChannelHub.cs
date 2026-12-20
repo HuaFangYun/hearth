@@ -265,8 +265,14 @@ public sealed class ChannelHub : IDisposable
                         await _documents.AddAsync(f.Name, extracted);
                         attachmentText.Append($"\n[{f.Name} was added to the document library; use search_documents to read it]\n");
                     }
+                    // Word, Excel, PowerPoint and PDF files: a copy in the workspace, so the bot can change it and send it back.
+                    if (settings.Computer.Enabled && Tools.OfficeFiles.Handles(f.Name))
+                    {
+                        try { attachmentText.Append(Tools.OfficeFiles.AttachmentNote(f.Name, await Tools.OfficeFiles.SaveAttachmentAsync(_computer.WorkspaceDirectory, f.Name, f.Data))).Append('\n'); }
+                        catch (IOException) { /* the text still goes with the message */ }
+                    }
                 }
-                else await a.SendTextAsync(m.ChatId, $"I can't read {f.Name} ({f.MimeType}) yet — send a PDF, text or image.");
+                else await a.SendTextAsync(m.ChatId, $"I can't read {f.Name} ({f.MimeType}) yet — send a PDF, Word, Excel or PowerPoint file, text or an image.");
             }
             catch (Exception ex) { await a.SendTextAsync(m.ChatId, $"⚠ Couldn't use {f.Name}: {ex.Message}"); }
         }
@@ -439,7 +445,7 @@ public sealed class ChannelHub : IDisposable
         return $"Notifications here:\n{Mark(l.NotifyApprovals)} approval requests\n{Mark(l.NotifyRoutines)} routine results\n" +
                $"{Mark(l.NotifyTasks)} task updates\n{Mark(l.NotifyHeartbeat)} heartbeat check-ins\n{Mark(l.NotifyHealth)} model server alerts\n" +
                (l.QuietFrom.Length > 0 ? $"🌙 quiet {l.QuietFrom}–{l.QuietTo}\n" : "") +
-               "Change with /notify on|off|approvals and /quiet 22:00-07:00, or in Hearth → Connections → Chat apps.";
+               "Change with /notify on|off|approvals and /quiet 22:00-07:00, or in Hearth → Settings → Chat apps.";
     }
 
     private static ChannelLink? Find(ChannelConfig c, ChannelLink l) =>
@@ -510,7 +516,7 @@ public sealed class ChannelHub : IDisposable
             {
                 // The lead's quick "on it" goes out at once; the answer follows when the team is done.
                 foreach (var ack in conv.Messages.Skip(firstNew).ToArray().Where(m => m.Ack && m.Content.Length > 0))
-                    if (!conv.HasOutlookContent && sentEarly.Add(ack.Id)) await a.SendTextAsync(link.ChatId, ack.Content);
+                    if (!conv.HasOutlookContent && !conv.HasScreenContent && sentEarly.Add(ack.Id)) await a.SendTextAsync(link.ChatId, ack.Content);
                 if (DateTime.UtcNow - lastTyping > TimeSpan.FromSeconds(4))
                 {
                     lastTyping = DateTime.UtcNow;
@@ -525,10 +531,10 @@ public sealed class ChannelHub : IDisposable
             _convToChat.TryRemove(conv.Id, out _);
         }
 
-        // An answer built on Outlook mail or calendar stays in Hearth on this PC (Outlook on this PC → Only local models).
-        if (conv.HasOutlookContent && (await _settings.GetAsync()).OutlookMail.LocalModelsOnly)
+        // An answer built on Outlook mail or calendar, or a picture of the screen, stays in Hearth on this PC (Only local models).
+        if (Mail.OutlookPrivacy.KeepsLocal(await _settings.GetAsync(), conv))
         {
-            await a.SendTextAsync(link.ChatId, OutlookKeptHere);
+            await a.SendTextAsync(link.ChatId, KeptHere(conv));
             return;
         }
 
@@ -729,10 +735,10 @@ public sealed class ChannelHub : IDisposable
         try
         {
             var bot = await _bots.GetAsync(p.BotId ?? "");
-            // A chat with Outlook content: the details (which may quote mail) stay in Hearth.
-            var keepHere = (await _settings.GetAsync()).OutlookMail.LocalModelsOnly
-                           && (await _conversations.GetAsync(p.ConversationId))?.HasOutlookContent == true;
-            var args = keepHere ? "🔒 The details use your Outlook mail or calendar, so they stay in Hearth. Open Hearth to read them."
+            // A chat with Outlook content or a picture of the screen: the details (which may quote it) stay in Hearth.
+            var asking = await _conversations.GetAsync(p.ConversationId);
+            var keepHere = Mail.OutlookPrivacy.KeepsLocal(await _settings.GetAsync(), asking);
+            var args = keepHere ? $"🔒 The details use {PrivateSource(asking!)}, so they stay in Hearth. Open Hearth to read them."
                 : p.ArgumentsJson.Length > 600 ? p.ArgumentsJson[..600] + "…" : p.ArgumentsJson;
             var text = p.ToolName == Workflows.WorkflowRunner.ApprovalTool && Workflows.WorkflowRunner.ReadApproval(p.ArgumentsJson) is { } ask
                 ? $"✋ Workflow \"{ask.Workflow}\" asks you (step \"{ask.Step}\"):\n" +
@@ -757,6 +763,9 @@ public sealed class ChannelHub : IDisposable
         var link = (await _store.GetAsync()).Links.FirstOrDefault(l => l.Channel == a.Channel && l.ChatId == chatId);
         if (link is null) return new ButtonResult("This chat isn't linked.", false);
 
+        if (data.StartsWith("r:"))
+            return new ButtonResult(_approvals.AllowForRequest(data[2..])
+                ? "✅ Allowed — and won't ask again for this until the reply is finished" : "Already answered (or it timed out).", true);
         if (data.StartsWith("A:"))
             return new ButtonResult(await _approvals.AllowAlwaysAsync(data[2..])
                 ? "✅ Allowed — and won't ask again for this (undo on the Permissions page)" : "Already answered (or it timed out).", true);
@@ -917,6 +926,12 @@ public sealed class ChannelHub : IDisposable
     public const string OutlookKeptHere =
         "🔒 This answer uses your Outlook mail or calendar, so it stays in Hearth on your PC. Open Hearth to read it.";
 
+    private static string KeptHere(Conversation conv) => conv.HasOutlookContent ? OutlookKeptHere
+        : "🔒 This answer uses a picture of your screen, so it stays in Hearth on your PC. Open Hearth to read it.";
+
+    private static string PrivateSource(Conversation conv) =>
+        conv.HasOutlookContent ? "your Outlook mail or calendar" : "a picture of your screen";
+
     private async void OnRoutineFinished(string conversationId)
     {
         try
@@ -927,7 +942,7 @@ public sealed class ChannelHub : IDisposable
             var trigger = started?.RoutineName;
             if (conv is null || reply is null || trigger is null) return;
             var bot = await _bots.GetAsync(conv.BotIds.FirstOrDefault() ?? "");
-            var keepHere = conv.HasOutlookContent && (await _settings.GetAsync()).OutlookMail.LocalModelsOnly;
+            var keepHere = Mail.OutlookPrivacy.KeepsLocal(await _settings.GetAsync(), conv);
             // Each routine can keep its results in Hearth (Bots → bot → Routines → "Send results to chat apps"). A result
             // handed on to another bot follows the routine of the bot that handed it on.
             var owner = started!.FromBotId is { } from ? await _bots.GetAsync(from) : bot;
@@ -941,7 +956,7 @@ public sealed class ChannelHub : IDisposable
                 await CheckInAsync(bot!, content);
                 return;
             }
-            var text = $"⏰ {bot?.Emoji} {bot?.Name ?? "Hearth"} · {trigger}\n\n{(reply.Error is not null ? "⚠ " + reply.Error : keepHere ? OutlookKeptHere : content)}";
+            var text = $"⏰ {bot?.Emoji} {bot?.Name ?? "Hearth"} · {trigger}\n\n{(reply.Error is not null ? "⚠ " + reply.Error : keepHere ? KeptHere(conv) : content)}";
             foreach (var l in (await _store.GetAsync()).Links.Where(l => l.Wants(ChannelLink.Kind.Routine, DateTimeOffset.Now)))
             {
                 if (!_adapters[l.Channel].Running) continue;

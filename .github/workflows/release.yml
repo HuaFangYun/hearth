@@ -35,7 +35,7 @@ jobs:
       - name: Build (Windows, Linux)
         if: runner.os != 'macOS'
         run: |
-          dotnet publish src/Hearth.Desktop -c Release -r "$RID" --self-contained -p:Version="$HEARTH_VERSION" \
+          dotnet publish src/Hearth.Desktop -c Release -r "$RID" --self-contained -p:Version="$HEARTH_VERSION" -p:HearthRelease=true \
             -p:DebugType=None -p:DebugSymbols=false -o dist/Hearth
           cp THIRD-PARTY-NOTICES.md dist/Hearth/
       - name: Build (macOS)

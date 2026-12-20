@@ -5,12 +5,11 @@
 @inject IJSRuntime JS
 @inject LinkedFolders Linked
 
-<header class="topbar">
-    <MudIconButton Size="MudBlazor.Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Files</h2>
     <span class="spacer"></span>
     <MudIconButton Size="MudBlazor.Size.Small" title="Refresh" aria-label="Refresh" OnClick="LoadAsync"><Icon Name="refresh-cw" Size="16" /></MudIconButton>
-</header>
+</PageBar>
 
 <div class="settings files-page">
     <div class="places-row">
@@ -105,7 +104,7 @@
                 }
                 else if (_previewMarkdown is not null)
                 {
-                    <div class="md preview-text"><Markdown Text="@_previewMarkdown" /></div>
+                    <div class="md preview-text @(_previewFromFile ? "office-preview" : "")"><Markdown Text="@_previewMarkdown" Math="@(!_previewFromFile)" /></div>
                 }
                 else if (_previewText is not null)
                 {
@@ -134,8 +133,36 @@
     private FileEntry? _selected;
     private string _filter = "", _kind = "All";
     private string? _previewText, _previewMarkdown, _previewHtml;
+    /// <summary>The Markdown preview is a Word or Excel file's content, not Markdown someone wrote: no math.</summary>
+    private bool _previewFromFile;
+
+    /// <summary>A name to look for, from Search everything (files?q=report).</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    private string? _lastQuery;
+
+    /// <summary>A workspace file to show, from a document a bot made in a chat (files?open=reports/q3.pptx).</summary>
+    [SupplyParameterFromQuery(Name = "open")] public string? OpenPath { get; set; }
+    private string? _lastOpen;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    protected override void OnParametersSet()
+    {
+        if (Query == _lastQuery) return;
+        _lastQuery = Query;
+        if (!string.IsNullOrWhiteSpace(Query)) _filter = Query.Trim();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OpenPath == _lastOpen || string.IsNullOrWhiteSpace(OpenPath)) return;
+        _lastOpen = OpenPath;
+        if (_place is not null) await OpenPlace(null);
+        string full;
+        try { full = Workspace.Resolve(Computer.WorkspaceDirectory, OpenPath); }
+        catch (UnauthorizedAccessException) { return; }
+        if (_all.FirstOrDefault(f => string.Equals(f.Path, full, StringComparison.OrdinalIgnoreCase)) is { } file) await Select(file);
+    }
 
     private async Task LoadAsync()
     {
@@ -248,7 +275,7 @@
         .Where(f => _kind switch
         {
             "Images" => f.Image is not null || IsImage(f.Ext),
-            "Documents" => f.Ext is ".md" or ".txt" or ".pdf" or ".docx" or ".html" or ".htm" or ".rtf",
+            "Documents" => f.Ext is ".md" or ".txt" or ".pdf" or ".docx" or ".pptx" or ".html" or ".htm" or ".rtf",
             "Data" => f.Ext is ".csv" or ".json" or ".xlsx" or ".tsv" or ".xml" or ".yaml" or ".yml",
             "Code" => f.Ext is ".py" or ".js" or ".ts" or ".cs" or ".sh" or ".sql" or ".css" or ".go" or ".rs",
             _ => true,
@@ -258,6 +285,7 @@
     {
         _selected = f;
         _previewText = _previewMarkdown = _previewHtml = null;
+        _previewFromFile = false;
         if (f.Path is null || f.Image is not null) return;
         var size = new FileInfo(f.Path).Length;
         if (IsImage(f.Ext) && size < 8_000_000)
@@ -265,7 +293,24 @@
             _selected = f with { Image = new ImageAttachment(f.Name, Mime(f.Ext), Convert.ToBase64String(await File.ReadAllBytesAsync(f.Path))) };
             return;
         }
-        if (size > 400_000 || f.Ext is ".pdf" or ".docx" or ".xlsx" or ".zip") return;
+        if (OfficePreview.Handles(f.Ext))
+        {
+            if (size > 20_000_000) return;
+            var file = await File.ReadAllBytesAsync(f.Path);
+            _previewMarkdown = await Task.Run(() => OfficePreview.ToMarkdown(f.Ext, file)) ?? "*Hearth couldn't read this file. Download it to open it in Office.*";
+            _previewFromFile = true;
+            return;
+        }
+        if (f.Ext is ".pdf")
+        {
+            if (size > 20_000_000) return;
+            var pdf = await File.ReadAllBytesAsync(f.Path);
+            var pdfText = await Task.Run(() => { try { return TextExtractor.FromPdf(pdf); } catch { return ""; } });
+            _previewText = pdfText.Trim().Length > 0 ? (pdfText.Length > 60_000 ? pdfText[..60_000] + "\n…" : pdfText)
+                : "This PDF has no text to show (it may be scanned pages). Download it to open it.";
+            return;
+        }
+        if (size > 400_000 || f.Ext is ".zip") return;
         var bytes = await File.ReadAllBytesAsync(f.Path);
         if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).IndexOf((byte)0) >= 0) return; // binary
         var text = System.Text.Encoding.UTF8.GetString(bytes);
@@ -308,11 +353,12 @@
     {
         ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp",
         ".pdf" => "application/pdf", ".html" or ".htm" => "text/html", ".csv" => "text/csv", ".json" => "application/json",
-        ".md" or ".txt" => "text/plain", _ => "application/octet-stream",
+        ".md" or ".txt" => "text/plain", ".docx" or ".xlsx" or ".pptx" => OfficeFiles.Mime(ext), _ => "application/octet-stream",
     };
     private static string KindIcon(FileEntry f) => f.Ext switch
     {
         ".csv" or ".xlsx" or ".tsv" => "sheet",
+        ".pptx" => "layout-dashboard",
         ".py" or ".js" or ".ts" or ".cs" or ".sh" or ".sql" or ".json" => "code",
         _ => "file-text",
     };

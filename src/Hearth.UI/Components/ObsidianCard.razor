@@ -17,59 +17,54 @@
     }
     else
     {
-        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Team vault folder" @bind-Value="_vault"
+        <AutoSave For="_o" Save="Save" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Team vault folder" @bind-Value="_o.VaultPath"
                       Placeholder="Full path, e.g. C:\Users\me\Documents\Team vault or /Users/me/Notes" />
-        @if (!string.IsNullOrWhiteSpace(_vault))
+        @if (!string.IsNullOrWhiteSpace(_o.VaultPath))
         {
-            @if (ObsidianVaults.Problem(_vault, Paths) is { } problem) { <span class="tiny-error">@problem</span> }
-            else { <span class="ok-text small">✓ @ObsidianVaults.Describe(_vault.Trim().Trim('"'))</span> }
+            @if (ObsidianVaults.Problem(_o.VaultPath, Paths) is { } problem) { <span class="tiny-error">@problem</span> }
+            else { <span class="ok-text small">✓ @ObsidianVaults.Describe(_o.VaultPath.Trim().Trim('"'))</span> }
         }
         <div class="seg" role="radiogroup" aria-label="Who can use the team vault">
-            <button class="@(_everyBot ? "on" : "")" role="radio" aria-checked="@((_everyBot) ? "true" : "false")" @onclick="() => _everyBot = true">
+            <button class="@(_o.EveryBot ? "on" : "")" role="radio" aria-checked="@((_o.EveryBot) ? "true" : "false")" @onclick="() => _o.EveryBot = true">
                 <b>The whole team</b><span class="muted small">Every bot, and plain chats, can use it</span>
             </button>
-            <button class="@(!_everyBot ? "on" : "")" role="radio" aria-checked="@((!_everyBot) ? "true" : "false")" @onclick="() => _everyBot = false">
+            <button class="@(!_o.EveryBot ? "on" : "")" role="radio" aria-checked="@((!_o.EveryBot) ? "true" : "false")" @onclick="() => _o.EveryBot = false">
                 <b>Only bots I choose</b><span class="muted small">Switch on Obsidian in a bot's Abilities; a bot can also have a vault of its own there</span>
             </button>
         </div>
         <span class="muted small">@WhoHasAccess()</span>
-        <div class="row">
-            <span class="grow">@if (_message is not null) { <span class="muted small">@_message</span> }</span>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
-        </div>
     }
 </MudPaper>
 
 @code {
-    private string? _vault;
-    private bool _everyBot;
-    private string? _message;
+    /// <summary>This card's copy of the team vault settings.</summary>
+    private ObsidianSettings _o = new();
 
     protected override async Task OnInitializedAsync()
     {
         var s = await SettingsStore.GetAsync();
-        _vault = s.Obsidian.VaultPath;
-        _everyBot = s.Obsidian.EveryBot;
+        _o = new ObsidianSettings { VaultPath = s.Obsidian.VaultPath, EveryBot = s.Obsidian.EveryBot };
     }
 
     private string WhoHasAccess()
     {
         var own = State.Bots.Where(b => b.Abilities.Obsidian && !string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault)).Select(b => $"{b.Name} (own vault)");
-        var team = string.IsNullOrWhiteSpace(_vault) ? []
-            : _everyBot ? State.Bots.Where(b => !(b.Abilities.Obsidian && !string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault))).Select(b => b.Name)
+        var team = string.IsNullOrWhiteSpace(_o.VaultPath) ? []
+            : _o.EveryBot ? State.Bots.Where(b => !(b.Abilities.Obsidian && !string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault))).Select(b => b.Name)
             : State.Bots.Where(b => b.Abilities.Obsidian && string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault)).Select(b => b.Name);
         var all = team.Concat(own).ToList();
         return all.Count == 0 ? "No bot can use Obsidian yet." : "Can use Obsidian: " + string.Join(", ", all) + ".";
     }
 
+    /// <summary>AutoSave calls it. A folder that can't be used isn't saved (the problem shows under the field).</summary>
     private async Task Save()
     {
-        var path = ObsidianVaults.Clean(_vault);
-        if (path is not null && ObsidianVaults.Problem(path, Paths) is { } problem) { _message = problem; return; }
+        var path = ObsidianVaults.Clean(_o.VaultPath);
+        if (path is not null && ObsidianVaults.Problem(path, Paths) is { } problem) throw new InvalidOperationException(problem);
         var s = await SettingsStore.GetAsync();
         s.Obsidian.VaultPath = path;
-        s.Obsidian.EveryBot = _everyBot;
+        s.Obsidian.EveryBot = _o.EveryBot;
         await SettingsStore.SaveAsync(s);
-        _message = path is null ? "No team vault." : _everyBot ? "Saved. Every bot can use the vault." : "Saved. Bots with the Obsidian ability can use the vault.";
     }
 }

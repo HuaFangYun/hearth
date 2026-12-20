@@ -373,7 +373,7 @@ public sealed partial class WindowsOutlook : IOutlookClassic, IDisposable
 
             var location = Get<string>(() => item.Location) ?? "";
             var body = Get<string>(() => item.Body) ?? "";
-            var status = Get<int?>(() => item.MeetingStatus) ?? 0; // 0 appointment, 1 meeting, 3 received, 5 and 7 cancelled
+            var status = Get<int?>(() => item.MeetingStatus) ?? 0; // 0 appointment, 1 meeting, 3 received, 5 and 7 canceled
             return new OutlookEvent
             {
                 EntryId = entryId,

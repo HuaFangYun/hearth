@@ -15,6 +15,13 @@
   <ItemGroup>
     <PackageReference Include="Photino.Blazor" Version="4.0.13" />
   </ItemGroup>
+  <!-- Release builds (-p:HearthRelease=true, set by the release workflow) can install newer releases themselves. -->
+  <ItemGroup Condition="'$(HearthRelease)' == 'true'">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>HearthRelease</_Parameter1>
+      <_Parameter2>true</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Hearth.UI\Hearth.UI.csproj" />
     <ProjectReference Include="..\Hearth.Computer\Hearth.Computer.csproj" />

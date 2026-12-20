@@ -65,10 +65,10 @@ public sealed class PhoneStore(IAppPaths paths)
     public async Task<string?> MissingAsync()
     {
         var c = await GetAsync();
-        if (!c.Enabled) return "Phone calls are turned off (Connections → Phone).";
-        if (string.IsNullOrWhiteSpace(c.AccountSid) || await AuthTokenAsync() is null) return "Add your Twilio Account SID and Auth Token (Connections → Phone).";
-        if (Twilio.Normalize(c.Number) is null) return "Add your Twilio phone number (Connections → Phone).";
-        if (!c.PublicUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return "Add Hearth's public https address (Connections → Phone).";
+        if (!c.Enabled) return "Phone calls are turned off (Settings → Phone and remote access).";
+        if (string.IsNullOrWhiteSpace(c.AccountSid) || await AuthTokenAsync() is null) return "Add your Twilio Account SID and Auth Token (Settings → Phone and remote access).";
+        if (Twilio.Normalize(c.Number) is null) return "Add your Twilio phone number (Settings → Phone and remote access).";
+        if (!c.PublicUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return "Add Hearth's public https address (Settings → Phone and remote access).";
         return null;
     }
 }

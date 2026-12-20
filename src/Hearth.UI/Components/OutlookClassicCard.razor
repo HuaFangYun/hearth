@@ -6,7 +6,7 @@
 
 <MudPaper Class="card notes-card" Elevation="0">
     <div class="row">
-        <span class="conn-logo">📨</span>
+        <span class="conn-logo"><Icon Name="mail" Size="20" /></span>
         <span class="grow">
             <b>Outlook on this PC</b><br />
             <span class="muted small">
@@ -20,10 +20,11 @@
 
     @if (Index.Problem() is { } problem)
     {
-        <span class="muted small">⚠ @problem</span>
+        <span class="muted small"><Icon Name="circle-alert" Size="14" /> @problem</span>
     }
     else
     {
+        <AutoSave For="_o" Save="Save" />
         <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_o.Enabled" Class="check"><span><b>Index my Outlook email</b></span></MudSwitch>
         @if (_o.Enabled)
         {
@@ -67,7 +68,7 @@
                     webhooks. Turn off only if your organization approves your cloud model for this mail.</span>
                 </span>
             </MudSwitch>
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Leave out messages marked" @bind-Value="_markings"
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Leave out messages marked" @bind-Value="Markings"
                           Placeholder="@string.Join(", ", OutlookMailSettings.DefaultSkipMarkings)"
                           HelperText="Comma-separated. A message with any of these as a whole word in its subject, text, attachment names or sensitivity label is never copied into Hearth." />
             <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="hearth-alert">
@@ -77,7 +78,7 @@
             </MudAlert>
             <span class="small">@StatusLine()</span>
             @if (_status?.Error is { } error && !Index.Syncing) { <span class="tiny-error">@error</span> }
-            @if (_saved.Calendar && _status?.CalendarError is { } calendarError && !Index.Syncing) { <span class="tiny-error">@calendarError</span> }
+            @if (_stored.Calendar && _status?.CalendarError is { } calendarError && !Index.Syncing) { <span class="tiny-error">@calendarError</span> }
             <span class="muted small">@WhoHasAccess()</span>
         }
         @if (_confirmDelete)
@@ -94,37 +95,42 @@
                 <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => _confirmDelete = true" Disabled="Index.Syncing">Delete index</MudButton>
             }
             <span class="grow">@if (_message is not null) { <span class="muted small">@_message</span> }</span>
-            @if (_saved.Enabled)
+            @if (_stored.Enabled)
             {
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="IndexNow" Disabled="Index.Syncing">Index now</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="IndexNowClicked" Disabled="Index.Syncing">Index now</MudButton>
             }
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
         </div>
     }
 </MudPaper>
 
 @code {
+    /// <summary>This card's copy of the settings.</summary>
     private OutlookMailSettings _o = new();
-    private OutlookMailSettings _saved = new();
-    private string _markings = "";
+    /// <summary>What's stored.</summary>
+    private OutlookMailSettings _stored = new();
     private MailIndexStatus? _status;
     private string? _message;
     private bool _confirmDelete;
 
+    private string Markings
+    {
+        get => string.Join(", ", _o.SkipMarkings);
+        set => _o.SkipMarkings = (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        Load((await SettingsStore.GetAsync()).OutlookMail);
+        var s = (await SettingsStore.GetAsync()).OutlookMail;
+        _stored = s;
+        _o = Copy(s);
         Index.Changed += OnIndexChanged;
         State.Changed += OnStateChanged; // bots switched on elsewhere
         await RefreshStatusAsync();
     }
 
-    private void Load(OutlookMailSettings s)
-    {
-        _saved = s;
-        _o = System.Text.Json.JsonSerializer.Deserialize<OutlookMailSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
-        _markings = string.Join(", ", s.SkipMarkings);
-    }
+    private static OutlookMailSettings Copy(OutlookMailSettings s) =>
+        System.Text.Json.JsonSerializer.Deserialize<OutlookMailSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
 
     private IEnumerable<(int days, string label)> DayChoices()
     {
@@ -134,13 +140,13 @@
 
     private string StatusLine()
     {
-        if (Index.Progress is { } p) return "⏳ " + p;
+        if (Index.Progress is { } p) return p;
         if (_status is not { } s || (s.Messages == 0 && s.LastSync is null))
-            return _saved.Enabled
+            return _stored.Enabled
                 ? Index.OutlookOpen ? "Nothing indexed yet. Click Index now." : "Nothing indexed yet. Open Outlook (classic); Hearth starts indexing within a minute."
-                : "Save to start indexing.";
+                : "Turning on…";
         var parts = new List<string> { $"{s.Messages:N0} emails" + (s.Oldest is { } o ? $" since {o:MMM d, yyyy}" : "") };
-        if (_saved.Calendar && s.CalendarSync is not null) parts.Add($"{s.Events:N0} calendar events");
+        if (_stored.Calendar && s.CalendarSync is not null) parts.Add($"{s.Events:N0} calendar events");
         if (s.LastSync is { } t) parts.Add($"last checked {(t.Date == DateTime.Today ? t.ToString("h:mm tt") : t.ToString("MMM d, h:mm tt"))}");
         if (s.LeftOut > 0) parts.Add($"{s.LeftOut:N0} left out (marked)");
         if (!Index.OutlookOpen) parts.Add("Outlook is closed, so new mail waits until it's open");
@@ -155,26 +161,55 @@
             : $"Can use it: {string.Join(", ", bots)}, and chats without a bot.";
     }
 
-    private async Task Save()
+    private Task Save() => SaveAsync();
+
+    /// <summary>
+    /// Saves a copy (AutoSave calls it). When the folders, dates, calendar or markings change, it starts indexing in the
+    /// background so they take effect now (newly marked messages leave the index right away).
+    /// </summary>
+    /// <returns>Whether it started indexing.</returns>
+    private async Task<bool> SaveAsync()
     {
+        var next = Copy(_o);
+        next.Days = Math.Clamp(next.Days, 1, 3650);
+        next.EveryMinutes = Math.Clamp(next.EveryMinutes, 0, 1440);
         var s = await SettingsStore.GetAsync();
-        var wasEnabled = s.OutlookMail.Enabled;
-        _o.SkipMarkings = _markings.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        _o.Days = Math.Clamp(_o.Days, 1, 3650);
-        _o.EveryMinutes = Math.Clamp(_o.EveryMinutes, 0, 1440);
-        s.OutlookMail = _o;
+        var before = s.OutlookMail;
+        s.OutlookMail = next;
         await SettingsStore.SaveAsync(s);
-        Load(s.OutlookMail);
-        if (!_o.Enabled)
-        {
-            _message = wasEnabled && _status is { Messages: > 0 }
+        _stored = next;
+        if (next.Enabled != before.Enabled)
+            _message = !next.Enabled && _status is { Messages: > 0 }
                 ? "Off. Bots can't search your Outlook email or calendar. Hearth's copy stays until you delete it."
-                : "Saved.";
-            return;
+                : null;
+        var reindex = next.Enabled && Index.OutlookOpen
+            && (!before.Enabled || before.Folders != next.Folders || before.Days != next.Days || before.Calendar != next.Calendar
+                || !before.SkipMarkings.SequenceEqual(next.SkipMarkings, StringComparer.OrdinalIgnoreCase));
+        if (reindex) _ = IndexInBackground();
+        StateHasChanged();
+        return reindex;
+    }
+
+    private bool _indexWaiting;
+
+    private async Task IndexInBackground()
+    {
+        if (_indexWaiting) return; // one is already waiting, and it reads the settings when it starts
+        _indexWaiting = true;
+        try
+        {
+            // A run that started with the old settings finishes first; then one with the new.
+            while (Index.Syncing) await Task.Delay(1000);
         }
-        _message = "Saved.";
-        if (Index.OutlookOpen) await IndexNow(); // pick up the new folders, window or markings now
+        finally { _indexWaiting = false; }
+        await IndexNow();
+        StateHasChanged();
+    }
+
+    /// <summary>Index now: saves what's on screen first, so it indexes with it.</summary>
+    private async Task IndexNowClicked()
+    {
+        if (!await SaveAsync()) await IndexNow();
     }
 
     private async Task IndexNow()
@@ -191,7 +226,7 @@
     {
         _confirmDelete = false;
         await Index.ClearAsync();
-        _message = "Deleted. " + (_saved.Enabled ? "Turn off indexing too, or Hearth copies your mail again on its next check." : "");
+        _message = "Deleted. " + (_stored.Enabled ? "Turn off indexing too, or Hearth copies your mail again on its next check." : "");
         await RefreshStatusAsync();
     }
 

@@ -5,11 +5,10 @@
 @inject TaskRunner Runner
 @inject ApprovalCenter Approvals
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
-    <a class="icon-btn" href="tasks" title="All tasks">←</a>
+<PageBar>
+    <a class="icon-btn" href="tasks" title="All tasks" aria-label="Back"><Icon Name="chevron-left" Size="18" /></a>
     <h2 class="topbar-title ellipsis">@(_task?.Title ?? "Task")</h2>
-</header>
+</PageBar>
 
 @if (_task is not null)
 {
@@ -18,14 +17,14 @@
     <div class="settings">
         <MudPaper Class="card" Elevation="0">
             <div class="row">
-                <span class="task-state big @_task.State.ToString().ToLowerInvariant()">@Tasks.Icon(_task)</span>
+                <span class="task-state big @_task.State.ToString().ToLowerInvariant()"><Icon Name="@Tasks.Icon(_task)" Size="28" /></span>
                 <span class="grow">
                     <b>@StateText(_task)</b><br />
                     <span class="muted small">@(bot is null ? "Hearth" : $"{bot.Emoji} {bot.Name}") · @_task.Cycles work cycles · started @_task.CreatedAt.ToString("MMM d h:mm tt")</span>
                 </span>
-                @if (_task.State == TaskState.Scheduled) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Runner.WakeNowAsync(_task.Id)">▶ Continue now</MudButton> }
-                @if (_task.State is TaskState.Running or TaskState.WaitingForYou or TaskState.Scheduled) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Runner.SetStateAsync(_task.Id, TaskState.Paused)">⏸ Pause</MudButton> }
-                @if (_task.State is TaskState.Paused or TaskState.Failed) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Runner.SetStateAsync(_task.Id, TaskState.Running)">▶ Resume</MudButton> }
+                @if (_task.State == TaskState.Scheduled) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Runner.WakeNowAsync(_task.Id)"><Icon Name="play" Size="16" /> Continue now</MudButton> }
+                @if (_task.State is TaskState.Running or TaskState.WaitingForYou or TaskState.Scheduled) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Runner.SetStateAsync(_task.Id, TaskState.Paused)"><Icon Name="pause" Size="16" /> Pause</MudButton> }
+                @if (_task.State is TaskState.Paused or TaskState.Failed) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Runner.SetStateAsync(_task.Id, TaskState.Running)"><Icon Name="play" Size="16" /> Resume</MudButton> }
                 @if (_task.State is not (TaskState.Done or TaskState.Cancelled)) { <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="() => Runner.SetStateAsync(_task.Id, TaskState.Cancelled)">Cancel</MudButton> }
                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Href="@($"c/{_task.ConversationId}")">Open work chat</MudButton>
             </div>
@@ -39,8 +38,12 @@
             var approval = p;
             <MudPaper Class="card attention" Elevation="0">
                 <div class="row">
-                    <span class="grow">🔐 Wants to run <b>@approval.ToolName</b> <code class="audit">@approval.ArgumentsJson</code></span>
+                    <span class="grow"><Icon Name="shield" Size="16" /> Wants to run <b>@approval.ToolName</b> <code class="audit">@approval.ArgumentsJson</code></span>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(approval.Id, false)">Deny</MudButton>
+                    @if (approval.AllowForRequest is not null)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Don't ask again for this tool until this step is finished" OnClick="() => Approvals.AllowForRequest(approval.Id)">For this request</MudButton>
+                    }
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(approval.Id, true)">Allow</MudButton>
                 </div>
             </MudPaper>
@@ -49,7 +52,7 @@
         @if (_task.State == TaskState.WaitingForYou)
         {
             <MudPaper Class="card attention" Elevation="0">
-                <b>❓ @_task.Question</b>
+                <b><Icon Name="circle-help" Size="16" /> @_task.Question</b>
                 <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" @bind-Value="_answer" Placeholder="Your answer" />
                 <div class="row end"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Answer" Disabled="@string.IsNullOrWhiteSpace(_answer)">Send answer & continue</MudButton></div>
             </MudPaper>
@@ -71,7 +74,7 @@
                 {
                     var s = _task.Plan[i];
                     var number = i + 1;
-                    <li class="@s.Status"><span class="step-mark">@Mark(s.Status)</span> @s.Text @if (s.Note is not null) { <span class="muted small"> — @s.Note</span> }
+                    <li class="@s.Status"><span class="step-mark"><Icon Name="@Mark(s.Status)" Size="16" /></span> @s.Text @if (s.Note is not null) { <span class="muted small"> — @s.Note</span> }
                         @if (_task.State != TaskState.Running)
                         {
                             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="retry-step"
@@ -113,7 +116,7 @@
                     {
                         <div class="activity cycle @c.Outcome">
                             <span class="when" title="@c.At.ToString("f")">@c.At.ToString("ddd h:mm tt")</span>
-                            <span class="cycle-mark" title="@c.Outcome">@CycleMark(c.Outcome)</span>
+                            <span class="cycle-mark" title="@c.Outcome"><Icon Name="@CycleMark(c.Outcome)" Size="16" /></span>
                             <span class="grow">
                                 <b>@CycleLabel(c.Outcome)</b>@if (c.Step is { } st) { <span class="muted"> · step @st</span> }
                                 @if (c.Detail is { Length: > 0 } d) { <span class="muted small"> — @d</span> }
@@ -167,8 +170,8 @@ else
 
     private static string CycleMark(string outcome) => outcome switch
     {
-        "step" => "✅", "planned" => "🗺️", "worked" => "⚙️", "idle" => "💤", "waited" => "⏰", "asked" => "❓", "stuck" => "⚠️",
-        "done" => "🏁", "retry" => "🔁", "error" => "❗", "failed" => "❌", "interrupted" => "⏸", "restarted" => "↻", _ => "·",
+        "step" => "check", "planned" => "list-checks", "worked" => "settings", "idle" => "moon", "waited" => "clock", "asked" => "circle-help", "stuck" => "circle-alert",
+        "done" => "flag", "retry" => "refresh-cw", "error" => "circle-alert", "failed" => "circle-x", "interrupted" => "pause", "restarted" => "refresh-cw", _ => "circle",
     };
 
     private static string CycleLabel(string outcome) => outcome switch
@@ -197,12 +200,12 @@ else
     {
         TaskState.Running => "Working on it", TaskState.WaitingForYou => "Waiting for you", TaskState.Paused => "Paused",
         TaskState.Done => "Done", TaskState.Failed => "Stopped with a problem",
-        TaskState.Scheduled => $"Waiting until {t.WakeAt:ddd MMM d h:mm tt}: {t.WaitReason}", _ => "Cancelled",
+        TaskState.Scheduled => $"Waiting until {t.WakeAt:ddd MMM d h:mm tt}: {t.WaitReason}", _ => "Canceled",
     };
 
     private static string Mark(string status) => status switch
     {
-        "done" => "✅", "working" => "⏳", "skipped" => "⤼", "failed" => "❌", _ => "○",
+        "done" => "check", "working" => "circle-dot", "skipped" => "chevron-right", "failed" => "circle-x", _ => "circle",
     };
 
     private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }

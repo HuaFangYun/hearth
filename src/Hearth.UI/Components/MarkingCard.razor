@@ -1,0 +1,58 @@
+@* Settings → Appearance: a marking banner (for example CUI) across the top of every page and on exported chats. *@
+@inject SettingsStore Settings
+@inject SaveStatus Saves
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Marking banner</h3>
+    <p class="muted">Shows a marking such as CUI across the top of every page, and at the top and bottom of chats you copy as Markdown. Leave it empty for no banner.</p>
+    @if (_m is { } m)
+    {
+        @if (m.Effective() is { SetByIt: true } it)
+        {
+            <p class="notice small">Your IT team set this banner (“@it.Text”), so it can't be changed here.</p>
+        }
+        else
+        {
+            <div class="row marking-row">
+                <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Banner text" Placeholder="For example: CUI"
+                              Value="@m.Text" ValueChanged="SetText" MaxLength="80" />
+                <div class="marking-colors" role="radiogroup" aria-label="Banner color">
+                    @foreach (var color in MarkingSettings.Colors)
+                    {
+                        var c = color;
+                        <button type="button" role="radio" aria-checked="@(m.Color == c ? "true" : "false")" title="@Title(c)" aria-label="@Title(c)"
+                                class="marking-swatch marking-@c @(m.Color == c ? "on" : "")" @onclick="() => Change(s => s.Color = c)"></button>
+                    }
+                </div>
+            </div>
+            @if (m.Effective() is { } shown)
+            {
+                <div class="marking-banner marking-@shown.Color preview" aria-hidden="true">@shown.Text</div>
+            }
+        }
+    }
+</MudPaper>
+
+@code {
+    private MarkingSettings? _m;
+
+    protected override async Task OnInitializedAsync() => _m = (await Settings.GetAsync()).Marking;
+
+    private Task SetText(string? text) => Change(s => s.Text = (text ?? "").Trim());
+
+    private static string Title(string color) => char.ToUpperInvariant(color[0]) + color[1..];
+
+    private async Task Change(Action<MarkingSettings> change)
+    {
+        Saves.Saving();
+        try
+        {
+            var settings = await Settings.GetAsync();
+            change(settings.Marking);
+            await Settings.SaveAsync(settings);
+            _m = settings.Marking;
+            Saves.Saved();
+        }
+        catch (Exception ex) { Saves.Failed(ex.Message, () => Change(change)); }
+    }
+}

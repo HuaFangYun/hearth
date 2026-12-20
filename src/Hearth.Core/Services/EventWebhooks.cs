@@ -73,9 +73,9 @@ public sealed class EventWebhooks(SettingsStore settingsStore, IHttpClientFactor
             var settings = await settingsStore.GetAsync();
             var hooks = settings.Webhooks.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Url) && (h.Events.Count == 0 || h.Events.Contains(ev))).ToList();
             if (hooks.Count == 0) return;
-            // A chat with Outlook content: nothing from it leaves Hearth, text or task titles.
-            if (conversationId is not null && settings.OutlookMail.LocalModelsOnly && conversations is not null
-                && (await conversations.GetAsync(conversationId))?.HasOutlookContent == true)
+            // A chat with Outlook content or a picture of the screen: nothing from it leaves Hearth, text or task titles.
+            if (conversationId is not null && conversations is not null
+                && Mail.OutlookPrivacy.KeepsLocal(settings, await conversations.GetAsync(conversationId)))
             {
                 title = Events.FirstOrDefault(e => e.key == ev).label ?? title;
                 text = "Open Hearth to see it.";

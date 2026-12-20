@@ -3,7 +3,7 @@ using MudBlazor;
 namespace Hearth.UI.State;
 
 /// <summary>MudBlazor's theme, tuned to feel like Material 3: rounded shapes, sentence-case buttons, the system
-/// font. Colours are not set here: hearth.css points MudBlazor's palette variables at Hearth's own theme variables,
+/// font. Colors are not set here: hearth.css points MudBlazor's palette variables at Hearth's own theme variables,
 /// which Settings → Appearance changes (see hearth.js), so every theme and mode applies to MudBlazor too.</summary>
 public static class HearthMudTheme
 {

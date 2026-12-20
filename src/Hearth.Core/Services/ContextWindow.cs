@@ -5,13 +5,13 @@ using Hearth.Core.Models;
 namespace Hearth.Core.Services;
 
 /// <summary>
-/// Keeps what's sent to the model inside its context window: long chats are summarised (the summary is saved on
+/// Keeps what's sent to the model inside its context window: long chats are summarized (the summary is saved on
 /// the chat and grows as the chat does), older replies' tool details are dropped, and within a long reply older
 /// tool results are shortened. Token counts are estimates (about 3 characters per token, on the safe side).
 /// </summary>
 public static class ContextWindow
 {
-    /// <summary>Share of the budget the recent messages may use once a chat is summarised.</summary>
+    /// <summary>Share of the budget the recent messages may use once a chat is summarized.</summary>
     public const double RecentShare = 0.5;
     private const int ReserveTokens = 600;
 

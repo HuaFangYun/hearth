@@ -49,7 +49,7 @@
                     {
                         var skill = s;
                         <MudSwitch T="bool" Color="Color.Primary" Value="@(_skills.Contains(skill.Path))" ValueChanged="(bool v) => Toggle(_skills, skill.Path, v)" Class="check small"><span><b>@skill.Name</b>@(skill.Exists ? " (you have one by this name; it'll be added as a copy)" : "") — <span class="muted">@skill.Description</span>
-                                @foreach (var w in skill.Warnings) { <br /><span class="tiny-error">⚠ @w</span> }</span></MudSwitch>
+                                @foreach (var w in skill.Warnings) { <br /><span class="tiny-error"><Icon Name="circle-alert" Size="14" /> @w</span> }</span></MudSwitch>
                     }
                 </div>
             }

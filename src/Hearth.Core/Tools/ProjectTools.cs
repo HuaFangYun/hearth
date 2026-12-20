@@ -252,7 +252,7 @@ internal static class ProjectCommand
         catch (OperationCanceledException)
         {
             proc.Kill(entireProcessTree: true);
-            return ToolResult.Error(ct.IsCancellationRequested ? "Cancelled." : $"Timed out after {secs} seconds.");
+            return ToolResult.Error(ct.IsCancellationRequested ? "Canceled." : $"Timed out after {secs} seconds.");
         }
         var res = SandboxOutput.ToResult(new SandboxResult(proc.ExitCode, await stdout, await stderr, false), secs);
         return res with { Text = res.Text.Replace(", in the sandbox)", ", on this computer)") };

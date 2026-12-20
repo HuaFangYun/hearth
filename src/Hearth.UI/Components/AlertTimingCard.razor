@@ -1,0 +1,53 @@
+@* Settings → Notifications: when alerts reach your phone and this computer. *@
+@inject SettingsStore Settings
+@inject SaveStatus Saves
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Quiet hours and daily summary</h3>
+    <p class="muted">Choose when alerts reach your phone and this computer's notifications.</p>
+    @if (_n is { } n)
+    {
+        <label class="option-row">
+            <span class="grow-text">Quiet hours<small>No alerts between these times</small></span>
+            <input type="checkbox" class="switch" role="switch" checked="@n.QuietHours" @onchange="e => Change(s => s.QuietHours = e.Value is true)" />
+        </label>
+        <div class="row time-row @(n.QuietHours ? "" : "dim")">
+            <label>From <input type="time" value="@n.QuietFrom" @onchange="e => ChangeTime(e, (s, v) => s.QuietFrom = v)" aria-label="Quiet hours start" /></label>
+            <label>to <input type="time" value="@n.QuietTo" @onchange="e => ChangeTime(e, (s, v) => s.QuietTo = v)" aria-label="Quiet hours end" /></label>
+        </div>
+        <label class="option-row @(n.QuietHours ? "" : "dim")">
+            <span class="grow-text">Still alert me when something needs my OK<small>Approvals for bots and workflows</small></span>
+            <input type="checkbox" class="switch" role="switch" checked="@n.QuietAllowsApprovals" @onchange="e => Change(s => s.QuietAllowsApprovals = e.Value is true)" />
+        </label>
+        <label class="option-row">
+            <span class="grow-text">Daily summary<small>One roundup a day instead of each alert. Approvals still come right away.</small></span>
+            <input type="checkbox" class="switch" role="switch" checked="@n.DailySummary" @onchange="e => Change(s => s.DailySummary = e.Value is true)" />
+        </label>
+        <div class="row time-row @(n.DailySummary ? "" : "dim")">
+            <label>Send it at <input type="time" value="@n.SummaryAt" @onchange="e => ChangeTime(e, (s, v) => s.SummaryAt = v)" aria-label="Daily summary time" /></label>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private NotificationSettings? _n;
+
+    protected override async Task OnInitializedAsync() => _n = (await Settings.GetAsync()).Notifications;
+
+    private async Task Change(Action<NotificationSettings> change)
+    {
+        Saves.Saving();
+        try
+        {
+            var settings = await Settings.GetAsync();
+            change(settings.Notifications);
+            await Settings.SaveAsync(settings);
+            _n = settings.Notifications;
+            Saves.Saved();
+        }
+        catch (Exception ex) { Saves.Failed(ex.Message, () => Change(change)); }
+    }
+
+    private Task ChangeTime(ChangeEventArgs e, Action<NotificationSettings, string> set) =>
+        PushNotifier.TryTime(e.Value?.ToString(), out var time) ? Change(s => set(s, time.ToString("HH:mm"))) : Task.CompletedTask;
+}

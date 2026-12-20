@@ -4,7 +4,7 @@
 
 <MudPaper Class="card" Elevation="0">
     <div class="row">
-        <span class="conn-logo">🪟</span>
+        <span class="conn-logo"><Icon Name="folder" Size="20" /></span>
         <span class="grow">
             <b>Microsoft 365</b><br />
             <span class="muted small">Outlook mail and calendar, OneDrive files, Word and Excel, and To Do. Reading runs on its own; drafts, files, events and spreadsheet edits ask first, and sending email always asks.</span>
@@ -27,7 +27,7 @@
                 <li>Open <b>Authentication</b>, set <b>Allow public client flows</b> to <b>Yes</b>, and save.</li>
                 <li>On the <b>Overview</b> page copy the <b>Application (client) ID</b> and paste it below.</li>
             </ol>
-            <p class="muted small">A work account's organisation may need an admin to approve the permissions. Personal Microsoft accounts (outlook.com, hotmail) work right away.</p>
+            <p class="muted small">A work account's organization may need an admin to approve the permissions. Personal Microsoft accounts (outlook.com, hotmail) work right away.</p>
         </details>
         <div class="row">
             <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_clientId" Placeholder="1a2b3c4d-…" Label="Application (client) ID" />

@@ -6,7 +6,7 @@ using UglyToad.PdfPig;
 
 namespace Hearth.Core.Services;
 
-/// <summary>Turns PDFs, HTML and text-like files into plain text for the model.</summary>
+/// <summary>Turns PDFs, Word, Excel and PowerPoint files, HTML and text-like files into plain text for the model.</summary>
 public static partial class TextExtractor
 {
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -19,7 +19,7 @@ public static partial class TextExtractor
     public static bool IsSupported(string fileName)
     {
         var ext = Path.GetExtension(fileName);
-        return ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || ext is ".html" or ".htm" || TextExtensions.Contains(ext);
+        return ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || ext is ".html" or ".htm" || TextExtensions.Contains(ext) || OfficePreview.Handles(ext);
     }
 
     public static string Extract(string fileName, byte[] data)
@@ -29,6 +29,7 @@ public static partial class TextExtractor
         {
             ".pdf" => FromPdf(data),
             ".html" or ".htm" => FromHtml(Encoding.UTF8.GetString(data)).text,
+            ".docx" or ".xlsx" or ".pptx" => OfficePreview.ToMarkdown(ext, data) ?? "(This file couldn't be read: it may be damaged or password-protected.)",
             _ => Encoding.UTF8.GetString(data),
         };
     }
@@ -40,10 +41,25 @@ public static partial class TextExtractor
         foreach (var page in doc.GetPages())
         {
             sb.AppendLine($"[page {page.Number}]");
-            sb.AppendLine(page.Text);
+            sb.AppendLine(PageText(page));
             sb.AppendLine();
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A page's text in reading order, with spaces between words and line breaks between lines (page.Text runs words
+    /// together when a PDF places them without space characters, as many generated PDFs do).
+    /// </summary>
+    private static string PageText(UglyToad.PdfPig.Content.Page page)
+    {
+        try
+        {
+            var text = UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(page);
+            if (!string.IsNullOrWhiteSpace(text)) return text;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* fall back to the raw text */ }
+        return page.Text;
     }
 
     public static (string title, string text) FromHtml(string html)

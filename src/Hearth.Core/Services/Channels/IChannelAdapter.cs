@@ -32,7 +32,7 @@ public interface IChannelAdapter
     /// <summary>Sends a spoken reply: a voice note where the platform has them (OGG/Opus), otherwise an audio file.</summary>
     Task SendVoiceAsync(string chatId, byte[] audio, string mimeType) =>
         SendFileAsync(chatId, mimeType.Contains("ogg") ? "reply.ogg" : "reply.mp3", mimeType, audio, null);
-    /// <param name="alwaysFor">When set, an "Always allow for …" button is offered too (data "A:" + id).</param>
+    /// <param name="alwaysFor">When set, "Always allow for …" (data "A:" + id) and "Allow for this request" (data "r:" + id) are offered too.</param>
     Task SendApprovalAsync(string chatId, string approvalId, string text, string? alwaysFor = null);
     Task TypingAsync(string chatId);
 }

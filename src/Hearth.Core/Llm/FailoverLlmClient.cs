@@ -36,7 +36,7 @@ public sealed class FailoverLlmClient(IReadOnlyList<(ProviderProfile profile, IL
     public async IAsyncEnumerable<LlmChunk> StreamChatAsync(LlmRequest request, [EnumeratorCancellation] CancellationToken ct = default)
     {
         Exception? firstError = null;
-        // Work holding Outlook content goes only to local servers: cloud ones in the chain are passed over.
+        // Work holding Outlook content or a picture of the screen goes only to local servers: cloud ones in the chain are passed over.
         var localOnly = Services.Mail.OutlookPrivacy.Active;
         var lastAllowed = localOnly ? chain.ToList().FindLastIndex(c => Personas.IsLocal(c.profile)) : chain.Count - 1;
         if (lastAllowed < 0) throw new LlmException(Services.Mail.OutlookPrivacy.CloudBlocked(chain[0].profile.Name));
@@ -75,8 +75,8 @@ public sealed class FailoverLlmClient(IReadOnlyList<(ProviderProfile profile, IL
             {
                 if (i > 0)
                     yield return new LlmChunk(Notice: localOnly && !Personas.IsLocal(chain[0].profile)
-                        ? $"This chat has Outlook content, which stays on local models, so {profile.Name} ({model}) answered instead of {chain[0].profile.Name}."
-                        : $"{chain[0].profile.Name} couldn't be reached, so {profile.Name} ({model}) answered.");
+                        ? Services.Mail.OutlookPrivacy.AnsweredLocally(profile.Name, model, chain[0].profile.Name)
+                        : $"{chain[0].profile.Name} couldn't be reached, so {profile.Name} ({model}) answered.", Model: model);
                 if (hasFirst) yield return first!;
                 while (await enumerator.MoveNextAsync()) yield return enumerator.Current;
             }

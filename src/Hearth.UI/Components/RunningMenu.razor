@@ -1,0 +1,132 @@
+@* "Running now" in the top bar: chat replies, workflow runs, tasks and coding agents working at this moment, each
+   with a way to open it and to stop it. Hidden when nothing is running. *@
+@implements IDisposable
+@inject ChatRuns Runs
+@inject Hearth.Core.Services.Workflows.WorkflowRunner Workflows
+@inject TaskRunner Tasks
+@inject TaskStore TaskStore
+@inject Hearth.Core.Services.Agents.AgentHub Agents
+@inject AppState State
+
+@if (_items.Count > 0)
+{
+    <div class="pop-wrap">
+        <button type="button" class="bar-btn running-btn @(_open ? "open" : "")" title="Running now"
+                aria-label="@($"{_items.Count} running now")" aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
+            <span class="running-spin" aria-hidden="true"></span><span>@_items.Count</span><span class="only-desktop">running</span>
+        </button>
+        @if (_open)
+        {
+            <div class="menu-backdrop" @onclick="() => _open = false"></div>
+            <section class="pop-panel running-panel" role="dialog" aria-label="Running now" @onkeydown="Key">
+                <header class="pop-head"><h2>Running now</h2></header>
+                <div class="pop-body">
+                    @foreach (var item in _items)
+                    {
+                        var it = item;
+                        <div class="run-row">
+                            <span class="notif-icon"><Icon Name="@it.Icon" Size="16" /></span>
+                            <a class="run-main" href="@it.Href" @onclick="() => _open = false">
+                                <span class="notif-title">@it.Title</span>
+                                <span class="notif-time">@it.What · @Since(it.Started)</span>
+                            </a>
+                            <button type="button" class="btn small" title="@it.StopLabel" @onclick="() => StopAsync(it)">@it.StopLabel</button>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private sealed record Item(string Key, string Icon, string Title, string What, string Href, DateTimeOffset? Started, string StopLabel, Func<Task> Stop);
+
+    private List<Item> _items = [];
+    private bool _open;
+    private int _refreshing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Runs.RunsChanged += OnChanged;
+        Workflows.RunsChanged += OnChanged;
+        Agents.Changed += OnAgent;
+        TaskStore.Saved += OnTask;
+        await RefreshAsync();
+    }
+
+    private void Toggle() => _open = !_open;
+
+    private void Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _open = false;
+    }
+
+    private async Task StopAsync(Item item)
+    {
+        try { await item.Stop(); } catch { /* it may have just finished */ }
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        var items = new List<Item>();
+        var flows = Workflows.Active;
+        var hidden = flows.Select(r => r.ConversationId).OfType<string>().ToHashSet();
+        foreach (var run in flows)
+            items.Add(new($"w:{run.Id}", "workflow", string.IsNullOrWhiteSpace(run.WorkflowName) ? "Workflow" : run.WorkflowName, "Workflow",
+                $"workflows/{run.WorkflowId}", run.Started, "Stop", () => Workflows.StopAsync(run.Id)));
+        if (Tasks.CurrentTaskId is { } taskId && await TaskStore.GetAsync(taskId) is { } task)
+        {
+            hidden.Add(task.ConversationId);
+            items.Add(new($"t:{task.Id}", "target", task.Title, "Task", $"tasks/{task.Id}", null, "Pause",
+                () => Tasks.SetStateAsync(task.Id, TaskState.Paused)));
+        }
+        foreach (var run in Agents.Working)
+            items.Add(new($"a:{run.Id}", "terminal", run.AgentName, Clip(run.Task), $"agents/run/{run.Id}", null, "Stop", () => Agents.CancelAsync(run.Id)));
+        foreach (var id in Runs.RunningIds.Where(id => !hidden.Contains(id)))
+        {
+            var chat = State.Conversations.FirstOrDefault(c => c.Id == id);
+            var live = Runs.Live(id);
+            var title = chat?.Title ?? live?.Title ?? "Chat";
+            var code = chat?.Project is not null || live?.Code is not null;
+            items.Add(new($"c:{id}", code ? "terminal" : "message-circle", title, code ? "Code reply" : "Reply",
+                $"{(code ? "code" : "c")}/{id}", Runs.StartedAt(id), "Stop", () => { Runs.Stop(id); return Task.CompletedTask; }));
+        }
+        _items = items;
+        if (_items.Count == 0) _open = false;
+    }
+
+    private static string Clip(string text) => text.Length <= 60 ? text : text[..60].TrimEnd() + "…";
+
+    private static string Since(DateTimeOffset? started)
+    {
+        if (started is null) return "working";
+        var ago = DateTimeOffset.Now - started.Value;
+        return ago < TimeSpan.FromMinutes(1) ? "just started" : ago < TimeSpan.FromHours(1) ? $"{(int)ago.TotalMinutes} min" : $"{(int)ago.TotalHours} hr";
+    }
+
+    // Many events can arrive at once (a run streams); refresh once for each burst.
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
+        try
+        {
+            await Task.Delay(150);
+            await RefreshAsync();
+            StateHasChanged();
+        }
+        finally { Interlocked.Exchange(ref _refreshing, 0); }
+    });
+
+    private void OnAgent(Hearth.Core.Services.Agents.AgentRun _) => OnChanged();
+    private void OnTask(AgentTask _) => OnChanged();
+
+    public void Dispose()
+    {
+        Runs.RunsChanged -= OnChanged;
+        Workflows.RunsChanged -= OnChanged;
+        Agents.Changed -= OnAgent;
+        TaskStore.Saved -= OnTask;
+    }
+}

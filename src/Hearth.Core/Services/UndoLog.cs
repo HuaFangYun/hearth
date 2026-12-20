@@ -142,6 +142,12 @@ public sealed class UndoLog(IAppPaths paths, IServiceProvider services)
                 var path = S("path");
                 if (File.Exists(path) && d["after"]?.ToString() is { } after && Hash(await File.ReadAllBytesAsync(path, ct)) != after)
                     throw new InvalidOperationException("the file has changed since, so it was left alone");
+                // Word, Excel, PowerPoint and PDF files keep their earlier bytes.
+                if (d["previousBase64"]?.ToString() is { Length: > 0 } earlier)
+                {
+                    await File.WriteAllBytesAsync(path, Convert.FromBase64String(earlier), ct);
+                    return $"Put back the earlier {Path.GetFileName(path)}.";
+                }
                 if (d["previous"] is null) { if (File.Exists(path)) File.Delete(path); return $"Deleted {Path.GetFileName(path)}."; }
                 await File.WriteAllTextAsync(path, S("previous"), ct);
                 return $"Put back the earlier {Path.GetFileName(path)}.";

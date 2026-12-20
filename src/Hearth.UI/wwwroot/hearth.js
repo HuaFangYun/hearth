@@ -63,7 +63,7 @@ const hearthKeys = (function () {
 })();
 
 // Theme: chosen in Settings → Appearance and saved in Hearth's settings. The last one applied is cached on this
-// device so the next start paints in the right colours before Blazor connects (this file loads in <head>).
+// device so the next start paints in the right colors before Blazor connects (this file loads in <head>).
 const hearthTheme = (function () {
   const KEY = "hearth-theme-v2";
   const root = document.documentElement;
@@ -71,7 +71,7 @@ const hearthTheme = (function () {
   let current = null;
   let applied = [];
 
-  // Readable text on a custom accent: dark text on light colours, white on dark ones.
+  // Readable text on a custom accent: dark text on light colors, white on dark ones.
   function textOn(hex) {
     const n = parseInt(hex.slice(1), 16);
     const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
@@ -90,7 +90,7 @@ const hearthTheme = (function () {
     if (t.accent && /^#[0-9a-f]{6}$/i.test(t.accent)) {
       vars["--accent"] = t.accent;
       vars["--accent-text"] = textOn(t.accent);
-      // Links and focus rings need to stand out from the page: nudge the accent towards the text colour.
+      // Links and focus rings need to stand out from the page: nudge the accent toward the text color.
       vars["--brand"] = `color-mix(in srgb, ${t.accent} 78%, ${mode === "light" ? "#000" : "#fff"})`;
     }
     for (const [name, value] of Object.entries(vars)) {
@@ -104,8 +104,8 @@ const hearthTheme = (function () {
     if (meta) meta.content = getComputedStyle(root).getPropertyValue("--bg").trim() || meta.content;
   }
 
-  // MudBlazor mixes some colours as rgba(var(--mud-palette-x-rgb), alpha): give it "r,g,b" versions of the theme's
-  // colours (hearth.css points the rest of MudBlazor's palette straight at Hearth's variables).
+  // MudBlazor mixes some colors as rgba(var(--mud-palette-x-rgb), alpha): give it "r,g,b" versions of the theme's
+  // colors (hearth.css points the rest of MudBlazor's palette straight at Hearth's variables).
   const MUD_RGB = { primary: "--accent", secondary: "--brand", tertiary: "--ok", info: "--brand", success: "--ok",
     warning: "--warn", error: "--danger", dark: "--text", "text-primary": "--text", divider: "--line" };
   let ctx = null;
@@ -153,6 +153,108 @@ const hearthTheme = (function () {
     legacy() {
       try { return localStorage.getItem("hearth-theme") || localStorage.getItem("locus-theme") || ""; } catch { return ""; }
     },
+  };
+})();
+
+// Text size, spacing, font and link underlines (Settings → Appearance → Text and reading). Cached on this device like
+// the theme, so the first paint already uses them. The size scales the root font, which every rem in hearth.css follows.
+const hearthReading = (function () {
+  const KEY = "hearth-reading-v1";
+  const root = document.documentElement;
+  function apply(r) {
+    const size = Math.min(200, Math.max(80, Number(r && r.size) || 100));
+    if (size === 100) root.style.removeProperty("--text-scale"); else root.style.setProperty("--text-scale", String(size / 100));
+    root.dataset.spacing = r && r.spacing === "roomy" ? "roomy" : "normal";
+    root.dataset.font = r && (r.font === "legible" || r.font === "serif") ? r.font : "standard";
+    if (r && r.underline) root.dataset.links = "underline"; else delete root.dataset.links;
+  }
+  try { const cached = localStorage.getItem(KEY); if (cached) apply(JSON.parse(cached)); } catch { /* defaults until settings load */ }
+  return {
+    apply(r) {
+      apply(r);
+      try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { /* this session only */ }
+    },
+  };
+})();
+
+// Hide parts of a picture before it's sent (Composer → Hide parts). Dragging draws a box over the picture; the boxes are
+// kept as fractions of its size so they fit the picture at any resolution, and burn() paints them black for good.
+const hearthHide = (function () {
+  const state = new WeakMap();
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  function rect(a, b) { return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }; }
+  function place(el, r) {
+    el.style.left = r.x * 100 + "%"; el.style.top = r.y * 100 + "%";
+    el.style.width = r.w * 100 + "%"; el.style.height = r.h * 100 + "%";
+  }
+  function open(dialog, dotnet) {
+    const surface = dialog.querySelector(".hide-surface");
+    const s = { boxes: [], dotnet };
+    state.set(dialog, s);
+    const at = (e) => {
+      const r = surface.getBoundingClientRect();
+      return { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) };
+    };
+    let start = null, live = null;
+    surface.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      surface.setPointerCapture(e.pointerId);
+      start = at(e);
+      live = document.createElement("div");
+      live.className = "hide-box";
+      surface.appendChild(live);
+      place(live, rect(start, start));
+    });
+    surface.addEventListener("pointermove", (e) => { if (start) place(live, rect(start, at(e))); });
+    const finish = (e, keep) => {
+      if (!start) return;
+      const r = rect(start, at(e));
+      start = null;
+      if (keep && r.w > 0.004 && r.h > 0.004) s.boxes.push({ box: r, el: live }); else live.remove();
+      live = null;
+      dotnet.invokeMethodAsync("BoxesChanged", s.boxes.length);
+    };
+    surface.addEventListener("pointerup", (e) => finish(e, true));
+    surface.addEventListener("pointercancel", (e) => finish(e, false));
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); dotnet.invokeMethodAsync("Escaped"); });
+    dialog.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && s.boxes.length) {
+        e.preventDefault();
+        s.boxes.pop().el.remove();
+        dotnet.invokeMethodAsync("BoxesChanged", s.boxes.length);
+      }
+    });
+    dialog.showModal();
+  }
+  // Paints the boxes black on a copy of the picture. maxSide > 0 shrinks bigger pictures to fit (keeps the reply small).
+  async function burn(src, boxes, maxSide) {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const scale = maxSide > 0 && Math.max(w, h) > maxSide ? maxSide / Math.max(w, h) : 1;
+    w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const g = canvas.getContext("2d");
+    g.drawImage(img, 0, 0, w, h);
+    g.fillStyle = "#000";
+    for (const b of boxes) {
+      // Rounded outward, so no edge of what's hidden is left.
+      const x = Math.floor(b.x * w), y = Math.floor(b.y * h);
+      g.fillRect(x, y, Math.ceil((b.x + b.w) * w) - x, Math.ceil((b.y + b.h) * h) - y);
+    }
+    const url = canvas.toDataURL("image/jpeg", 0.9);
+    return url.slice(url.indexOf(",") + 1);
+  }
+  return {
+    open,
+    burn,
+    boxes(dialog) { return (state.get(dialog)?.boxes || []).map((b) => b.box); },
+    undo(dialog) { const s = state.get(dialog); if (s && s.boxes.length) s.boxes.pop().el.remove(); return s ? s.boxes.length : 0; },
+    clear(dialog) { const s = state.get(dialog); if (s) { for (const b of s.boxes) b.el.remove(); s.boxes = []; } return 0; },
+    close(dialog) { if (dialog && dialog.open) dialog.close(); state.delete(dialog); },
   };
 })();
 
@@ -288,11 +390,19 @@ const hearthLibs = (function () {
 // Small JS helpers shared by every host (MAUI WebView, Photino, browser).
 window.hearth = {
   applyTheme(t) { hearthTheme.apply(t); },
+  applyReading(r) { hearthReading.apply(r); },
+  hideParts: hearthHide,
   sidebarHidden() { return hearthSidebar.hidden(); },
   toggleSidebar() { return hearthSidebar.toggle(); },
   attachShortcuts(ref) { hearthKeys.attach(ref); },
   detachShortcuts(ref) { hearthKeys.detach(ref); },
   showShortcuts() { hearthKeys.run("help"); },
+  // Search everything: the arrow keys move through results instead of the caret.
+  paletteKeys(input) {
+    if (!input || input.dataset.paletteKeys) return;
+    input.dataset.paletteKeys = "1";
+    input.addEventListener("keydown", (e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault(); });
+  },
   legacyTheme() { return hearthTheme.legacy(); },
   isDark() { return hearthTheme.isDark(); },
   searchSettings(container, query, dotnet) { return hearthSettingsSearch.run(container, query, dotnet); },
@@ -322,6 +432,13 @@ window.hearth = {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) {
         e.preventDefault();
         dotnet.invokeMethodAsync("SubmitFromJs", textarea.value);
+      }
+      // The suggested next message, shown in the empty box: Tab takes it.
+      else if (e.key === "Tab" && !e.shiftKey && textarea.value === "" && textarea.dataset.suggestion) {
+        e.preventDefault();
+        textarea.value = textarea.dataset.suggestion;
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
       }
       // A saved prompt's {{blanks}}: Tab selects the next one to type over.
       else if (e.key === "Tab" && !e.shiftKey && textarea.value.includes("{{")) {
@@ -687,7 +804,7 @@ window.hearth.voice = {
 
 // ---------- live conversation (hands-free) ----------
 // listen() waits for one spoken turn and resolves with { text } (browser recognition) or { base64, mime }
-// (recorded clip for a speech-to-text server); null when cancelled or nothing was said for a while.
+// (recorded clip for a speech-to-text server); null when canceled or nothing was said for a while.
 window.hearth.live = {
   _stream: null, _ctx: null, _cancel: null, _audio: null,
 

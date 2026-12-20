@@ -1,0 +1,109 @@
+@* Settings → Desktop app: running behind the icon by the clock, and asking about part of the screen. Saves right away. *@
+@inject SettingsStore Store
+@inject IDesktopShell Shell
+@implements IDisposable
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Keep Hearth running</h3>
+    <MudSwitch T="bool" Color="Color.Primary" Value="@_d.KeepRunning" ValueChanged="(bool v) => Set(d => d.KeepRunning = v)" Class="check" Label="Keep running when the window is closed" />
+    <p class="muted small">Routines, replies and chat apps carry on. Click the flame by the clock to open Hearth again, or right-click it to quit.</p>
+    @if (Shell.StartsAtSignIn is { } starts)
+    {
+        <MudSwitch T="bool" Color="Color.Primary" Value="@starts" ValueChanged="(bool v) => StartAtSignIn(v)" Disabled="@(!_d.KeepRunning && !starts)" Class="check" Label="Start Hearth when you sign in to Windows" />
+        <p class="muted small">@(_d.KeepRunning ? "It starts behind the flame, without opening the window, so routines run from the moment you sign in." : "Turn on Keep running first, so Hearth can wait behind the flame.")</p>
+    }
+    <MudSwitch T="bool" Color="Color.Primary" Value="@_d.Alerts" ValueChanged="(bool v) => Set(d => d.Alerts = v)" Class="check" Label="Show alerts by the clock" />
+    <p class="muted small">While the window is closed or behind other apps: approvals, problems, tasks and bots following up. Click one to open its chat. Alerts from chats with Outlook content or a picture of the screen don't show what they say.</p>
+    @if (_loginProblem is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">@_loginProblem</MudAlert>
+    }
+</MudPaper>
+
+<MudPaper Class="card" Elevation="0">
+    <h3>Ask about your screen</h3>
+    <p class="muted small">From any app, press the shortcut, drag over part of the screen and ask about it. Nothing is captured until you press it, and nothing is sent until you press Send.</p>
+    <MudSwitch T="bool" Color="Color.Primary" Value="@_d.AskAboutScreen" ValueChanged="(bool v) => Set(d => d.AskAboutScreen = v)" Class="check" Label="Use a shortcut to ask about the screen" />
+    @if (_d.AskAboutScreen)
+    {
+        <div class="row">
+            <span id="screen-shortcut">Shortcut</span>
+            <button type="button" class="shortcut-key @(_listening ? "on" : "")" aria-labelledby="screen-shortcut screen-shortcut-keys"
+                    @onclick="() => { _listening = true; _problem = null; }" @onblur="() => _listening = false" @onkeydown="KeyDown" @onkeydown:preventDefault="_listening">
+                <span id="screen-shortcut-keys">@(_listening ? "Press the new keys, or Esc to cancel" : _d.Shortcut)</span>
+            </button>
+            @if (_d.Shortcut != DesktopAppSettings.DefaultShortcut && !_listening)
+            {
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Set(d => d.Shortcut = DesktopAppSettings.DefaultShortcut)">Use @DesktopAppSettings.DefaultShortcut</MudButton>
+            }
+        </div>
+        @if ((_problem ?? Shell.ShortcutProblem) is { } problem)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">@problem</MudAlert>
+        }
+    }
+    <MudSwitch T="bool" Color="Color.Primary" Value="@_d.ScreenToLocalModelsOnly" ValueChanged="(bool v) => Set(d => d.ScreenToLocalModelsOnly = v)" Class="check" Label="Only local models" />
+    <p class="muted small">
+        @if (_d.ScreenToLocalModelsOnly)
+        {
+            <text><Icon Name="lock" Size="14" /> Chats with a picture of your screen use only models on this computer or your network. They stay out of chat search, shared memory, chat apps, notifications and webhooks.</text>
+        }
+        else
+        {
+            <text>Pictures of your screen can go to cloud models. Keep this on if your screen could show CUI, ITAR or other controlled information.</text>
+        }
+    </p>
+    <div class="row end">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="Shell.AskAboutScreen">Try it</MudButton>
+    </div>
+</MudPaper>
+
+@code {
+    private DesktopAppSettings _d = new();
+    private bool _listening;
+    private string? _problem;
+    private string? _loginProblem;
+
+    private void StartAtSignIn(bool on) => _loginProblem = Shell.SetStartAtSignIn(on);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Shell.Changed += OnShellChanged;
+        _d = SettingsCopy.Of(await Store.GetAsync()).Desktop;
+    }
+
+    private async Task Set(Action<DesktopAppSettings> change)
+    {
+        _problem = null;
+        var settings = SettingsCopy.Of(await Store.GetAsync());
+        change(settings.Desktop);
+        _d = SettingsCopy.Of(settings).Desktop;
+        await Store.SaveAsync(settings);
+    }
+
+    private async Task KeyDown(KeyboardEventArgs e)
+    {
+        if (!_listening || e.Key is "Control" or "Shift" or "Alt" or "AltGraph" or "Meta") return;
+        if (e.Key == "Escape") { _listening = false; return; }
+        var key = KeyName(e.Code);
+        if (key is null) { _problem = "That key can't be used. Choose a letter, number, F key or arrow with Ctrl, Alt or Win."; return; }
+        if (!e.CtrlKey && !e.AltKey && !e.MetaKey) { _problem = "Add Ctrl, Alt or Win, so the shortcut doesn't get in the way of typing."; return; }
+        _listening = false;
+        var keys = new[] { e.CtrlKey ? "Ctrl" : null, e.AltKey ? "Alt" : null, e.ShiftKey ? "Shift" : null, e.MetaKey ? "Win" : null, key };
+        await Set(d => d.Shortcut = string.Join("+", keys.OfType<string>()));
+    }
+
+    /// <summary>The key by its place on the keyboard (Shift and Alt change <see cref="KeyboardEventArgs.Key"/>).</summary>
+    private static string? KeyName(string code) => code switch
+    {
+        { Length: 4 } when code.StartsWith("Key") => code[3..],
+        { Length: 6 } when code.StartsWith("Digit") => code[5..],
+        { Length: 2 or 3 } when code[0] == 'F' && int.TryParse(code[1..], out var n) && n is >= 1 and <= 12 => code,
+        "Space" or "Home" or "End" or "PageUp" or "PageDown" => code,
+        "ArrowUp" => "Up", "ArrowDown" => "Down", "ArrowLeft" => "Left", "ArrowRight" => "Right",
+        _ => null,
+    };
+
+    private void OnShellChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Shell.Changed -= OnShellChanged;
+}

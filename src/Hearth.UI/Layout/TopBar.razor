@@ -1,0 +1,60 @@
+@* The bar across the top of every page: the page's own title and buttons (PageBar) on the left; saving, search,
+   running work and an update on the right. *@
+@implements IDisposable
+@inject AppState State
+@inject SaveStatus Saves
+@inject UpdateService Updates
+
+<header class="topbar app-bar">
+    <button type="button" class="icon-btn only-mobile" title="Menu" aria-label="Open the side panel" @onclick="OpenSidebar"><Icon Name="panel-left" /></button>
+    <div class="page-bar"><SectionOutlet SectionName="@PageBar.Section" /></div>
+    <div class="app-bar-end">
+        @switch (Saves.Now)
+        {
+            case SaveStatus.Phase.Saving:
+                <span class="save-note muted small" role="status">Saving…</span>
+                break;
+            case SaveStatus.Phase.Saved:
+                <span class="save-note ok-text small" role="status"><Icon Name="check" Size="14" /> Saved</span>
+                break;
+            case SaveStatus.Phase.Failed:
+                <span class="save-note bad-text small" role="alert" title="@Saves.Problem">
+                    <Icon Name="circle-alert" Size="14" /> <span class="only-desktop">Couldn't save</span>
+                    <button type="button" class="link-btn small" @onclick="RetryAsync">Try again</button>
+                </span>
+                break;
+        }
+        <button type="button" class="bar-btn search-btn" title="Search everything (Ctrl+K)" aria-label="Search everything" aria-keyshortcuts="Control+K" @onclick="State.RequestSearch">
+            <Icon Name="search" Size="17" /><span class="only-desktop">Search</span><kbd class="only-desktop">Ctrl K</kbd>
+        </button>
+        <RunningMenu />
+        @if (Updates.UpdateReady)
+        {
+            <a class="bar-btn update-btn" href="settings?tab=about" title="@($"Hearth {Updates.Latest!.Version} is ready to install")" aria-label="@($"Hearth {Updates.Latest!.Version} is ready to install")">
+                <Icon Name="download" Size="16" /><span class="only-desktop">Update</span>
+            </a>
+        }
+    </div>
+</header>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Saves.Changed += OnChanged;
+        Updates.Changed += OnChanged;
+    }
+
+    private async Task RetryAsync()
+    {
+        if (Saves.Retry is { } retry) await retry();
+    }
+
+    private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Saves.Changed -= OnChanged;
+        Updates.Changed -= OnChanged;
+    }
+}

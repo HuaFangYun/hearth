@@ -135,7 +135,7 @@ public sealed partial class AgentImporter(SkillPorter porter, SkillStore skills,
         {
             if (f == skillFile || files.Count >= 40) continue;
             var info = new FileInfo(f);
-            if (info.Length > MaxSkillFileBytes || !TextExtractor.IsSupported(f) && Path.GetExtension(f) is not (".sh" or ".ps1")) continue;
+            if (info.Length > MaxSkillFileBytes || OfficePreview.Handles(Path.GetExtension(f)) || !TextExtractor.IsSupported(f) && Path.GetExtension(f) is not (".sh" or ".ps1")) continue;
             files[Path.GetRelativePath(dir, f).Replace('\\', '/')] = File.ReadAllText(f);
         }
         return files;

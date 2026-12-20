@@ -4,7 +4,7 @@ using Hearth.Core.Services.Microsoft;
 
 namespace Hearth.Core.Tools;
 
-/// <summary>Google Docs and Drive (Connections → Google → Docs &amp; Drive).</summary>
+/// <summary>Google Docs and Drive (Settings → Google → Docs &amp; Drive).</summary>
 public sealed class GoogleDocsToolProvider(GoogleAuth auth, DriveClient drive) : IToolProvider
 {
     public async Task<IReadOnlyList<ITool>> GetToolsAsync(AppSettings settings, CancellationToken ct)

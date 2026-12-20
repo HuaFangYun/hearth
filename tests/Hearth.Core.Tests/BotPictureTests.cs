@@ -35,14 +35,14 @@ public sealed class BotPictureTests
     }
 
     [Fact]
-    public void OtherBotsShowTheirInitialInTheirColour()
+    public void OtherBotsShowTheirInitialInTheirColor()
     {
         var pic = BotPictures.For(new Bot { Name = "locus", Title = "", Color = "#1e3a8a" })!;
         Assert.Equal(BotPictures.Initial, pic.Id);
         var svg = XElement.Parse(pic.Svg);
         Assert.Equal("L", svg.Descendants().Single(e => e.Name.LocalName == "text").Value);
         Assert.Contains("#1e3a8a", pic.Svg);
-        Assert.Contains("#ffffff", pic.Svg); // white on a dark colour
+        Assert.Contains("#ffffff", pic.Svg); // white on a dark color
         Assert.Contains("#1f2430", BotPictures.For(new Bot { Name = "Locus", Color = "#f5b942" })!.Svg); // dark on a light one
         Assert.NotEqual("job-entertainer", BotPictures.For(new Bot { Name = "Defunct" })!.Id); // words match at their start only
     }
@@ -52,7 +52,7 @@ public sealed class BotPictureTests
     {
         var pic = BotPictures.For(new Bot { Name = "<script>", Color = "red\"/><script>" })!;
         Assert.DoesNotContain("<script", pic.Svg);
-        Assert.Contains("#64748b", pic.Svg); // not a hex colour: neutral instead
+        Assert.Contains("#64748b", pic.Svg); // not a hex color: neutral instead
         XElement.Parse(pic.Svg);
     }
 
@@ -64,7 +64,7 @@ public sealed class BotPictureTests
         Assert.Null(BotPictures.For(new Bot { Name = "Chef", AvatarImage = "" })); // picked the emoji
         var picked = BotPictures.For(new Bot { Name = "Chef", Color = "#0f766e", AvatarImage = BotPictures.Prefix + "job-writer" })!;
         Assert.Equal("job-writer", picked.Id);
-        Assert.Contains("#0f766e", picked.Svg); // a picked symbol still takes the bot's colour
+        Assert.Contains("#0f766e", picked.Svg); // a picked symbol still takes the bot's color
     }
 
     [Fact]

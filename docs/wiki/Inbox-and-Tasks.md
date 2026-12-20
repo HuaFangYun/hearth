@@ -1,12 +1,14 @@
-# Inbox: overview, heartbeat, tasks and usage
+# Inbox: overview, heartbeat, tasks and dashboards
 
 The **Inbox** (📥 in the rail) is where you see what's going on and what's waiting for you. A red badge on the rail
-icon means something needs you.
+icon means something needs you. Its address is `/inbox` (the old `/dashboard` still works).
 
 ## Overview
 
 ![Inbox overview](images/dashboard.png)
 
+- **Get started** — a checklist for new installs: **Connect a model**, **Make a bot**, **Automate something** and **Get
+  alerts on your phone**. Each step is ticked when it's done; **×** hides the list.
 - **Needs you** — approvals waiting for your OK (approve or deny right here), and problems: a model server that can't
   be reached, failed routines and triggers, MCP servers that won't connect. In the screenshot, Hearth points out that
   a configured Ollama server isn't running.
@@ -21,9 +23,13 @@ When a bot wants to do something that changes things (send an email, edit a file
 Hearth asks first. You can answer:
 
 - in the chat where it happened,
-- on the Inbox overview: **Allow**, **Deny** or **Always allow**,
-- in Telegram, Discord, Slack (buttons) or Signal/iMessage (reply *1* or *2*),
+- on the Inbox overview: **Allow**, **Deny**, **For this request** or **Always allow**,
+- in Telegram, Discord, Slack (buttons) or Signal/iMessage (reply with the number shown, such as *1* to allow),
 - from a phone notification (ntfy).
+
+**Allow for this request** (**For this request** on the Inbox, tasks and workflows) lets that tool run without asking
+again until the current reply is finished. The next message asks again. Actions Hearth holds after a bot reads a web
+page or email still ask, unless you said yes after that reading. Each run it skipped asking for is logged on the Inbox.
 
 **Always allow** adds that tool to the **Always allowed** list on the
 [Permissions](Admin-Security-and-Permissions.md) page, where you can take it back with **Ask again**.
@@ -90,19 +96,24 @@ restarts.
 **Follow-ups** (on the same page) are times a bot scheduled to come back to a chat on its own, for example *"check
 whether the package shipped tomorrow"*. They post only when there's something new. **Open chat** or **Run now**.
 
+## Dashboards
+
+**Inbox → Dashboards** holds pages of numbers, charts, tables, lists and notes that bots build. Ask for one in a
+chat, for example *"Build me a dashboard that tracks open issues in my GitHub repo by label, updated daily"*. The bot
+creates it (`dashboard_create`) and fills its tiles with real figures from its tools (`dashboard_set_widget`).
+
+On a dashboard:
+
+- **Update now** has its bot bring it up to date. Under **Keeping it up to date**, choose the bot, how often (every
+  hour, 4 hours, day or week, or only when you click), and what it does (**Update with**). Updates run in the
+  background without asking questions, follow the bot's permissions, and skip tools that would need your OK.
+- **Table** on a chart shows its values; hover a chart for a category's figures. **✕** removes a tile.
+- **How it was updated** opens the behind-the-scenes chat of the last update.
+
+A dashboard built from Outlook content or a picture of your screen keeps its updates on local models, and chats on
+cloud models can't read it.
+
 ## Usage and cost
 
-![Usage and cost](images/usage.png)
-
-**Inbox → Usage and cost** shows, for **Today**, **7**, **30** or **90 days** (7 by default):
-
-- **Estimated cost**, **Tokens** (in and out), **Model time**, **Typical reply** time, and **Local share** (how much ran
-  on your own hardware).
-- **By day** chart (bar colour = cost).
-- Breakdown by bot, model and kind of work: chat, routines, tasks, heartbeat, memory learning…
-- **Speed and answer checks**, and **Most expensive chats and runs**.
-
-Local models count as $0 unless you enter prices for that server. Claude Code is covered by your subscription and
-counted as such. To see one reply's cost and steps, click ⏱ under it.
-
-Admins: see [Monitoring, usage and cost](Admin-Monitoring.md) for prices and alerts.
+**Usage and cost** moved to **Settings → Usage and cost**. See
+[Monitoring, usage and cost](Admin-Monitoring.md#usage-and-cost). To see one reply's cost and steps, click ⏱ under it.

@@ -49,8 +49,11 @@ public sealed class Ocr(IAppPaths paths, PlatformInfo platform)
         }
         """;
 
-    private static string? Find(string exe) =>
-        new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin" }.Select(d => Path.Combine(d, exe)).FirstOrDefault(File.Exists);
+    private static string? Find(string exe) => OperatingSystem.IsWindows()
+        ? new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }
+            .Select(f => Path.Combine(Environment.GetFolderPath(f), f == Environment.SpecialFolder.ProgramFiles ? "Tesseract-OCR" : @"Programs\Tesseract-OCR", exe + ".exe"))
+            .FirstOrDefault(File.Exists)
+        : new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin" }.Select(d => Path.Combine(d, exe)).FirstOrDefault(File.Exists);
 
     public bool Available => platform.CanRunProcesses && (OperatingSystem.IsMacOS() && (File.Exists(HelperPath) || Find("swiftc") is not null) || Find("tesseract") is not null);
 
@@ -100,7 +103,7 @@ public sealed class Ocr(IAppPaths paths, PlatformInfo platform)
 
     private static async Task<string> RunAsync(string exe, IEnumerable<string> args, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Couldn't start {Path.GetFileName(exe)}.");
         var stdout = p.StandardOutput.ReadToEndAsync(ct);

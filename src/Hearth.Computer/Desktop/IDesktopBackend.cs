@@ -56,6 +56,17 @@ public static class DesktopBackends
         return (mods, key);
     }
 
+    /// <summary>The Windows key code of a key from <see cref="ParseCombo"/>.</summary>
+    public static byte WindowsKeyCode(string key) => key switch
+    {
+        "enter" => 0x0D, "tab" => 0x09, "escape" => 0x1B, "backspace" => 0x08, "delete" => 0x2E, "space" => 0x20,
+        "left" => 0x25, "up" => 0x26, "right" => 0x27, "down" => 0x28, "home" => 0x24, "end" => 0x23,
+        "pageup" => 0x21, "pagedown" => 0x22,
+        _ when key.Length > 1 && key[0] == 'f' && int.TryParse(key[1..], out var n) && n is >= 1 and <= 12 => (byte)(0x6F + n),
+        _ when key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]) => (byte)char.ToUpperInvariant(key[0]),
+        _ => throw new ArgumentException($"Unknown key '{key}'."),
+    };
+
     internal static async Task<(int code, string output)> RunAsync(string file, params string[] args)
     {
         var psi = new System.Diagnostics.ProcessStartInfo(file)

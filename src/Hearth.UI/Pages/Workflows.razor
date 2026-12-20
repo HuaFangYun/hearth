@@ -13,8 +13,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     @if (Id is null)
     {
         <h2 class="topbar-title">Workflows</h2>
@@ -26,16 +25,22 @@
     }
     else
     {
-        <a class="icon-btn" href="workflows" title="All workflows" aria-label="All workflows">←</a>
+        <a class="icon-btn" href="workflows" title="All workflows" aria-label="All workflows"><Icon Name="chevron-left" Size="18" /></a>
         <h2 class="topbar-title ellipsis">@(_wf is null ? "Workflow" : string.IsNullOrWhiteSpace(_wf.Name) ? "New workflow" : _wf.Name)</h2>
         <span class="spacer"></span>
         @if (_wf is not null)
         {
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="StartRun" Disabled="@_busy"><Icon Name="play" Size="16" /> Run now</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy">Save</MudButton>
+            @if (_isNew)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy">Create workflow</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="StartRun" Disabled="@_busy" StartIcon="@Icon.Mud("play")">Run now</MudButton>
+            }
         }
     }
-</header>
+</PageBar>
 
 @if (Id is null)
 {
@@ -73,13 +78,13 @@
                     {
                         var template = t;
                         <button type="button" class="wf-template" disabled="@(_busy || _list.Count >= Workflow.MaxWorkflows)" @onclick="() => FromTemplate(template.Id)">
-                            <span class="wf-template-icon" aria-hidden="true">@template.Icon</span>
+                            <span class="wf-template-icon" aria-hidden="true"><Icon Name="@TemplateIcon(template.Id)" Size="20" /></span>
                             <b>@template.Title</b>
                             <span class="muted small">@template.Blurb</span>
                         </button>
                     }
                     <a class="wf-template blank" href="workflows/new">
-                        <span class="wf-template-icon" aria-hidden="true">＋</span>
+                        <span class="wf-template-icon" aria-hidden="true"><Icon Name="plus" Size="20" /></span>
                         <b>Start from scratch</b>
                         <span class="muted small">An empty workflow with one step to fill in.</span>
                     </a>
@@ -119,7 +124,7 @@
                                 <span class="small"><span class="@StatusClass(last.Status)">@StatusText(last.Status)</span><span class="muted">@($" · {last.Started:MMM d, h:mm tt}")@(last.Summary is { Length: > 0 } sum ? $" · {Clip(sum, 120)}" : "")</span></span>
                             }
                         </a>
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@_busy" OnClick="() => QuickRun(flow)">▶ Run</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@_busy" OnClick="() => QuickRun(flow)"><Icon Name="play" Size="16" /> Run</MudButton>
                     </div>
                 }
             </MudPaper>
@@ -134,6 +139,8 @@ else
 {
     var issues = _wf.Issues(State.Bots);
     var usesTrigger = UsesTrigger;
+    @* A workflow that exists saves itself; a new one is created with Create workflow. *@
+    <AutoSave For="_wf" Save="AutoSaveAsync" Enabled="!_isNew" />
     <div class="settings workflow-page">
         @if (_runPanel)
         {
@@ -241,7 +248,7 @@ else
                             <span class="wf-node-text">
                                 <span class="wf-node-title">
                                     <b>@(string.IsNullOrWhiteSpace(step.Name) ? $"Step {i + 1}" : step.Name)</b>
-                                    <span class="muted small">@($"{KindIcon(step.Kind)} {WorkflowStep.KindLabel(step.Kind)}")</span>
+                                    <span class="muted small"><Icon Name="@KindIcon(step.Kind)" Size="14" /> @WorkflowStep.KindLabel(step.Kind)</span>
                                 </span>
                                 <span class="wf-node-summary">
                                     @foreach (var (isToken, part) in Segments(Summary(step)))
@@ -276,7 +283,7 @@ else
                                     <MudSelect T="StepKind" Label="Type of step" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="step.Kind" ValueChanged="k => SetKind(step, k)">
                                         @foreach (var k in Enum.GetValues<StepKind>())
                                         {
-                                            <MudSelectItem Value="k">@($"{KindIcon(k)} {WorkflowStep.KindLabel(k)}")</MudSelectItem>
+                                            <MudSelectItem Value="k"><Icon Name="@KindIcon(k)" Size="16" /> @WorkflowStep.KindLabel(k)</MudSelectItem>
                                         }
                                     </MudSelect>
                                     <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Step name" MaxLength="40"
@@ -509,6 +516,10 @@ else
                                             else { <span>@($"{State.BotById(pending.BotId)?.Name ?? "A bot"} wants to run {ToolCallView.LabelFor(pending.ToolName)}")</span><code class="args">@Clip(pending.ArgumentsJson, 300)</code> }
                                             <div class="row">
                                                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(pending.Id, false)">@(pending.ToolName == WorkflowRunner.ApprovalTool ? "No" : "Deny")</MudButton>
+                                                @if (pending.AllowForRequest is not null)
+                                                {
+                                                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Don't ask again for this tool until this step is finished" OnClick="() => Approvals.AllowForRequest(pending.Id)">For this request</MudButton>
+                                                }
                                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(pending.Id, true)">@(pending.ToolName == WorkflowRunner.ApprovalTool ? "Yes, carry on" : "Allow")</MudButton>
                                             </div>
                                         </div>
@@ -668,6 +679,12 @@ else
     private void OnApproval(PendingApproval p) => _ = InvokeAsync(StateHasChanged);
     private void OnApprovalResolved(PendingApproval p, bool allowed) => _ = InvokeAsync(StateHasChanged);
 
+    /// <summary>The line icon shown for a template, so the page uses one icon set.</summary>
+    private static string TemplateIcon(string id) => id switch
+    {
+        "sort" => "list-checks", "brief" => "sun", "reply" => "mail", "research" => "search", "agent" => "terminal", _ => "workflow",
+    };
+
     private void OpenSidebar()
     {
         State.SidebarOpen = true;
@@ -749,7 +766,7 @@ else
                 {
                     var kind = k;
                     <button type="button" class="wf-kind" @onclick="() => InsertStep(at, kind)">
-                        <b>@($"{KindIcon(kind)} {WorkflowStep.KindLabel(kind)}")</b>
+                        <b><Icon Name="@KindIcon(kind)" Size="16" /> @WorkflowStep.KindLabel(kind)</b>
                         <span class="muted small">@KindBlurb(kind)</span>
                     </button>
                 }
@@ -968,6 +985,13 @@ else
         finally { _busy = false; }
     }
 
+    /// <summary>AutoSave's save: a problem (no name, turned on with steps to fix…) shows on the page and in the top bar.</summary>
+    private async Task AutoSaveAsync()
+    {
+        if (!await SaveCore()) throw new InvalidOperationException(_error ?? "Couldn't save the workflow.");
+        if (_wf!.Problems(State.Bots).Count > 0) _note = "Saved as a draft. Fix what's marked in red before it can run.";
+    }
+
     /// <summary>Run now: asks for text first when a step uses what started it; otherwise runs straight away.</summary>
     private async Task StartRun()
     {
@@ -1081,12 +1105,12 @@ else
 
     private static string KindIcon(StepKind kind) => kind switch
     {
-        StepKind.AskBot => "🤖",
-        StepKind.AskModel => "✨",
-        StepKind.Check => "🔀",
-        StepKind.Approval => "✋",
-        StepKind.Send => "📤",
-        _ => "🛠️",
+        StepKind.AskBot => "bot",
+        StepKind.AskModel => "sparkles",
+        StepKind.Check => "git-branch",
+        StepKind.Approval => "shield",
+        StepKind.Send => "send",
+        _ => "wrench",
     };
 
     private static string KindBlurb(StepKind kind) => kind switch

@@ -6,12 +6,11 @@
 @inject LearningLoop Loop
 @inject IJSRuntime JS
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Skills</h2>
     <span class="spacer"></span>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="New">＋ New skill</MudButton>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
@@ -60,9 +59,9 @@
                 var skill = s;
                 <details class="memory-row skill-pending">
                     <summary><b>/@skill.Name</b> <span class="muted small">@skill.Description · @(skill.Source is not null ? "imported" : "by " + Author(skill))@(skill.Revisions.Count > 0 ? " · changed" : "")</span>
-                        @if (skill.Warnings.Count > 0) { <span class="tiny-error"> ⚠ @skill.Warnings.Count to check</span> }</summary>
+                        @if (skill.Warnings.Count > 0) { <span class="tiny-error"> <Icon Name="circle-alert" Size="14" /> @skill.Warnings.Count to check</span> }</summary>
                     @if (skill.Source is not null) { <div class="muted small">From @skill.Source</div> }
-                    @foreach (var w in skill.Warnings) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box small">⚠ @w</MudAlert> }
+                    @foreach (var w in skill.Warnings) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box small">@w</MudAlert> }
                     @if (skill.Files.Count > 0) { <div class="muted small">Bundled files: @string.Join(", ", skill.Files.Keys)</div> }
                     <pre class="code-block small" style="white-space:pre-wrap">@skill.Instructions</pre>
                     <div class="row end">
@@ -101,7 +100,7 @@
         <div class="row">
             <label class="btn ghost file-btn">Upload .md or .zip<InputFile OnChange="ImportFile" accept=".md,.zip,text/markdown,application/zip" style="display:none" /></label>
             <span class="spacer"></span>
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="ExportAll" Disabled="@(!State.Skills.Any(s => !s.Pending))">⬇ Export all (.zip)</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="ExportAll" Disabled="@(!State.Skills.Any(s => !s.Pending))"><Icon Name="download" Size="16" /> Export all (.zip)</MudButton>
         </div>
         @if (_importMessage is not null) { <div class="ok-text small">@_importMessage</div> }
         @if (_error is not null && _editing is null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
@@ -113,12 +112,12 @@
     @if (sick.Count + idle.Count > 0)
     {
         <MudPaper Class="card" Elevation="0">
-            <h3><span aria-hidden="true">🩺</span> Skills that need a look</h3>
+            <h3><Icon Name="heart-pulse" Size="16" /> Skills that need a look</h3>
             @foreach (var s in sick)
             {
                 var skill = s;
                 <div class="memory-row skill-health">
-                    <span class="tool-icon">👎</span>
+                    <span class="tool-icon"><Icon Name="thumbs-down" Size="16" /></span>
                     <span class="grow"><b>/@skill.Name</b> <span class="muted small">marked wrong @skill.WrongNotes.Count× since it last changed@(skill.Uses > 0 ? $" ({skill.Wrong} of {skill.Uses} uses in all)" : "")</span>
                         <ul class="small health-notes">@foreach (var n in skill.WrongNotes) { <li>“@n”</li> }</ul></span>
                     <span class="health-actions">
@@ -132,7 +131,7 @@
             {
                 var skill = s;
                 <div class="memory-row skill-health">
-                    <span class="tool-icon">💤</span>
+                    <span class="tool-icon"><Icon Name="moon" Size="16" /></span>
                     <span class="grow"><b>/@skill.Name</b> <span class="muted small">@(skill.LastUsed is { } u ? $"last used {u:MMM d}" : $"never used since {skill.CreatedAt:MMM d}")</span></span>
                     <span class="health-actions">
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Store.KeepAsync(skill)">Keep</MudButton>
@@ -152,13 +151,13 @@
             <div class="memory-row">
                 <span class="tool-icon">@skill.Icon</span>
                 <span class="grow"><b>/@skill.Name</b> <span class="muted small">@skill.Description</span>
-                    <br /><span class="muted small">@(skill.WrittenByBot ? $"Written by {Author(skill)}" : "Yours")@(skill.Uses > 0 ? $" · used {skill.Uses}×" : "")@(skill.Wrong > 0 ? $" · 👎 {skill.Wrong}×" : "")@(skill.Revisions.Count > 0 ? $" · last changed {skill.UpdatedAt:MMM d} by {skill.Revisions[0].By ?? "you"}" : "")</span></span>
+                    <br /><span class="muted small">@(skill.WrittenByBot ? $"Written by {Author(skill)}" : "Yours")@(skill.Uses > 0 ? $" · used {skill.Uses}×" : "")@if (skill.Wrong > 0) { <text>@(" · ")<Icon Name="thumbs-down" Size="12" /> @(skill.Wrong)×</text> }@(skill.Revisions.Count > 0 ? $" · last changed {skill.UpdatedAt:MMM d} by {skill.Revisions[0].By ?? "you"}" : "")</span></span>
                 @if (skill.Revisions.Count > 0)
                 {
-                    <MudIconButton Size="Size.Small" title="@($"Undo the last change ({skill.Revisions[0].Note})")" OnClick="() => Store.UndoAsync(skill)">↶</MudIconButton>
+                    <MudIconButton Size="Size.Small" title="@($"Undo the last change ({skill.Revisions[0].Note})")" aria-label="Undo the last change" OnClick="() => Store.UndoAsync(skill)"><Icon Name="undo" Size="16" /></MudIconButton>
                 }
-                <MudIconButton Size="Size.Small" title="Edit" OnClick="() => Edit(skill)">✎</MudIconButton>
-                <MudIconButton Size="Size.Small" title="Delete" OnClick="() => Store.DeleteAsync(skill.Id)">🗑</MudIconButton>
+                <MudIconButton Size="Size.Small" title="Edit" aria-label="Edit" OnClick="() => Edit(skill)"><Icon Name="pencil" Size="16" /></MudIconButton>
+                <MudIconButton Size="Size.Small" title="Delete" aria-label="Delete" OnClick="() => Store.DeleteAsync(skill.Id)"><Icon Name="trash-2" Size="16" /></MudIconButton>
             </div>
         }
         @if (State.Skills.Count == 0) { <p class="muted">No skills yet — add some from the templates below.</p> }

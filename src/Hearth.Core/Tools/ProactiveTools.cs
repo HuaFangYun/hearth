@@ -130,7 +130,7 @@ public sealed class CancelFollowUpTool(FollowUpStore store) : ITool
     {
         var id = args.Str("id") ?? "";
         var removed = await store.UpdateAsync(list => list.RemoveAll(f => f.Id == id && f.ConversationId == ctx.Conversation.Id) > 0);
-        return removed ? new ToolResult($"Follow-up {id} cancelled.") : ToolResult.Error($"No follow-up {id} in this chat.");
+        return removed ? new ToolResult($"Follow-up {id} canceled.") : ToolResult.Error($"No follow-up {id} in this chat.");
     }
 }
 
@@ -389,13 +389,13 @@ public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null,
         int Minutes(string key, int fallback, int min, int max) => (int)Math.Clamp(args.Num(key) ?? fallback, min, max);
         string? Text(string key) => args.Str(key)?.Trim() is { Length: > 0 } v ? v : null;
         async Task<string?> NeedsGoogle() => google is not null && await google.IsConnectedAsync() ? null
-            : "Google isn't connected, so this can't run. Ask the user to connect Google under Connections → Google first.";
+            : "Google isn't connected, so this can't run. Ask the user to connect Google under Settings → Google first.";
         string? NeedsOutlook(bool calendar)
         {
             if (outlook?.Problem() is { } problem) return problem;
             if (outlook is null) return "Outlook (classic) isn't available here.";
-            if (!settings.OutlookMail.Enabled) return "Outlook on this PC is off. Ask the user to turn it on under Connections → Microsoft first.";
-            if (calendar && !settings.OutlookMail.Calendar) return "The Outlook calendar isn't indexed. Ask the user to turn on Include my calendar under Connections → Microsoft.";
+            if (!settings.OutlookMail.Enabled) return "Outlook on this PC is off. Ask the user to turn it on under Settings → Microsoft 365 and Outlook first.";
+            if (calendar && !settings.OutlookMail.Calendar) return "The Outlook calendar isn't indexed. Ask the user to turn on Include my calendar under Settings → Microsoft 365 and Outlook.";
             // No bot (a workflow): its steps are checked when it's turned on.
             return bot is null || Services.Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(bot)) ? null
                 : $"{bot.Name} runs on a cloud model and Outlook content stays on local models, so it can't run this. Pick a bot on a local model, or give {bot.Name} one.";

@@ -1,8 +1,9 @@
 # Phone and notifications
 
-Everything in **Settings → Connections → Phone**.
+Phone access and phone calls are in **Settings → Phone and remote access**. Phone notifications, quiet hours and the
+daily summary are in **Settings → Notifications**.
 
-![Connections → Phone](images/connections.png)
+![Settings → Phone and remote access](images/connections.png)
 
 ## Hearth on your phone (phone access)
 
@@ -49,8 +50,8 @@ Approvals, heartbeat alerts, finished tasks and routines, and problems, pushed t
 [ntfy](https://ntfy.sh) app. Works even if Telegram is down.
 
 1. Install ntfy on your phone (iPhone or Android).
-2. In the **Phone notifications** card, scan the QR code to subscribe to your private topic (or add the topic in the
-   app by hand).
+2. In **Settings → Notifications**, in the **Phone notifications** card, scan the QR code to subscribe to your private
+   topic (or add the topic in the app by hand).
 3. Turn on the switch and **Send test**.
 
 Messages are short by default, with no chat content, unless you turn on **Include details**. **New topic** makes a
@@ -65,10 +66,23 @@ docker compose --profile ntfy up -d      # port 8082
 then enter `http://<this machine>:8082` as the **Server** and subscribe the ntfy app to it. An access token, if your
 server needs one, is stored encrypted.
 
+## Quiet hours and daily summary
+
+**Settings → Notifications → Quiet hours and daily summary** chooses when alerts reach your phone (ntfy) and the
+[desktop app's alerts by the clock](Tour-of-the-Interface.md#the-flame-by-the-clock-windows-desktop-app).
+
+- **Quiet hours** (off by default): no alerts **From** 10:00 PM **to** 7:00 AM, or the times you choose. **Still alert
+  me when something needs my OK** (on by default) lets approvals through.
+- **Daily summary** (off by default): one roundup a day instead of each alert, sent at 6:00 PM unless you change **Send
+  it at**. For example: *Today in Hearth: 3 routine results and 1 problem.* It gives counts only, never titles or
+  details. Approvals still come right away.
+
+Chat apps have their own quiet hours, per chat (see [Chat apps](Chat-Apps.md)).
+
 ## Phone calls (Twilio)
 
-Call your bot on its own phone number, and let bots phone businesses for you (each outgoing call needs your OK).
-Twilio turns speech into text and back; your bots do the talking.
+In **Settings → Phone and remote access**. Call your bot on its own phone number, and let bots phone businesses for you
+(each outgoing call needs your OK). Twilio turns speech into text and back; your bots do the talking.
 
 1. Create a [Twilio](https://www.twilio.com) account and buy a phone number with Voice (about $1.15 a month; calls
    cost about 1–2¢ a minute plus speech).
@@ -76,7 +90,7 @@ Twilio turns speech into text and back; your bots do the talking.
    features addendum* and save. This turns on ConversationRelay.
 3. Give Hearth a public **https** address Twilio can reach, for example `tailscale funnel --bg 5290` or a Cloudflare
    Tunnel. Paste it into **Public https address**.
-4. Paste your **Account SID**, **Auth Token** and **Twilio number**, then **Save** and **Check**.
+4. Paste your **Account SID**, **Auth Token** and **Twilio number** (they save by themselves), then click **Check**.
 5. In the Console, open the number → *Voice configuration* → *A call comes in*: **Webhook**, HTTP POST,
    `https://your-address/phone/incoming`.
 6. Tick **Phone calls on**. Pick which bot **Answers calls** and list **Who may call in** (your numbers,

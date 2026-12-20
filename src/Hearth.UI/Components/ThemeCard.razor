@@ -1,4 +1,4 @@
-@* Settings → Appearance: light/dark mode, colour theme, accent, and your own theme. Changes apply and save right away. *@
+@* Settings → Appearance: light/dark mode, color theme, accent, and your own theme. Changes apply and save right away. *@
 @inject SettingsStore Store
 @inject IJSRuntime JS
 
@@ -20,8 +20,8 @@
     </div>
 
     <div class="theme-field">
-        <span class="theme-label">Colour theme <small class="muted">Background, panels and accent colour. Hearth follows the flame icon.</small></span>
-        <div class="theme-grid" role="radiogroup" aria-label="Colour theme">
+        <span class="theme-label">Color theme <small class="muted">Background, panels and accent color. Hearth follows the flame icon.</small></span>
+        <div class="theme-grid" role="radiogroup" aria-label="Color theme">
             @foreach (var p in Choices)
             {
                 var palette = p;
@@ -40,16 +40,16 @@
     </div>
 
     <div class="theme-field">
-        <span class="theme-label">Accent colour <small class="muted">Buttons, links and highlights. Overrides the theme's own accent.</small></span>
+        <span class="theme-label">Accent color <small class="muted">Buttons, links and highlights. Overrides the theme's own accent.</small></span>
         <div class="row">
             @foreach (var c in AccentChoices)
             {
-                var colour = c;
-                <button class="accent-chip @(string.Equals(_t.Accent, colour, StringComparison.OrdinalIgnoreCase) ? "on" : "")" style="background:@colour"
-                        title="@colour" aria-label="Accent @colour" @onclick="() => SetAccent(colour)"></button>
+                var color = c;
+                <button class="accent-chip @(string.Equals(_t.Accent, color, StringComparison.OrdinalIgnoreCase) ? "on" : "")" style="background:@color"
+                        title="@color" aria-label="Accent @color" @onclick="() => SetAccent(color)"></button>
             }
-            <label class="accent-custom" title="Pick any colour">
-                <input type="color" value="@(_t.Accent ?? ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight)["--accent"])" @onchange="e => SetAccent(e.Value?.ToString())" aria-label="Custom accent colour" />
+            <label class="accent-custom" title="Pick any color">
+                <input type="color" value="@(_t.Accent ?? ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight)["--accent"])" @onchange="e => SetAccent(e.Value?.ToString())" aria-label="Custom accent color" />
                 Custom…
             </label>
             @if (_t.Accent is not null)
@@ -60,33 +60,33 @@
     </div>
 
     <details class="theme-field theme-editor" open="@(_t.Palette == ThemeCatalog.CustomId)">
-        <summary class="theme-label">Make your own theme <small class="muted">Change any colour below: it starts from the theme you're on and becomes "Custom".</small></summary>
-        <div class="segmented" role="radiogroup" aria-label="Which colours to edit">
-            <button role="radio" aria-checked="@((!_editLight) ? "true" : "false")" class="@(!_editLight ? "on" : "")" @onclick="() => _editLight = false"><Icon Name="moon" Size="15" /> Dark colours</button>
-            <button role="radio" aria-checked="@((_editLight) ? "true" : "false")" class="@(_editLight ? "on" : "")" @onclick="() => _editLight = true"><Icon Name="sun" Size="15" /> Light colours</button>
+        <summary class="theme-label">Make your own theme <small class="muted">Change any color below: it starts from the theme you're on and becomes "Custom".</small></summary>
+        <div class="segmented" role="radiogroup" aria-label="Which colors to edit">
+            <button role="radio" aria-checked="@((!_editLight) ? "true" : "false")" class="@(!_editLight ? "on" : "")" @onclick="() => _editLight = false"><Icon Name="moon" Size="15" /> Dark colors</button>
+            <button role="radio" aria-checked="@((_editLight) ? "true" : "false")" class="@(_editLight ? "on" : "")" @onclick="() => _editLight = true"><Icon Name="sun" Size="15" /> Light colors</button>
         </div>
-        @{ var colours = ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight); }
+        @{ var colors = ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight); }
         <div class="theme-colors">
             @foreach (var (name, label) in ThemeCatalog.Editable)
             {
                 var variable = name;
                 <label class="theme-color">
-                    <input type="color" value="@colours[variable]" @onchange="e => SetColour(variable, e.Value?.ToString())" aria-label="@label" />
-                    <span>@label<small>@colours[variable]</small></span>
+                    <input type="color" value="@colors[variable]" @onchange="e => SetColor(variable, e.Value?.ToString())" aria-label="@label" />
+                    <span>@label<small>@colors[variable]</small></span>
                 </label>
             }
         </div>
-        @foreach (var warning in Warnings(colours))
+        @foreach (var warning in Warnings(colors))
         {
-            <span class="small theme-warning">⚠ @warning</span>
+            <span class="small theme-warning"><Icon Name="circle-alert" Size="14" /> @warning</span>
         }
         @if (_t.Accent is not null)
         {
-            <span class="muted small">The accent colour above is used instead of Buttons. Choose "Use the theme's accent" to use your own.</span>
+            <span class="muted small">The accent color above is used instead of Buttons. Choose "Use the theme's accent" to use your own.</span>
         }
         @if (_editLight != _showingLight)
         {
-            <span class="muted small">You're editing the @(_editLight ? "light" : "dark") colours; Hearth is showing @(_showingLight ? "light" : "dark") mode, so switch Mode above to see them.</span>
+            <span class="muted small">You're editing the @(_editLight ? "light" : "dark") colors; Hearth is showing @(_showingLight ? "light" : "dark") mode, so switch Mode above to see them.</span>
         }
         <div class="row">
             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="CopyTheme">@(_copied ? "Copied ✓" : "Copy theme")</MudButton>
@@ -119,7 +119,7 @@
     private bool _editLight, _showingLight, _pasting, _copied;
     private string? _paste, _pasteError;
 
-    /// <summary>The built-in themes, and "Custom" once there are colours of the person's own.</summary>
+    /// <summary>The built-in themes, and "Custom" once there are colors of the person's own.</summary>
     private IEnumerable<ThemePalette> Choices => _t.CustomDark.Count + _t.CustomLight.Count > 0 || _t.Palette == ThemeCatalog.CustomId
         ? ThemeCatalog.All.Append(ThemeCatalog.For(new ThemeSettings { Palette = ThemeCatalog.CustomId, CustomDark = _t.CustomDark, CustomLight = _t.CustomLight }))
         : ThemeCatalog.All;
@@ -151,8 +151,8 @@
         return Apply();
     }
 
-    /// <summary>Changes one colour. The first change copies the current theme's colours, so it starts from what you see.</summary>
-    private Task SetColour(string variable, string? hex)
+    /// <summary>Changes one color. The first change copies the current theme's colors, so it starts from what you see.</summary>
+    private Task SetColor(string variable, string? hex)
     {
         if (!ThemeCatalog.IsHex(hex)) return Task.CompletedTask;
         if (_t.Palette != ThemeCatalog.CustomId)
@@ -163,12 +163,12 @@
             _t.Palette = ThemeCatalog.CustomId;
         }
         (_editLight ? _t.CustomLight : _t.CustomDark)[variable] = hex!.ToLowerInvariant();
-        // Text on buttons follows a new button colour, so buttons stay readable.
+        // Text on buttons follows a new button color, so buttons stay readable.
         if (variable == "--accent") (_editLight ? _t.CustomLight : _t.CustomDark)["--accent-text"] = ThemeCatalog.TextOn(hex!);
         return Apply();
     }
 
-    /// <summary>Colour pairs that are hard to read, in plain words.</summary>
+    /// <summary>Color pairs that are hard to read, in plain words.</summary>
     private static IEnumerable<string> Warnings(IReadOnlyDictionary<string, string> c)
     {
         static string Ratio(double r) => r.ToString("0.0");

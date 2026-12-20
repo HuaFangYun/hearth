@@ -1,6 +1,6 @@
 # Daily: morning brief, check-ins and self-check
 
-Ready-made routines you switch on in **Settings → General and models → Daily**. For the proactive **Heartbeat**, see
+Ready-made routines you switch on in **Settings → Daily**. For the proactive **Heartbeat**, see
 [Inbox](Inbox-and-Tasks.md#heartbeat).
 
 ![Settings → Daily](images/settings-daily.png)
@@ -22,7 +22,7 @@ in its chat, and in Telegram (or other chat apps) and phone notifications if you
    - 🌤️ Weather
    - 🧠 What Hearth learned since the last brief
 4. **Anything else** — free text, e.g. *a motivational line*, or *my visa application status*.
-5. **Save**. **▶ Send one now** to try it.
+5. Changes save by themselves. **▶ Send one now** to try it.
 
 If the chosen bot is missing an ability a part needs (e.g. Gmail or Microsoft 365 for email), a warning tells you
 which, and where to turn it on.
@@ -38,10 +38,10 @@ going on) and today's calendar, and asks how things went. In Telegram it arrives
 
 ## Self-check
 
-Each night Hearth asks the default model quick questions: maths and date tools, a unit conversion, a follow-up, a
+Each night Hearth asks the default model quick questions: math and date tools, a unit conversion, a follow-up, a
 plain answer, and its own features (people notes, plans, undo, skills, contacts when connected). If more fail than
 last time, or replies get much slower, it reports a problem in the activity feed and sends a phone notification if
-those are set up. Anything a check creates is removed afterwards.
+those are set up. Anything a check creates is removed afterward.
 
 - **Run the self-check every night**.
 - **Thorough** — also checks web research with the answer check and a team hand-off (takes several minutes).

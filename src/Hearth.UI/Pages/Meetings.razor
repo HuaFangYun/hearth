@@ -13,14 +13,13 @@
 
 @if (_meeting is { } m)
 {
-    <header class="topbar">
-        <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+    <PageBar>
         <MudIconButton Size="Size.Small" Href="meetings" title="All meetings" aria-label="All meetings"><Icon Name="chevron-left" /></MudIconButton>
         <h2 class="topbar-title ellipsis">@m.Title</h2>
         <span class="spacer"></span>
         @if (m.OpenUri is { } uri) { <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@uri" Class="only-desktop">Open in Obsidian</MudButton> }
         @if (_bot is not null) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AskBot">Ask @_bot.Name</MudButton> }
-    </header>
+    </PageBar>
     <div class="settings meeting">
         <div class="meeting-meta muted small">
             <span>@m.StartedAt.ToString("dddd, MMMM d, yyyy, h:mm tt")</span>
@@ -91,18 +90,16 @@
 }
 else if (Id is not null && _loaded)
 {
-    <header class="topbar">
-        <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+    <PageBar>
         <h2 class="topbar-title">Meetings</h2>
-    </header>
+    </PageBar>
     <div class="empty muted">That meeting isn't here any more. <a href="meetings">See all meetings</a></div>
 }
 else
 {
-    <header class="topbar">
-        <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+    <PageBar>
         <h2 class="topbar-title">Meetings</h2>
-    </header>
+    </PageBar>
     <div class="settings">
         <MudPaper Class="card" Elevation="0">
             @if (Recorder.Recording is { } r)
@@ -117,7 +114,7 @@ else
             else if (_problem is not null)
             {
                 <h3>Record a meeting</h3>
-                <span class="muted small">⚠ @_problem</span>
+                <span class="muted small"><Icon Name="circle-alert" Size="14" /> @_problem</span>
             }
             else
             {

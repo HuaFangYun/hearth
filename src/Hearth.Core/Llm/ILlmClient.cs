@@ -48,7 +48,9 @@ public sealed record LlmChunk(
     LlmStats? Stats = null,
     IReadOnlyList<LlmToolCall>? ToolCalls = null,
     string? Notice = null,
-    string? ProviderState = null);
+    string? ProviderState = null,
+    /// <summary>A different model than the one asked for is answering (a backup server's).</summary>
+    string? Model = null);
 
 public interface ILlmClient
 {

@@ -41,7 +41,7 @@ public abstract class MailboxTool(OutlookMailIndex index) : ITool, IPermissionIn
     protected abstract Task<ToolResult> RunAsync(JsonObject args, ToolContext ctx, CancellationToken ct);
 
     /// <summary>
-    /// Outlook content stays on local models (Connections → Outlook on this PC → Only local models): refused for a bot on
+    /// Outlook content stays on local models (Settings → Microsoft 365 and Outlook → Outlook on this PC → Only local models): refused for a bot on
     /// a cloud server, and a chat that gets some is marked so the rest of it stays local too (<see cref="OutlookPrivacy"/>).
     /// </summary>
     public async Task<ToolResult> ExecuteAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
@@ -116,7 +116,7 @@ public sealed class MailboxSearchTool(OutlookMailIndex index, string scope, stri
         if (status.Messages == 0)
             return new ToolResult(Index.Syncing
                 ? "Hearth is still indexing the user's Outlook email for the first time. Try again in a minute."
-                : "No Outlook email is indexed yet. The user can open Outlook (classic) and click Index now under Connections → Microsoft.");
+                : "No Outlook email is indexed yet. The user can open Outlook (classic) and click Index now under Settings → Microsoft 365 and Outlook.");
         if (hits.Count == 0) return new ToolResult($"No email matches. {asOf}".Trim());
         var sb = new StringBuilder($"{hits.Count} email{(hits.Count == 1 ? "" : "s")}{(q.Newest || string.IsNullOrWhiteSpace(q.Words) ? ", newest first" : ", best match first")}:\n");
         foreach (var h in hits) sb.Append(Line(h.Mail)).Append("\n    ").Append(h.Snippet).Append('\n');
@@ -261,7 +261,7 @@ public sealed partial class MailboxCalendarTool(OutlookMailIndex index) : Mailbo
         if (status.CalendarSync is null)
             return new ToolResult(status.CalendarError ?? (Index.Syncing
                 ? "Hearth is still reading the user's Outlook calendar. Try again in a minute."
-                : "The Outlook calendar isn't indexed yet. The user can open Outlook (classic) and click Index now under Connections → Microsoft."));
+                : "The Outlook calendar isn't indexed yet. The user can open Outlook (classic) and click Index now under Settings → Microsoft 365 and Outlook."));
 
         var events = await Index.EventsAsync(from, to, args.Str("query"), Math.Clamp((int)(args.Num("max") ?? 40), 1, 100), ct);
         var range = $"{CalendarText.Day(from)} to {CalendarText.Day(to.AddSeconds(-1))}";
@@ -331,7 +331,7 @@ public sealed class MailboxFreeTimeTool(OutlookMailIndex index) : MailboxTool(in
     public override string Description =>
         "Find open time in the user's Outlook (classic) calendar on this computer: slots of at least the given length in " +
         "working hours (09:00–17:00 on weekdays unless told otherwise). Events shown as free or working elsewhere, declined " +
-        "and cancelled ones don't count; tentative ones do. Only the user's own calendar: it can't see other people's.";
+        "and canceled ones don't count; tentative ones do. Only the user's own calendar: it can't see other people's.";
     public override JsonObject Parameters => FreeTimeTools.Parameters;
 
     protected override async Task<ToolResult> RunAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
@@ -340,7 +340,7 @@ public sealed class MailboxFreeTimeTool(OutlookMailIndex index) : MailboxTool(in
         await Index.RefreshCalendarAsync(TimeSpan.FromSeconds(15), ct);
         var status = await Index.StatusAsync();
         if (status.CalendarSync is null)
-            return new ToolResult(status.CalendarError ?? "The Outlook calendar isn't indexed yet. The user can open Outlook (classic) and click Index now under Connections → Microsoft.");
+            return new ToolResult(status.CalendarError ?? "The Outlook calendar isn't indexed yet. The user can open Outlook (classic) and click Index now under Settings → Microsoft 365 and Outlook.");
         var busy = (await Index.EventsAsync(from, to, null, 500, ct)).Where(CalendarText.Blocks).Select(e => (e.Start, e.End));
         return new ToolResult(FreeTimeTools.Answer(args, busy, from, to, minutes));
     }

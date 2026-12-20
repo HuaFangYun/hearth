@@ -7,7 +7,7 @@
 
 <MudPaper Class="card" Elevation="0">
     <div class="row">
-        <span class="conn-logo">@(Channel switch { "telegram" => "✈️", "slack" => "💼", "imessage" => "💬", "signal" => "🔵", _ => "🎮" })</span>
+        <span class="conn-logo"><Icon Name="@(Channel switch { "telegram" => "send", "slack" => "users", "imessage" => "message-circle", "signal" => "lock", _ => "headphones" })" Size="20" /></span>
         <span class="grow">
             <b>@ChannelHub.Title(Channel)</b><br />
             <span class="muted small">Talk to Hearth and your bots from your phone, approve actions, and get routine results.</span>
@@ -119,10 +119,10 @@
                     <MudSelectItem Value="@("")">💬 Hearth</MudSelectItem>
                     @foreach (var b in State.Bots) { <MudSelectItem Value="@(b.Id)">@b.Emoji @b.Name</MudSelectItem> }
                 </MudSelect>
-                <MudIconButton Size="Size.Small" title="Unlink" OnClick="() => Unlink(link)">🗑</MudIconButton>
+                <MudIconButton Size="Size.Small" title="Unlink" aria-label="Unlink" OnClick="() => Unlink(link)"><Icon Name="trash-2" Size="16" /></MudIconButton>
             </div>
             <details class="notify-prefs">
-                <summary>🔔 What Hearth sends here on its own <span class="muted small">(@Summary(link))</span></summary>
+                <summary><Icon Name="bell" Size="14" /> What Hearth sends here on its own <span class="muted small">(@Summary(link))</span></summary>
                 <div class="notify-grid">
                     <MudSwitch T="bool" Color="Color.Primary" Value="@(link.NotifyApprovals)" ValueChanged="(bool v) => Set(link, l => l.NotifyApprovals = v)" Class="check small" Label="Approval requests (Allow/Deny buttons)" />
                     <MudSwitch T="bool" Color="Color.Primary" Value="@(link.NotifyRoutines)" ValueChanged="(bool v) => Set(link, l => l.NotifyRoutines = v)" Class="check small">Routine results <span class="muted">(each routine can opt out on its bot's Routines tab)</span></MudSwitch>
@@ -133,7 +133,7 @@
                     <MudSwitch T="bool" Color="Color.Primary" Value="@(link.VoiceReplies)" ValueChanged="(bool v) => Set(link, l => l.VoiceReplies = v)" Class="check small" Label="Answer voice notes with a voice note (Settings → Voice text-to-speech, or the Mac's own voice)" />
                 </div>
                 <div class="row small">
-                    <span>🌙 Quiet hours</span>
+                    <span><Icon Name="moon" Size="14" /> Quiet hours</span>
                     <input type="time" value="@link.QuietFrom" @onchange="e => Set(link, l => l.QuietFrom = e.Value?.ToString() ?? string.Empty)" aria-label="Quiet from" />
                     <span>to</span>
                     <input type="time" value="@link.QuietTo" @onchange="e => Set(link, l => l.QuietTo = e.Value?.ToString() ?? string.Empty)" aria-label="Quiet until" />

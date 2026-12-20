@@ -23,7 +23,7 @@ records and transcribes; otherwise it uses the browser's recognition.
 
 ### Voice settings
 
-**Settings → General and models → Voice**:
+**Settings → Voice**:
 
 | Setting | What to enter |
 |---|---|
@@ -100,7 +100,7 @@ shrunk on your device before sending.
 
 ![Settings → Web and images](images/settings-web.png)
 
-**Settings → General and models → Web and images → Image generation** connects your own Stable Diffusion server:
+**Settings → Web and images → Image generation** connects your own Stable Diffusion server:
 
 - **AUTOMATIC1111 / Forge** — start it with `--api` (default port 7860).
 - **ComfyUI** — default port 8188; pick a checkpoint.

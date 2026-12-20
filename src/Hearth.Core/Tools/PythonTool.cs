@@ -82,7 +82,7 @@ public sealed class PythonTool(CodeSandbox? sandbox = null, IBotComputer? comput
             catch (OperationCanceledException)
             {
                 proc.Kill(entireProcessTree: true);
-                return ToolResult.Error(ct.IsCancellationRequested ? "Cancelled." : "Timed out after 60 seconds.");
+                return ToolResult.Error(ct.IsCancellationRequested ? "Canceled." : "Timed out after 60 seconds.");
             }
 
             var sb = new StringBuilder();

@@ -97,7 +97,7 @@ public sealed class TaskRunner(TaskStore store, ConversationStore conversations,
         if (task is null) return;
         if (state is TaskState.Paused or TaskState.Cancelled && _running.TryGetValue(taskId, out var cts)) cts.Cancel();
         task.State = state;
-        task.Note(state switch { TaskState.Paused => "Paused.", TaskState.Cancelled => "Cancelled.", TaskState.Running => "Resumed.", _ => state.ToString() });
+        task.Note(state switch { TaskState.Paused => "Paused.", TaskState.Cancelled => "Canceled.", TaskState.Running => "Resumed.", _ => state.ToString() });
         if (state == TaskState.Running && task.Cycles >= task.MaxCycles) task.MaxCycles = task.Cycles + 15;
         await store.SaveAsync(task);
         if (state == TaskState.Running) _wake.Release();
@@ -227,7 +227,7 @@ public sealed class TaskRunner(TaskStore store, ConversationStore conversations,
             CurrentTaskId = null;
         }
 
-        // Someone may have paused/cancelled while this cycle ran.
+        // Someone may have paused/canceled while this cycle ran.
         var latest = await store.GetAsync(task.Id);
         if (latest is { State: TaskState.Paused or TaskState.Cancelled }) { latest.Cycles = task.Cycles + 1; await store.SaveAsync(latest); return; }
         if (latest is not null) task.OnStuckStep = latest.OnStuckStep; // changed on the task page meanwhile
@@ -261,7 +261,7 @@ public sealed class TaskRunner(TaskStore store, ConversationStore conversations,
         if (task.State == TaskState.Running) Judge(task, reply, finishedBefore, firstPlan, woke);
         // Waiting on the world isn't being stuck.
         if (task.State == TaskState.Scheduled) task.IdleCycles = 0;
-        task.Record(Summarise(task, reply, startedAt, stepAtStart, finishedBefore, firstPlan, idleBefore, askedByBot));
+        task.Record(Summarize(task, reply, startedAt, stepAtStart, finishedBefore, firstPlan, idleBefore, askedByBot));
         var news = task.News;
         task.News = null;
         await store.SaveAsync(task);
@@ -398,7 +398,7 @@ public sealed class TaskRunner(TaskStore store, ConversationStore conversations,
     }
 
     /// <summary>What a finished cycle did, in one line for the timeline.</summary>
-    private static TaskCycle Summarise(AgentTask task, ChatMessage? reply, DateTimeOffset startedAt, int? step, int finishedBefore,
+    private static TaskCycle Summarize(AgentTask task, ChatMessage? reply, DateTimeOffset startedAt, int? step, int finishedBefore,
         bool firstPlan, int idleBefore, bool askedByBot)
     {
         var tools = (reply?.ToolCalls ?? []).Where(c => !c.Name.StartsWith("task_")).Select(c => c.Name).Distinct().ToList();

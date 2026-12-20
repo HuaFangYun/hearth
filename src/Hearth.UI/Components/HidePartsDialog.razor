@@ -1,0 +1,79 @@
+@* Hide parts of a picture before it's sent: drag over anything private to cover it with a black box. The composer burns
+   the boxes into the picture (and the full-size copy its text is read from), so what's under them never leaves. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<dialog class="hide-dialog" @ref="_dialog" aria-labelledby="hide-title" aria-describedby="hide-help">
+    <div class="hide-head">
+        <h3 id="hide-title">Hide parts of the picture</h3>
+        <p id="hide-help" class="muted small">Drag over anything you don't want to send. Each box is covered in black for good, and the text in the picture is read again without it.</p>
+    </div>
+    <div class="hide-stage">
+        <div class="hide-surface">
+            <img src="@Image.DataUrl" alt="@Image.FileName" draggable="false" />
+        </div>
+    </div>
+    <div class="hide-actions">
+        <span class="muted small" role="status">@(_boxes == 0 ? "Nothing hidden yet." : _boxes == 1 ? "1 part hidden." : $"{_boxes} parts hidden.")</span>
+        <span class="grow"></span>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_boxes == 0)" OnClick="Undo"><Icon Name="undo" Size="15" />&nbsp;Undo</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_boxes == 0)" OnClick="Clear">Clear all</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="@(_boxes == 0)" OnClick="Done">Hide @(_boxes == 1 ? "it" : "them")</MudButton>
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public ImageAttachment Image { get; set; } = default!;
+    /// <summary>The boxes drawn, as fractions of the picture's width and height.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<HideBox>> OnDone { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private ElementReference _dialog;
+    private DotNetObjectReference<HidePartsDialog>? _self;
+    private int _boxes;
+    private bool _closed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("hearth.hideParts.open", _dialog, _self); }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable] public void BoxesChanged(int count) { _boxes = count; StateHasChanged(); }
+
+    /// <summary>Esc closes the dialog.</summary>
+    [JSInvokable] public Task Escaped() => Cancel();
+
+    private async Task Undo() => _boxes = await JS.InvokeAsync<int>("hearth.hideParts.undo", _dialog);
+    private async Task Clear() => _boxes = await JS.InvokeAsync<int>("hearth.hideParts.clear", _dialog);
+
+    private async Task Cancel()
+    {
+        await Close();
+        await OnCancel.InvokeAsync();
+    }
+
+    private async Task Done()
+    {
+        var boxes = await JS.InvokeAsync<HideBox[]>("hearth.hideParts.boxes", _dialog);
+        await Close();
+        await OnDone.InvokeAsync(boxes);
+    }
+
+    private async Task Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        try { await JS.InvokeVoidAsync("hearth.hideParts.close", _dialog); }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Close();
+        _self?.Dispose();
+    }
+}

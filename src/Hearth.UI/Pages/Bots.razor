@@ -5,12 +5,11 @@
 @inject NavigationManager Nav
 @inject SettingsStore SettingsStore
 
-<header class="topbar">
-    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+<PageBar>
     <h2 class="topbar-title">Bots</h2>
     <span class="spacer"></span>
     <span class="muted small">@State.Bots.Count / @Bot.MaxBots</span>
-</header>
+</PageBar>
 
 <div class="settings">
     <MudPaper Class="card" Elevation="0">
@@ -21,12 +20,12 @@
         </p>
         <div class="row">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="bots/new">＋ New bot</MudButton>
-            <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="@(State.Bots.Count < 2)" OnClick="() => _picking = !_picking">👥 New group chat</MudButton>
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddStarterTeam" Disabled="@(State.Bots.Count + Missing().Count > Bot.MaxBots || Missing().Count == 0)">✨ Add starter team</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="@(State.Bots.Count < 2)" OnClick="() => _picking = !_picking"><Icon Name="users" Size="16" /> New group chat</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddStarterTeam" Disabled="@(State.Bots.Count + Missing().Count > Bot.MaxBots || Missing().Count == 0)"><Icon Name="sparkles" Size="16" /> Add starter team</MudButton>
             @if (_suite.Count > 0)
             {
                 <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddSuiteTeam" Disabled="@(State.Bots.Count + _suite.Count > Bot.MaxBots)"
-                           title="@string.Join(", ", _suite.Select(b => b.Name))">🏗️ Add engineering team</MudButton>
+                           title="@string.Join(", ", _suite.Select(b => b.Name))"><Icon Name="code" Size="16" /> Add engineering team</MudButton>
             }
         </div>
         @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
@@ -87,18 +86,18 @@
                     <span class="muted small">@b.Title</span>
                     <span class="badges">
                         @if (b.IsCoordinator) { <span class="badge">coordinator</span> }
-                        @if (b.Routines.Count(r => r.Enabled) is > 0 and var n) { <span class="badge">⏰ @n</span> }
+                        @if (b.Routines.Count(r => r.Enabled) is > 0 and var n) { <span class="badge"><Icon Name="clock" Size="12" /> @n</span> }
                         @if (!string.IsNullOrEmpty(b.Model)) { <span class="badge">@b.Model</span> }
                     </span>
                     <span class="ability-icons" title="Abilities">
-                        @if (b.Abilities.WebSearch) { <span title="Web search">🔎</span> }
-                        @if (b.Abilities.Browser) { <span title="@(b.Abilities.BrowserProfile == BrowserProfile.Own ? "Own browser" : "Shared browser")">🧭</span> }
-                        @if (b.Abilities.ComputerUse) { <span title="Computer use">🖱️</span> }
-                        @if (b.Abilities.Code) { <span title="Code">🐍</span> }
-                        @if (b.Abilities.Images) { <span title="Images">🎨</span> }
-                        @if (b.Abilities.Obsidian) { <span title="@(string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault) ? "Obsidian (team vault)" : "Obsidian (its own vault)")">📓</span> }
-                        @if (b.Abilities.MeetingNotes) { <span title="Records meetings and writes notes">🎙️</span> }
-                        @if (b.Memory.Enabled) { <span title="@(b.Memory.AutoLearn ? "Remembers and learns" : "Remembers")">🧠</span> }
+                        @if (b.Abilities.WebSearch) { <span title="Web search"><Icon Name="search" Size="14" /></span> }
+                        @if (b.Abilities.Browser) { <span title="@(b.Abilities.BrowserProfile == BrowserProfile.Own ? "Own browser" : "Shared browser")"><Icon Name="globe" Size="14" /></span> }
+                        @if (b.Abilities.ComputerUse) { <span title="Computer use"><Icon Name="mouse-pointer-click" Size="14" /></span> }
+                        @if (b.Abilities.Code) { <span title="Code"><Icon Name="code" Size="14" /></span> }
+                        @if (b.Abilities.Images) { <span title="Images"><Icon Name="image" Size="14" /></span> }
+                        @if (b.Abilities.Obsidian) { <span title="@(string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault) ? "Obsidian (team vault)" : "Obsidian (its own vault)")"><Icon Name="book-open" Size="14" /></span> }
+                        @if (b.Abilities.MeetingNotes) { <span title="Records meetings and writes notes"><Icon Name="mic" Size="14" /></span> }
+                        @if (b.Memory.Enabled) { <span title="@(b.Memory.AutoLearn ? "Remembers and learns" : "Remembers")"><Icon Name="brain" Size="14" /></span> }
                     </span>
                     <div class="row">
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Href="@($"bot/{b.Id}")">Chat</MudButton>

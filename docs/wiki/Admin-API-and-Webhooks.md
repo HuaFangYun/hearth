@@ -1,9 +1,9 @@
 # API and outgoing webhooks
 
 Connect Hearth to other software: other apps can call Hearth (the API, incoming webhooks), and Hearth can call them
-(outgoing webhooks). Both are in **Settings → Connections → More**.
+(outgoing webhooks). Both are in **Settings → API and webhooks**.
 
-![Connections → More](images/connections-more.png)
+![Settings → API and webhooks](images/connections-more.png)
 
 ## API for other apps (OpenAI-compatible)
 
