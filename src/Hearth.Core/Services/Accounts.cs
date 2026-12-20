@@ -21,6 +21,11 @@ public sealed class Account
     /// <summary>The owner always can; others only when allowed.</summary>
     public bool CanUseComputer => IsOwner || ComputerAccess;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    /// <summary>The Microsoft work account (Entra ID) this person signs in with, such as name@company.com.</summary>
+    public string? MicrosoftUser { get; set; }
+    /// <summary>That Microsoft account's object ID, saved at its first sign-in, so an address given to someone else
+    /// later can't take this account over.</summary>
+    public string? MicrosoftObjectId { get; set; }
 }
 
 public sealed class AccountsConfig
@@ -88,23 +93,41 @@ public sealed class AccountStore(string rootDataDirectory)
         Changed?.Invoke();
     }
 
-    public static string? Problem(string name, string password, IEnumerable<Account> existing, string? exceptId = null)
+    /// <param name="microsoftUser">A Microsoft sign-in for the account: then a password is optional.</param>
+    public static string? Problem(string name, string password, IEnumerable<Account> existing, string? exceptId = null, string? microsoftUser = null)
     {
         if (name.Trim().Length is < 1 or > 40) return "Give a name (up to 40 characters).";
         if (existing.Any(a => a.Id != exceptId && a.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))) return $"There's already an account called {name.Trim()}.";
+        if (MicrosoftProblem(microsoftUser, existing, exceptId) is { } m) return m;
+        if (password.Length == 0 && !string.IsNullOrWhiteSpace(microsoftUser)) return null;
         if (password.Length < 8) return "Use a password of at least 8 characters.";
         return null;
     }
 
-    /// <summary>Turns accounts on with the owner's name and password (the current data becomes theirs).</summary>
-    public async Task<string?> EnableAsync(string ownerName, string ownerPassword)
+    /// <summary>Why a Microsoft sign-in address can't be used for an account (null when it can, or when it's empty).</summary>
+    public static string? MicrosoftProblem(string? address, IEnumerable<Account> existing, string? exceptId = null)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;
+        var a = address.Trim();
+        if (a.Length > 200 || a.Any(char.IsWhiteSpace) || a.IndexOf('@') is < 1 || a.EndsWith('@'))
+            return "Enter a Microsoft sign-in address, such as name@company.com.";
+        if (existing.Any(x => x.Id != exceptId && string.Equals(x.MicrosoftUser, a, StringComparison.OrdinalIgnoreCase)))
+            return $"{a} is already linked to another account.";
+        return null;
+    }
+
+    private static string? Clean(string? address) => string.IsNullOrWhiteSpace(address) ? null : address.Trim();
+
+    /// <summary>Turns accounts on with the owner's name and password (the current data becomes theirs). With a Microsoft
+    /// sign-in for the owner, the password is optional.</summary>
+    public async Task<string?> EnableAsync(string ownerName, string ownerPassword, string? ownerMicrosoftUser = null)
     {
         var c = Get();
         if (c.Accounts.Count == 0)
         {
-            if (Problem(ownerName, ownerPassword, []) is { } p) return p;
-            var owner = new Account { Name = ownerName.Trim(), IsOwner = true };
-            SetPassword(owner, ownerPassword);
+            if (Problem(ownerName, ownerPassword, [], microsoftUser: ownerMicrosoftUser) is { } p) return p;
+            var owner = new Account { Name = ownerName.Trim(), IsOwner = true, MicrosoftUser = Clean(ownerMicrosoftUser) };
+            if (ownerPassword.Length > 0) SetPassword(owner, ownerPassword);
             await UpdateAsync(x => { x.Accounts.Add(owner); x.Enabled = true; });
         }
         else await UpdateAsync(x => x.Enabled = true);
@@ -114,14 +137,48 @@ public sealed class AccountStore(string rootDataDirectory)
     /// <summary>Back to one person: everyone else's data stays in its folder for when accounts are turned on again.</summary>
     public Task DisableAsync() => UpdateAsync(x => x.Enabled = false);
 
-    public async Task<(Account? account, string? problem)> AddAsync(string name, string password)
+    /// <param name="microsoftUser">The Microsoft account they sign in with: then a password is optional.</param>
+    public async Task<(Account? account, string? problem)> AddAsync(string name, string password, string? microsoftUser = null)
     {
-        if (Problem(name, password, Get().Accounts) is { } p) return (null, p);
-        var a = new Account { Name = name.Trim() };
-        SetPassword(a, password);
+        if (Problem(name, password, Get().Accounts, microsoftUser: microsoftUser) is { } p) return (null, p);
+        var a = new Account { Name = name.Trim(), MicrosoftUser = Clean(microsoftUser) };
+        if (password.Length > 0) SetPassword(a, password);
         await UpdateAsync(x => x.Accounts.Add(a));
         return (a, null);
     }
+
+    /// <summary>Links an account to a Microsoft sign-in address, or unlinks it (empty). A new address has to sign in
+    /// once before it's tied to that Microsoft account.</summary>
+    public async Task<string?> SetMicrosoftUserAsync(string id, string? address)
+    {
+        if (MicrosoftProblem(address, Get().Accounts, id) is { } p) return p;
+        await UpdateAsync(x =>
+        {
+            if (x.Accounts.FirstOrDefault(a => a.Id == id) is not { } a) return;
+            var clean = Clean(address);
+            if (string.Equals(a.MicrosoftUser, clean, StringComparison.OrdinalIgnoreCase)) return;
+            a.MicrosoftUser = clean;
+            a.MicrosoftObjectId = null;
+        });
+        return null;
+    }
+
+    /// <summary>
+    /// The account a Microsoft sign-in belongs to: the one that Microsoft account signed in to before, else the one
+    /// linked to one of its addresses that no other Microsoft account has claimed yet. Null when there's none.
+    /// </summary>
+    public Account? FindMicrosoft(string objectId, IEnumerable<string> addresses)
+    {
+        var accounts = Get().Accounts;
+        if (accounts.FirstOrDefault(a => a.MicrosoftUser is not null && a.MicrosoftObjectId == objectId) is { } bound) return bound;
+        var list = addresses.ToList();
+        return accounts.FirstOrDefault(a => a.MicrosoftUser is not null && a.MicrosoftObjectId is null
+            && list.Any(x => x.Equals(a.MicrosoftUser, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Ties an account to the Microsoft account that just signed in with its address.</summary>
+    public Task BindMicrosoftAsync(string id, string objectId) =>
+        UpdateAsync(x => { if (x.Accounts.FirstOrDefault(a => a.Id == id) is { MicrosoftObjectId: null } a) a.MicrosoftObjectId = objectId; });
 
     public async Task<string?> ChangePasswordAsync(string id, string password)
     {
@@ -159,9 +216,10 @@ public sealed class AccountStore(string rootDataDirectory)
     {
         var a = Get().Accounts.FirstOrDefault(x => x.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
         // Hash anyway when there's no such name, so the time taken doesn't reveal which names exist.
-        var salt = a is null ? new byte[16] : Convert.FromBase64String(a.Salt);
+        var salt = a is not { Salt.Length: > 0 } ? new byte[16] : Convert.FromBase64String(a.Salt);
         var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32);
-        return a is not null && CryptographicOperations.FixedTimeEquals(hash, Convert.FromBase64String(a.PasswordHash)) ? a : null;
+        // An account without a password (Microsoft sign-in only) never matches.
+        return a is { PasswordHash.Length: > 0 } && CryptographicOperations.FixedTimeEquals(hash, Convert.FromBase64String(a.PasswordHash)) ? a : null;
     }
 
     /// <summary>Sign-in cookie: the account id and a signature that also covers the password, so changing it signs

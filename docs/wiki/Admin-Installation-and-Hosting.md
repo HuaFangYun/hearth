@@ -132,6 +132,7 @@ work; use HTTPS beyond your LAN.
 | Setting | How to set it | Meaning |
 |---|---|---|
 | `Hearth:Password` | env `Hearth__Password`, or `HEARTH_PASSWORD` for the scripts / compose | Single sign-in password for the web UI |
+| `Hearth:Microsoft:*` | env `Hearth__Microsoft__TenantId`, `…__ClientId`, `…__ClientSecret`, `…__AllowedUsers`, `…__PasswordSignIn` | [Sign in with Microsoft](Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id) (Entra ID) on the web host |
 | `Hearth:AllowLocalProcesses` | `--Hearth:AllowLocalProcesses=true` or env `Hearth__AllowLocalProcesses=true` | Enables local tools on the web host <a id="local-access"></a> |
 | `HEARTH_DATA_DIR` | env | Where data is stored (overrides the default) |
 | `--data-dir <folder>` | desktop app command line | The same, for one copy of the desktop app |

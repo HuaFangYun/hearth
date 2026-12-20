@@ -12,7 +12,7 @@
         <h3>Accounts</h3>
         @if (!_store.Enabled)
         {
-            <p class="muted small">Give someone else in your home their own Hearth: their own bots, chats, memories, documents, people notes, Google/Microsoft connections, routines and Telegram, all separate from yours. Everyone signs in with their name and password. Model servers are shared: they're set up once, in your account.</p>
+            <p class="muted small">Give someone else in your home their own Hearth: their own bots, chats, memories, documents, people notes, Google/Microsoft connections, routines and Telegram, all separate from yours. Everyone signs in with @(Ms ? (Pw ? "their Microsoft work account or a name and password" : "their Microsoft work account") : "their name and password"). Model servers are shared: they're set up once, in your account.</p>
             @if (config.Accounts.Count > 0)
             {
                 <p class="small">@config.Accounts.Count accounts are set up (@string.Join(", ", config.Accounts.Select(a => a.Name))). Turning them on again signs everyone in with the passwords they had.</p>
@@ -20,11 +20,18 @@
             }
             else
             {
-                <p class="small">First, your own sign-in. Everything in Hearth now becomes your account; after this, the page asks for your name and password.</p>
+                <p class="small">First, your own sign-in. Everything in Hearth now becomes your account; after this, the page asks you to sign in.</p>
                 <div class="row">
                     <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="_name" Placeholder="Your name" />
-                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="Your password (8+ characters)" />
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Enable" Disabled="@(_name.Trim().Length == 0 || _password.Length == 0)">Turn on separate accounts</MudButton>
+                    @if (Pw)
+                    {
+                        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="@(Ms ? "Your password (optional)" : "Your password (8+ characters)")" />
+                    }
+                    @if (Ms)
+                    {
+                        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Email" @bind-Value="_microsoft" Placeholder="Your Microsoft sign-in (name@company.com)" />
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Enable" Disabled="@(!CanSubmit)">Turn on separate accounts</MudButton>
                 </div>
             }
         }
@@ -36,7 +43,12 @@
                 var account = a;
                 <div class="memory-row">
                     <span class="grow"><Icon Name="@(account.IsOwner ? "shield" : "user")" Size="16" /> <b>@account.Name</b>
-                        <span class="muted small">@(account.IsOwner ? "owner · you" : $"since {account.CreatedAt:MMM d, yyyy}")</span></span>
+                        <span class="muted small">@(account.IsOwner ? "owner · you" : $"since {account.CreatedAt:MMM d, yyyy}")</span>
+                        @if (Ms)
+                        {
+                            <span class="muted small"> · @(account.MicrosoftUser is { } ms ? $"Microsoft: {ms}{(account.MicrosoftObjectId is null ? " (hasn't signed in yet)" : "")}" : "no Microsoft sign-in")</span>
+                        }
+                    </span>
                     @if (!account.IsOwner)
                     {
                         <MudSwitch T="bool" Color="Color.Primary" Value="@(account.ComputerAccess)" ValueChanged="(bool v) => SetComputerAccess(account, v)" title="Run code and commands, other agents (with your logins), computer control, other computers over SSH and folders on this computer, as you." Class="check small" Label="Can use this computer" />
@@ -47,9 +59,22 @@
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Reset(account.Id)">Set</MudButton>
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => _resetFor = null">Cancel</MudButton>
                     }
-                    else
+                    else if (Pw)
                     {
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => { _resetFor = account.Id; _resetPassword = string.Empty; }">Change password</MudButton>
+                    }
+                    @if (Ms)
+                    {
+                        @if (_microsoftFor == account.Id)
+                        {
+                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Email" @bind-Value="_linkAddress" Placeholder="name@company.com (empty to unlink)" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => SetMicrosoft(account)">Save</MudButton>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => _microsoftFor = null">Cancel</MudButton>
+                        }
+                        else
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => { _microsoftFor = account.Id; _linkAddress = account.MicrosoftUser ?? string.Empty; }">Microsoft sign-in</MudButton>
+                        }
                     }
                     @if (!account.IsOwner)
                     {
@@ -72,8 +97,15 @@
             <h4>Add someone</h4>
             <div class="row">
                 <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="_name" Placeholder="Their name" />
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="Their password (8+ characters)" />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Add" Disabled="@(_name.Trim().Length == 0 || _password.Length == 0)">Add account</MudButton>
+                @if (Pw)
+                {
+                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="@(Ms ? "Their password (optional)" : "Their password (8+ characters)")" />
+                }
+                @if (Ms)
+                {
+                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Email" @bind-Value="_microsoft" Placeholder="Their Microsoft sign-in (name@company.com)" />
+                }
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Add" Disabled="@(!CanSubmit)">Add account</MudButton>
             </div>
             <p class="muted small">They start with the default team of bots and the starter skills, and connect their own Google, Microsoft and chat apps. Use a different Telegram bot for each person.</p>
             <p class="muted small"><b>Can use this computer</b> is off for everyone you add. Only turn it on for people you'd trust with your own login: it lets them run code and commands, hand work to other agents (Claude Code, Hermes… with your accounts), control the screen and browser, reach your other computers over SSH and link folders here, all as you.</p>
@@ -95,10 +127,17 @@
         {
             <p class="muted small">Signed in as <b>@me.Name</b>. Your bots, chats, memories and connections are your own; model servers are shared and managed by @(_store.Owner?.Name ?? "the owner").</p>
             <p class="muted small">@(me.ComputerAccess ? "You can use this computer: code, commands, other agents, computer control, other computers and local folders." : $"Running code and programs, other agents, computer control, other computers and local folders are off for your account; {_store.Owner?.Name ?? "the owner"} can turn them on.")</p>
-            <div class="row">
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="New password (8+ characters)" />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Reset(me.Id)" Disabled="@(_password.Length == 0 && _resetPassword.Length == 0)">Change my password</MudButton>
-            </div>
+            @if (Ms && me.MicrosoftUser is { } myMicrosoft)
+            {
+                <p class="muted small">You sign in with Microsoft as <b>@myMicrosoft</b>.</p>
+            }
+            @if (Pw)
+            {
+                <div class="row">
+                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" InputType="InputType.Password" @bind-Value="_password" Placeholder="New password (8+ characters)" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Reset(me.Id)" Disabled="@(_password.Length == 0 && _resetPassword.Length == 0)">Change my password</MudButton>
+                </div>
+            }
         }
         <div class="row"><span class="grow"></span>@if (_message is not null) { <span class="muted small">@_message</span> }</div>
         @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
@@ -108,8 +147,12 @@
 @code {
     private AccountStore? _store;
     private ICurrentUser? _user;
+    private IAccessInfo? _access;
     private string _name = "";
     private string _password = "";
+    private string _microsoft = "";
+    private string _linkAddress = "";
+    private string? _microsoftFor;
     private string _resetPassword = "";
     private string? _resetFor;
     private string? _removing;
@@ -118,11 +161,18 @@
     private string? _message;
 
     private Account? Me => _user?.Account;
+    /// <summary>This server has Microsoft sign-in set up.</summary>
+    private bool Ms => _access?.MicrosoftSignIn == true;
+    /// <summary>Hearth's own passwords work on this server.</summary>
+    private bool Pw => _access?.PasswordSignIn != false;
+    /// <summary>A name, and a password or a Microsoft sign-in.</summary>
+    private bool CanSubmit => _name.Trim().Length > 0 && ((Pw && _password.Length > 0) || (Ms && _microsoft.Trim().Length > 0));
 
     protected override void OnInitialized()
     {
         _store = Services.GetService<AccountStore>();
         _user = Services.GetService<ICurrentUser>();
+        _access = Services.GetService<IAccessInfo>();
         if (_store is not null) _store.Changed += OnChanged;
     }
 
@@ -130,7 +180,7 @@
 
     private async Task Enable()
     {
-        _error = await _store!.EnableAsync(_name, _password);
+        _error = await _store!.EnableAsync(_name, Pw ? _password : "", Ms ? _microsoft : null);
         if (_error is null) Nav.NavigateTo("/login", forceLoad: true);
     }
 
@@ -142,9 +192,20 @@
 
     private async Task Add()
     {
-        var (account, problem) = await _store!.AddAsync(_name, _password);
+        var (account, problem) = await _store!.AddAsync(_name, Pw ? _password : "", Ms ? _microsoft : null);
         _error = problem;
-        if (account is not null) { _message = $"Added {account.Name}. They can sign in now."; _name = _password = ""; }
+        if (account is not null) { _message = $"Added {account.Name}. They can sign in now."; _name = _password = _microsoft = ""; }
+    }
+
+    private async Task SetMicrosoft(Account account)
+    {
+        _error = await _store!.SetMicrosoftUserAsync(account.Id, _linkAddress);
+        if (_error is not null) return;
+        _microsoftFor = null;
+        _message = _linkAddress.Trim().Length == 0
+            ? $"{account.Name} no longer signs in with Microsoft."
+            : $"{account.Name} can sign in with Microsoft as {_linkAddress.Trim()}.";
+        _linkAddress = "";
     }
 
     private async Task Reset(string id)

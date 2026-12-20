@@ -28,18 +28,64 @@ in with the same password at `/login`; `/signout` signs out. Two endpoints stay 
 
 **Settings → Accounts** (web host only) gives each person their own Hearth: their own bots, chats, memories,
 documents, people notes, Google/Microsoft connections, routines and Telegram, all separate. Everyone signs in with
-their name and password.
+their name and password, or with Microsoft when [Microsoft sign-in](#sign-in-with-microsoft-entra-id) is set up.
 
-1. Enter **your name** and a **password** (6+ characters) and click **Turn on separate accounts**. Everything that's in
+1. Enter **your name** and a **password** (8+ characters) and click **Turn on separate accounts**. Everything that's in
    Hearth now becomes *your* account.
 2. **Add someone** → name and password → **Add account**. They start with the default team of bots and the starter
-   skills, and connect their own Google, Microsoft and chat apps. Use a different Telegram bot for each person.
-3. Manage accounts here: **Change password**, **Remove**.
+   skills, and connect their own Google, Microsoft and chat apps. Use a different Telegram bot for each person. With
+   Microsoft sign-in set up, you can give a Microsoft sign-in address instead of (or as well as) a password.
+3. Manage accounts here: **Change password**, **Microsoft sign-in** (link or change the address), **Can use this
+   computer**, and the bin to remove an account.
 
 **Model servers are shared**: they're set up once, in your account, and everyone uses them.
 
 **Turn off separate accounts** returns to a single Hearth: everyone else loses access until accounts are turned on
 again (their data is kept, and they keep their passwords).
+
+### Sign in with Microsoft (Entra ID)
+
+![The sign-in page with Microsoft sign-in set up](images/sign-in.png)
+
+For a Hearth web server shared at work, people can sign in with their Microsoft work account. It works with separate
+accounts or a single Hearth, alongside Hearth's own passwords or instead of them. Web host only.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations → New registration**.
+   Name it *Hearth*, choose **Accounts in this organizational directory only**, and add a **Web** redirect URI:
+   `https://<your Hearth address>/signin-oidc`.
+2. Under **Certificates & secrets**, add a **client secret** and copy its value.
+3. Give Hearth these settings (in `appsettings.json` under `Hearth:Microsoft`, or as environment variables such as
+   `Hearth__Microsoft__TenantId`), then restart it:
+
+| Setting | Value |
+|---|---|
+| `Hearth:Microsoft:TenantId` | Your directory (tenant) ID or primary domain. `common`, `organizations` and `consumers` are refused, so only your organization can sign in. |
+| `Hearth:Microsoft:ClientId` | The registration's **Application (client) ID** |
+| `Hearth:Microsoft:ClientSecret` | The client secret |
+| `Hearth:Microsoft:AllowedUsers` | Separate accounts off only: the sign-in addresses let in, separated by commas |
+| `Hearth:Microsoft:PasswordSignIn` | `false` turns Hearth's own passwords off, so Microsoft is the only way in |
+
+The sign-in page then shows **Sign in with Microsoft**. Who gets in:
+
+- **Separate accounts on**: link each account to its sign-in address with **Microsoft sign-in** on its row in
+  **Settings → Accounts**. The first sign-in ties the account to that Microsoft account, so renaming someone in your
+  directory doesn't hand their Hearth to someone else. Changing the address in Hearth undoes the tie.
+- **Separate accounts off**: only the addresses in `AllowedUsers`. While it's empty, nobody can sign in with Microsoft
+  (Hearth logs a warning). For more than a few people, turn on separate accounts instead.
+- Access is checked again on every request, so removing an account or an address takes effect at once.
+
+Good to know:
+
+- A Microsoft sign-in lasts 12 hours. **Sign out** ends the Hearth session, not the Microsoft one.
+- Hearth asks Microsoft only for the person's name and sign-in address (`openid` and `profile`), not for mail or
+  files. Connecting Microsoft 365 for bots is separate (**Settings → Microsoft 365 and Outlook**).
+- Microsoft accepts plain `http` redirect addresses only for `localhost`, so serve Hearth over HTTPS. Run the HTTPS
+  proxy on the same computer (for example `tailscale serve`): Hearth trusts forwarded headers from this computer only.
+- A setup that can't work (a missing value, `common`, or a malformed tenant) stops Hearth from starting, so the server
+  is never left open by mistake.
+- Before setting `PasswordSignIn` to `false`, link the owner's Microsoft address, or the owner can't sign in (Hearth
+  logs a warning).
+- `/health` and the `/hooks/…` webhooks stay open, as with passwords.
 
 ## Permissions (what bots may do)
 

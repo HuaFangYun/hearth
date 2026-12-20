@@ -8,6 +8,8 @@ OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq…). Written in C# / Blazor
 📖 **[Read the docs](https://finepointcgi.github.io/hearth/)** ([also in this repo](docs/wiki/Home.md)): a full user guide and admin guide with screenshots, from first install to
 permissions, hosting, backups and troubleshooting.
 
+![A chat in Hearth with a finished reply](docs/wiki/images/chat-solo.png)
+
 | Platform | Project | Tech |
 |---|---|---|
 | Windows, macOS, iOS, Android | `src/Hearth.App` | .NET MAUI Blazor Hybrid |
@@ -79,7 +81,7 @@ Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push
   links for easier reading; mobile drawer layout, safe-area aware
 
 ## Bots (AI teammates)
-Inspired by xAI's Grok Bot, rebuilt for local models. Open **Bots** in the sidebar (or **✨ Add starter team**).
+Inspired by xAI's Grok Bot, rebuilt for local models. Open **Bots** in the left rail (or **Add starter team** there).
 
 The starter team: **Mai** (chief of staff and coordinator), **Rhea** (researcher), **Theo** (software engineer),
 **Mika** (writer), **Vera** (reviewer), **Nora** (meeting note-taker) and **Iris** (email assistant for Outlook on this
@@ -142,7 +144,7 @@ Settings → **Notes and meetings** ([guide](docs/wiki/Notes-and-Meetings.md)).
   `obsidian_list`, `obsidian_write`, `obsidian_daily_note`). Share the team vault with every bot, or only with bots
   that have the **Obsidian** ability; any bot can also have a vault of its own. Bots never write outside the vault or
   into `.obsidian`, never delete notes, and every change can be undone.
-- **Meeting notes**: open **Meetings** in the rail and click **Record a meeting** (or ask Nora) to record this computer's audio: what it plays (the
+- **Meeting notes**: open **Calendar → Meetings** and click **Record a meeting** (or ask Nora) to record this computer's audio: what it plays (the
   call) plus the microphone. When you stop, it's transcribed in 5-minute pieces (your speech-to-text server or
   whisper.cpp), and the bot writes a summary, decisions, action items and open questions into the Obsidian vault or a
   folder, with the transcript alongside. Windows uses WASAPI loopback; Linux uses ffmpeg with PulseAudio/PipeWire;
@@ -151,7 +153,7 @@ Settings → **Notes and meetings** ([guide](docs/wiki/Notes-and-Meetings.md)).
   with its notes and transcript (searchable), and bots can look back through them with `meeting_history`.
 
 ## Bot computer
-Like Grok Bot's computer, but on your machine: **🖥 Computer** in the sidebar.
+Like Grok Bot's computer, but on your machine: **Settings → Computer**.
 
 - **Shared browser**: one persistent Chromium profile used by every bot (one tab each). Click
   **🔑 Show browser to sign in**, log in to the sites your bots should use, and the sign-ins stick.
@@ -168,7 +170,7 @@ Like Grok Bot's computer, but on your machine: **🖥 Computer** in the sidebar.
   (workspace file tools still work there).
 
 ### Computer use (desktop control)
-Turn on **Computer → Computer use** to let bots see the screen and drive the mouse and keyboard in any app: `desktop_screenshot`, `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`, `desktop_drag`, `desktop_open`. Every action returns a fresh screenshot that vision models see (`qwen2.5vl`, `gemma3`, `llama3.2-vision`…). Actions ask first unless you turn on auto-approve. Fail-safe: park the mouse in the top-left corner and the next action is refused; ■ in the chat stops the run.
+Turn on **Settings → Computer → Computer use** to let bots see the screen and drive the mouse and keyboard in any app: `desktop_screenshot`, `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`, `desktop_drag`, `desktop_open`. Every action returns a fresh screenshot that vision models see (`qwen2.5vl`, `gemma3`, `llama3.2-vision`…). Actions ask first unless you turn on auto-approve. Fail-safe: park the mouse in the top-left corner and the next action is refused; ■ in the chat stops the run.
 - macOS: grant Screen Recording + Accessibility to the app running Hearth (there's a "Request permissions" button).
 - Windows: works out of the box.
 - Linux: X11 + `xdotool` + a screenshot tool (`scrot`, `gnome-screenshot` or ImageMagick).
@@ -184,9 +186,9 @@ but it can't see your screen or files, so its actions don't ask first (typing a 
   the container and its files.
 
 ### Remote computers (SSH)
-**Computer → Remote computers**: add `user@host` (or an `~/.ssh/config` alias) with a note on what it is. Bots with the
+**Settings → Computer → Remote computers**: add `user@host` (or an `~/.ssh/config` alias) with a note on what it is. Bots with the
 **Code** ability get `run_remote` and can run commands there. Hearth uses your SSH keys only (never a password prompt),
-asks before each command by default (🛡 Permissions → Remote computers), and **Test** checks the connection.
+asks before each command by default (Settings → Permissions → Remote computers), and **Test** checks the connection.
 
 ### Saved logins
 On the Computer page, add logins (name, site, username, password). Bots sign in with `browser_fill_login` (bot browser) or `desktop_type_login` (any app) without the password ever reaching the model or the chat. Each login can be limited to the bots you pick. Passwords are encrypted with AES-GCM using a key file in the app data folder (owner-only permissions), which keeps them out of chats and logs but doesn't protect them from someone who can read your user account's files.
@@ -213,7 +215,7 @@ The image includes Chromium (bot browser) and Python (Code ability); data lives 
 (`HEARTH_DATA_DIR=/data`). Model servers on the Docker host are reachable at `http://host.docker.internal:<port>`.
 Desktop control isn't available inside a container.
 
-**Backup model servers** — Settings → *Backup servers*: if the active server can't be reached, Hearth retries
+**Backup model servers** — Settings → Models → *Backup servers*: if the active server can't be reached, Hearth retries
 with the next one (using its default model) and says so in the reply. Connecting to a dead server now gives up
 after 10 seconds.
 
@@ -221,8 +223,16 @@ after 10 seconds.
 chats when it goes down or comes back (also in the Inbox). `GET /health` reports status for Docker or
 uptime monitors.
 
-**Password** — set `Hearth:Password` (env `Hearth__Password`) to require a sign-in for the web UI. `/health` and
-the token-protected `/hooks/…` webhooks stay open.
+**Sign-in (web host)** — three ways, which can be combined ([guide](docs/wiki/Admin-Security-and-Permissions.md#who-can-reach-hearth)):
+- **One password**: set `Hearth:Password` (env `Hearth__Password`).
+- **Separate accounts** (Settings → Accounts): each person gets their own Hearth (bots, chats, memories, connections)
+  and signs in with their name and password.
+- **Sign in with Microsoft** (Entra ID) for a server shared at work: register an app in your tenant and set
+  `Hearth:Microsoft:TenantId`, `ClientId` and `ClientSecret`. Only your organization's accounts are accepted; link each
+  account to its Microsoft address, or list addresses in `AllowedUsers`. `PasswordSignIn=false` makes Microsoft the only
+  way in ([setup](docs/wiki/Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id)).
+
+`/health` and the token-protected `/hooks/…` webhooks stay open.
 
 ## Other AI agents (Bots → Other agents)
 
@@ -246,14 +256,14 @@ CLI**, **Mistral Vibe** and **Kimi Code**. All but Claude Code run over the Agen
   about you into them, and share Hearth's skills (linked into their skills folder and kept current).
 
 ## Tasks (long-running work)
-**🎯 Tasks → New task**, or `/task <goal>` from Telegram/Discord/Slack. The bot plans the work
+**Inbox → Tasks**: describe the goal and **Start task**, or send `/task <goal>` from Telegram/Discord/Slack. The bot plans the work
 (`task_plan`), works through it in the background in cycles (`task_step`), and finishes with a report
 (`task_done`). It survives restarts. When it needs a decision it asks (`task_ask`); answer on the task page
 or with `/answer`. Milestones are pushed to the chat that started the task. Pause, resume or cancel any time;
 each task has a cycle budget so it can't run forever.
 
-## Permissions (🛡)
-One page to decide what bots may do, per area (web, browser, desktop, files, code, Sheets, Gmail,
+## Permissions
+**Settings → Permissions**: one page to decide what bots may do, per area (web, browser, desktop, files, code, Sheets, Gmail,
 sending email, calendar, memory, teamwork, bot inbox, each MCP server…), separately for reading and
 changing: **Allow** (no prompt), **Ask**, **Block** (the tool is hidden from bots) or the default.
 **Careful** sets everything that changes things to Ask. Every tool call is written to an **audit log**
@@ -271,8 +281,8 @@ out guarded.
 Google credentials are encrypted with a local key (`vault.key`, owner-only).
 
 ## Phone app
-Open Hearth in your phone's browser and **Add to Home Screen**: it installs as an app (PWA). Connections →
-**Phone** shows QR codes for your links. Best: [Tailscale](https://tailscale.com) on this computer and your phone, then
+Open Hearth in your phone's browser and **Add to Home Screen**: it installs as an app (PWA). **Settings → Phone and
+remote access** shows QR codes for your links. Best: [Tailscale](https://tailscale.com) on this computer and your phone, then
 run `tailscale serve --bg 5290` once. Hearth gets a private **https://…ts.net** link that works anywhere, while staying
 closed to your Wi-Fi. For plain home-network access instead, set `HEARTH_PASSWORD` (the page warns if you haven't).
 
@@ -281,14 +291,14 @@ closed to your Wi-Fi. For plain home-network access instead, set `HEARTH_PASSWOR
 lets you enter one (or Claude Code), makes your first bot or the starter team, and shows the phone link.
 
 ## Notifications on your phone
-**Connections → Phone → Notifications** sends approvals, heartbeat alerts, finished tasks and routines, and problems to
+**Settings → Notifications** sends approvals, heartbeat alerts, finished tasks and routines, and problems to
 your phone with [ntfy](https://ntfy.sh): install the ntfy app, scan the QR code to subscribe to your private topic,
 then **Send test**. Messages are short by default (no chat content) unless you turn on **Include details**. To keep it
 all at home, run your own server (`docker compose --profile ntfy up -d`, port 8082) and enter its address; an
 access token is stored encrypted.
 
 ## Usage and cost
-**Inbox → Usage and cost** shows tokens, model time and estimated cost per day, bot, model and kind of work
+**Settings → Usage and cost** shows tokens, model time and estimated cost per day, bot, model and kind of work
 (chat, routines, tasks, heartbeat, memory learning…), plus the most expensive chats. Local models count as $0 unless
 you enter prices for that server; Claude Code is covered by the subscription. The ⏱ button on any reply shows its
 step-by-step trace (each model call and tool, with time and tokens).
@@ -309,7 +319,7 @@ after changing a bot's instructions, abilities or model; each check runs in a th
 a model judges the answer. Failing checks show on the tab.
 
 ## Heartbeat (proactive check-ins)
-**📊 Today → 💓 Heartbeat.** Every 15 min – 4 h, Hearth (or a bot you pick) goes through a checklist you write —
+**Inbox → Heartbeat.** Every 15 min – 4 h, Hearth (or a bot you pick) goes through a checklist you write —
 "anything due today, important email, finished tasks, things I asked you to watch" — using its tools, and messages you
 (here and on your linked chats) **only when something needs your attention**. Quiet check-ins leave no trace; quiet hours
 are respected; **Check in now** runs one immediately.
@@ -321,7 +331,7 @@ today and next scheduled routine, and a live activity feed. The sidebar shows a 
 something is waiting on you.
 
 ## Telegram & Discord
-**🔗 Connections → Telegram / Discord.** Paste a bot token (setup steps are on the page), click
+**Settings → Chat apps → Telegram / Discord.** Paste a bot token (setup steps are on the page), click
 **Get pairing code** and send the code to your bot — only paired chats (and only the person who paired)
 can talk to Hearth.
 - Just message it — or send a **photo** (vision models see it), a **file** (PDF/text/code is read; big ones go
@@ -336,27 +346,27 @@ can talk to Hearth.
   Discord needs **Message Content Intent** turned on in the Developer Portal.
 
 ## Slack
-**Connections → Slack.** Create the app from the manifest on the page (one paste), install it, then paste
+**Settings → Chat apps → Slack.** Create the app from the manifest on the page (one paste), install it, then paste
 the **bot token** (`xoxb-…`) and an **app-level token** (`xapp-…`, scope `connections:write`). It uses Socket
 Mode, so no public URL is needed. Pair with a code like Telegram; then DM the app or @mention it in a channel.
 Buttons, approvals, images and files work the same way.
 
 ## Bot inbox (email)
-**Connections → Bot inbox** gives a bot its own email address (use a separate mailbox; for Gmail, an
+**Settings → Email → Bot inbox** gives a bot its own email address (use a separate mailbox; for Gmail, an
 app password with imap/smtp.gmail.com). Only **allowed senders** (addresses or `@domain.com`) get answers;
 everything else is marked read and ignored. Each email thread is one conversation. Replies wait for your OK
-(in the Inbox, Telegram…) unless you set **Bot inbox → change** to Allow under 🛡 Permissions.
+(in the Inbox, Telegram…) unless you set **Bot inbox → change** to Allow under Settings → Permissions.
 
 ## iMessage & Signal
 - **iMessage** (Hearth on a Mac): sign the Mac's Messages app in to its own Apple ID, give the app running Hearth
-  **Full Disk Access** (it reads new messages from the Messages database), then Connections → iMessage → **Turn on**
+  **Full Disk Access** (it reads new messages from the Messages database), then Settings → Chat apps → iMessage → **Turn on**
   and pair from your phone. Replies go out through Messages.
 - **Signal**: run the bridge (`docker compose --profile signal up -d`, i.e. `bbernhard/signal-cli-rest-api`), link a
-  Signal account to it by QR code, then enter the bridge address and number under Connections → Signal.
+  Signal account to it by QR code, then enter the bridge address and number under Settings → Chat apps → Signal.
 - Neither has buttons, so choices arrive as "Reply 1 Allow · 2 Deny" — answer with the number or the word.
 
 ## Gmail & Google Calendar
-Turn on **Gmail** and/or **Calendar** under Connections → Google, then **Reconnect to grant access**.
+Turn on **Gmail** and/or **Calendar** under Settings → Google, then **Reconnect to grant access**.
 - Gmail tools: `gmail_search` (Gmail search syntax), `gmail_read`, `gmail_draft` (replies stay in the
   thread), `gmail_send`, `gmail_organize` (archive, read/unread, star, label). **Sending always asks**
   unless you separately allow it. Each bot has a Gmail switch (off by default).
@@ -366,7 +376,7 @@ Turn on **Gmail** and/or **Calendar** under Connections → Google, then **Recon
 - Gmail needs "Sign in with Google" (service accounts can't read a personal inbox).
 
 ## Outlook on this PC (Outlook classic)
-**Connections → Microsoft → Outlook on this PC** (Windows desktop app). Hearth keeps a private, searchable copy of
+**Settings → Microsoft 365 and Outlook → Outlook on this PC** (Windows desktop app). Hearth keeps a private, searchable copy of
 your Outlook (classic) mail and calendar on this computer: no sign-in, app registration or admin approval.
 - Pick **Inbox and Sent Items** or **All mail folders**, and how far back (1 year by default). **Include my calendar**
   (on by default) keeps 30 days back to 90 days ahead. Hearth reads Outlook only while it's open and looks for new
@@ -389,14 +399,14 @@ your Outlook (classic) mail and calendar on this computer: no sign-in, app regis
 - The index isn't backed up; **Delete index** removes it.
 
 ## Show-and-learn
-**⚡ Skills → 🎬 Teach by showing.** Pick a browser (shared or a bot's own), click **Start recording**, do
+**Library → Skills → Teach by showing.** Pick a browser (shared or a bot's own), click **Start recording**, do
 the task once in the window that opens, then **Stop**. Hearth records clicks, typed text, choices, Enter
 and page changes (passwords are never recorded), lets you remove mistakes, and writes a reusable skill
 from it — using your model to turn specific values into placeholders, or a plain step list if no model
 is available. Bots can then run it (`use_skill`) or you can type `/skill-name`.
 
 ## Google Sheets
-**🔗 Connections → Google Sheets.** Two ways to connect:
+**Settings → Google → Sheets.** Two ways to connect:
 - **Sign in with Google** (recommended on desktop): create a free "Desktop app" OAuth client in your own
   Google Cloud project (the page walks you through it, ~3 minutes), paste its ID and secret, click
   **Sign in with Google**. Bots can then use any sheet your account can open.
@@ -408,14 +418,14 @@ Tokens and keys are encrypted on disk with the same local key as saved logins.
 Bots get `sheets_find`, `sheets_info`, `sheets_read` (tables with real row numbers and column letters),
 `sheets_write`, `sheets_append`, `sheets_create`, `sheets_add_tab` and `sheets_clear`. Spreadsheets can be
 referred to by URL, ID or name; values are entered as if typed, so formulas work. Reading never asks;
-changes ask first unless you allow them on the Connections page. Each bot has a **Google Sheets** switch.
+changes ask first unless you allow them under Settings → Permissions. Each bot has a **Google Sheets** switch.
 
 **Trigger:** give a bot a routine with **"A Google Sheet changes"** (spreadsheet + optional range, checked
 every N minutes) and it receives new or edited rows with the header — e.g. "for each new lead, research
 the company and fill in column F".
 
 ## Skills
-Reusable prompts shared by you and every bot (**⚡ Skills** in the sidebar; 8 templates included:
+Reusable prompts shared by you and every bot (**Library → Skills**; 8 templates included:
 summarize, action-items, proofread, explain-code, translate, eli5, daily-briefing, triage).
 - Type `/` in any chat to pick one; whatever follows the name is its input (`/summarize <notes>`).
 - Routines can use them too: a webhook routine whose prompt is just `/triage`.
@@ -430,7 +440,7 @@ Like Hermes, bots learn from experience (on by default; **Skills → Bots write 
 - Every bot sees the saved skills and is told to check them before working something out from scratch; each skill
   shows who wrote it and how often it's been used.
 - Every change keeps the previous version: **↶** undoes it. Turn on **Let me review them first** to approve new
-  and changed skills before bots can use them. The 🛡 Permissions page has a **Skills** row too.
+  and changed skills before bots can use them. The Settings → Permissions page has a **Skills** row too.
 
 ### Portable skills (SKILL.md)
 Skills use the open `SKILL.md` format (frontmatter `name` / `description`, then Markdown instructions, plus any bundled
@@ -443,8 +453,8 @@ skills are kept as files in the `skills` folder in Hearth's data folder, where o
 Small models get confused in group chats; `qwen3:8b`+ or similar works much better.
 
 ## Code sessions (Claude Code-style)
-Coding is a bot ability: switch on **Code** for a bot (the starter Engineer has it). Then open the **Code** tab in the left
-rail, click **New code session**, pick the folder and the bot (or plain Hearth). Each session is its own conversation, so
+Coding is a bot ability: switch on **Code** for a bot (the starter Engineer has it). Then open **Chats → Code** (or search for
+Code), click **New code session**, pick the folder and the bot (or plain Hearth). Each session is its own conversation, so
 several can run side by side; they're listed in the Code tab grouped by project folder, apart from your chats. The bot
 brings its own model, memory and instructions. In the session it is a coding agent for the folder: it finds files (`glob`), searches (`grep`), reads with line numbers (`read`), makes exact edits
 (`edit` / `write`, each shown as a diff and undoable with `undo_edit`), runs builds, tests and git with `bash` (in the code
@@ -471,7 +481,7 @@ header to collapse it.
 ## Tools (agent mode)
 Toggle **🛠 Tools** in the composer. The model calls tools, Hearth runs them and feeds results back
 (up to 8 rounds). Each call shows as an expandable card; anything that can change things or run code
-asks **Allow / Deny** first (configurable in **Tools & MCP**).
+asks **Allow / Deny** first (configurable in **Settings → Tools and MCP**).
 
 | Tool | What it does | Needs |
 |---|---|---|
@@ -492,10 +502,10 @@ Ollama models without support fall back to plain chat automatically.
 **DeepSearch** with tools on = multi-step research (several searches, reads pages, cites [n]).
 
 ### MCP servers
-**Tools & MCP → Add an integration**: one-click setup for GitHub, Notion, Home Assistant, Workbench, Meridian, Keel PLM, files, Brave Search,
+**Settings → Tools and MCP → Add an integration**: one-click setup for GitHub, Notion, Home Assistant, Workbench, Meridian, Keel PLM, files, Brave Search,
 library docs, Git and time. Fill in the token or folder it asks for and it is added.
 
-**Tools & MCP → Add server** or **Import JSON** (Claude Desktop / Cursor `mcpServers` format):
+**Settings → Tools and MCP → Add server** or **Import JSON** (Claude Desktop / Cursor `mcpServers` format):
 ```json
 { "mcpServers": {
   "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents"] },
@@ -506,7 +516,7 @@ Local (stdio) servers run on desktop (Photino, Windows, Mac). iOS/Android use HT
 The web host disables local processes unless you set `"Hearth": { "AllowLocalProcesses": true }`.
 
 ### Documents (RAG)
-`ollama pull nomic-embed-text`, then add PDFs/notes/code on the **Documents** page. Small files attached
+`ollama pull nomic-embed-text`, then add PDFs/notes/code in **Library → Documents**. Small files attached
 in the composer are pasted into the message; large ones are indexed automatically.
 
 ### Memory
@@ -514,7 +524,7 @@ Everything Hearth remembers lives in **one SQLite database** (`hearth.db` in the
 each bot's own notes (kept apart by a scope column), your profile, and a search index of every chat. Facts and chats
 are found by **keywords and by meaning** ("my car" finds "the Subaru loan"): on desktop and the web host a small
 built-in embedding model (all-MiniLM-L6-v2, ~23 MB, downloaded once, runs on the CPU) handles that. On phones, or if
-it can't download, Hearth uses your server's embedding model (Settings → Documents) or falls back to keywords. Memory → Recall by meaning turns it off; **Export** saves everything as JSON. Storage sits behind an `IMemoryProvider`
+it can't download, Hearth uses your server's embedding model (Library → Documents) or falls back to keywords. Library → Memory → Recall by meaning turns it off; **Export** saves everything as JSON. Storage sits behind an `IMemoryProvider`
 interface, so a different backend (e.g. a hosted memory service) can replace it. Older JSON memory files are imported
 once and kept as `*.before-sqlite.bak`.
 - **Your profile**: a short summary of you that every chat starts with (Memory page). **🧹 Tidy up now** (and
@@ -525,7 +535,7 @@ once and kept as `*.before-sqlite.bak`.
 The model saves facts with `save_memory`; view, edit or wipe them on the **Memory** page.
 
 ### Image generation
-Settings → Image generation: AUTOMATIC1111/Forge (`--api`, port 7860) or ComfyUI (port 8188, pick a
+Settings → Web and images → Image generation: AUTOMATIC1111/Forge (`--api`, port 7860) or ComfyUI (port 8188, pick a
 checkpoint). Ask for a picture, or type `/imagine a lighthouse at dusk, oil painting`.
 
 ### Voice
@@ -539,7 +549,7 @@ checkpoint). Ask for a picture, or type `/imagine a lighthouse at dusk, oil pain
   `http://speaches:8000` (speech-to-text) and `http://kokoro:8880` (text-to-speech).
 
 ## Providers
-Add them in **Settings → Model servers** (one-click buttons for each). You can keep several and switch the
+Add them in **Settings → Models** (one-click buttons for each). You can keep several and switch the
 active one. Each bot can also run on **its own model server** with its own model (bot page → Model), e.g. a
 writer on Claude and everyone else on your local oMLX. If a bot's server can't be reached it falls back to the
 active server, then your backup servers. Bots on different servers can still message each other.
@@ -615,6 +625,10 @@ Enable JSON in its `settings.yml` (`search: formats: [html, json]`), then set `h
 
 ## Notes
 - Data lives in the app data folder (`~/.local/share/Hearth`, `%LOCALAPPDATA%\Hearth`, or the app sandbox on mobile).
-- The web host is single-user (one shared chat history); keep it on localhost or behind your own auth.
+- With no password, accounts or Microsoft sign-in, anyone who can reach the web host can use it. Keep it on localhost
+  (the install scripts do this without a password) or turn on sign-in (see [Always on](#always-on)).
 - `fetch_url` and MCP HTTP servers make requests from wherever Hearth runs (the server, for the web host).
 - Cleartext HTTP is allowed on Android/iOS so LAN servers work; use HTTPS if you expose a server beyond your LAN.
+
+## License
+Hearth is released under the [MIT License](LICENSE). Copyright (c) 2026 finepointcgi.

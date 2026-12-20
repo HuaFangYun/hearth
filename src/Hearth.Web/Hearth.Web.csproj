@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Sign-in with Microsoft work accounts (Entra ID); see MicrosoftSignIn.cs. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Hearth.UI\Hearth.UI.csproj" />
     <ProjectReference Include="..\Hearth.Computer\Hearth.Computer.csproj" />
   </ItemGroup>

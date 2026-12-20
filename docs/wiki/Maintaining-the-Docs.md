@@ -11,8 +11,15 @@ So your own chats and memories don't end up in the docs:
 HEARTH_DATA_DIR=/tmp/hearth-docs-data dotnet run --project src/Hearth.Web --urls http://localhost:5293 -- --Hearth:AllowLocalProcesses=true
 ```
 
-Go through the Welcome wizard (connect a model, add the starter team) and create a couple of sample chats, e.g. one
-plain question and one group chat that `@mentions` Writer and Critic.
+Go through the Welcome wizard (connect a model, add the starter team). For the chat and bot shots, add:
+
+- a chat titled **Eigenvalues, simply** (one bot) and a group chat titled **Friday demo invite** (Mika drafts, Vera
+  reviews), and
+- a routine and a check for **Rhea**.
+
+Use made-up content only. Before publishing, look over every shot for anything from your own computer: your user
+name in a folder path, a computer name or a network address. Running Hearth on a data folder such as
+`C:\temp\HearthData` keeps your user name out of the paths it shows.
 
 ## 2. Capture
 
@@ -21,7 +28,9 @@ node scripts/docs-screenshots.mjs http://localhost:5293 docs/wiki/images
 ```
 
 This captures every page in the script's list at 1440×900 (2× pixel density), in dark mode. Set `SCHEME=light` for
-light mode, and `CHROME=/path/to/chrome` if it can't find Chromium (it looks in Playwright's cache, then Google Chrome).
+light mode, and `CHROME=/path/to/chrome` if it can't find Chromium (it looks in Playwright's cache, then Google Chrome;
+on Windows, always set `CHROME`). On a host with sign-in, set `HEARTH_COOKIE=hearth_user=<value>` (or
+`hearth_auth=<value>`) from a signed-in browser.
 
 Capture only some shots by naming them:
 
@@ -29,18 +38,20 @@ Capture only some shots by naming them:
 node scripts/docs-screenshots.mjs http://localhost:5293 docs/wiki/images bots tools
 ```
 
-One-off shots use `name=/path#Button|Other button`, which clicks buttons (by their starting text) before the shot.
-`select:VALUE` picks a dropdown option and `wait:MS` pauses:
+In the script's list, `{chat:Title}` opens the chat with that title and `{bot:Name}` that bot's editor. One-off shots
+use `name=/path#Button|Other button`, which clicks buttons (by their starting text) before the shot. `select:VALUE`
+picks a dropdown option and `wait:MS` pauses:
 
 ```bash
-node scripts/docs-screenshots.mjs http://localhost:5293 docs/wiki/images \
-  "welcome-bots=/welcome#select:ClaudeCode|Test and use|wait:6000" \
-  "chat-group=/c/<conversation-id>"
+node scripts/docs-screenshots.mjs http://localhost:5293 docs/wiki/images "sign-in=/login"
 ```
 
-Shots used by the wiki that need such arguments: `welcome-bots`, `welcome-phone`, `chat-solo`, `chat-group`,
-`bot-editor*` (pointed at the researcher, Rhea, with a routine and check added), `settings-accounts`,
-`connections-microsoft`.
+Two shots need a different setup:
+
+- `settings-accounts`: turn on separate accounts with made-up people and capture it with `HEARTH_COOKIE`.
+- `sign-in`: start Hearth with a made-up [Microsoft sign-in](Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id)
+  setup (any GUIDs and secret: showing the sign-in page doesn't contact Microsoft) and separate accounts
+  on, then capture `/login`.
 
 ## Wiki layout
 

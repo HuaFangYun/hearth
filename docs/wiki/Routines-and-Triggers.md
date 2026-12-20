@@ -6,7 +6,7 @@ new email comes in… The result lands in that bot's chat, marked unread, with w
 For a job with several stages (sum up, check, ask you, then send), use a [workflow](Workflows.md): it uses the same
 triggers.
 
-![A new routine in the bot editor](images/bot-editor-routines.png)
+![A routine in the bot editor](images/bot-editor-routines.png)
 
 ## Making a routine
 

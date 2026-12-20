@@ -122,7 +122,7 @@ was. This works for pictures you paste or attach too.
 
 ![Two bots working in one chat](images/chat-group.png)
 
-In this example, Writer drafts a message and hands over to Critic, who suggests an improvement. See
+In this example, Mika (writer) drafts an invite and hands it to Vera (reviewer), who suggests two changes. See
 [Bots and teams](Bots.md) for how this works and how to limit it.
 
 ## Saved prompts, skills and commands
