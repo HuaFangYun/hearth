@@ -73,6 +73,21 @@ public interface IPrecheck
     Task<string?> PrecheckAsync(JsonObject args, ToolContext ctx);
 }
 
+/// <summary>A tool that can show what it would change in a file before it runs (on the approval card).</summary>
+public interface IChangePreview
+{
+    /// <returns>The changes, or null when there's nothing to show.</returns>
+    Task<FileChanges?> PreviewAsync(JsonObject args, ToolContext ctx, CancellationToken ct);
+
+    /// <summary>
+    /// Arguments that make only the changes not in <paramref name="leftOut"/>, for a preview that's
+    /// <see cref="FileChanges.Selectable"/>. Null when that can't be done. Throws InvalidOperationException when the file
+    /// changed after the user reviewed it.
+    /// </summary>
+    Task<JsonObject?> NarrowAsync(JsonObject args, FileChanges changes, IReadOnlySet<int> leftOut, ToolContext ctx, CancellationToken ct) =>
+        Task.FromResult<JsonObject?>(null);
+}
+
 /// <summary>Supplies the tools that are currently available (depends on settings and platform).</summary>
 public interface IToolProvider
 {

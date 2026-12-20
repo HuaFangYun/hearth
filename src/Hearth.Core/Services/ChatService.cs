@@ -32,7 +32,8 @@ public sealed class ChatService(
     Companion companion,
     UsageStore usage,
     UndoLog undoLog,
-    LearningLoop loop)
+    LearningLoop loop,
+    WorkspaceStore? workspaces = null)
 {
     private const int MaxToolResultChars = 16000;
     private const int MaxBotCallDepth = 2;
@@ -257,10 +258,27 @@ public sealed class ChatService(
         if (lastUser.FromBotId is not null || lastUser.RoutineName is not null || conv.HandoffFrom is not null) return null;
         if (conv.Messages.Any(m => m.Role == ChatRole.Assistant && m.Content.Length > 0)) return null; // an existing plain chat stays plain
         if (CodeTools.SessionFor(conv, null) is not null) return null; // code sessions work on their own
+        var all = await bots.ListAsync();
+        // A program workspace's own bot comes first.
+        if (workspaces is not null && await workspaces.GetAsync(conv.Folder) is { DefaultBotId.Length: > 0 } workspace
+            && all.FirstOrDefault(b => b.Id == workspace.DefaultBotId) is { } own) return own;
         var settings = await settingsStore.GetAsync();
         if (settings.DefaultBotId == "") return null;
-        var all = await bots.ListAsync();
         return all.FirstOrDefault(b => b.Id == settings.DefaultBotId) ?? all.FirstOrDefault(b => b.IsCoordinator);
+    }
+
+    /// <summary>What a bot is told about the program workspace its chat is in.</summary>
+    internal static string WorkspaceGuide(ChatWorkspace workspace, AppSettings settings)
+    {
+        var sb = new StringBuilder($"This chat is in the \"{workspace.Name}\" program workspace.");
+        if (!string.IsNullOrWhiteSpace(workspace.Instructions))
+            sb.Append(" The user's instructions for all its chats (follow them):\n").Append(workspace.Instructions.Trim()).Append('\n');
+        if (!string.IsNullOrWhiteSpace(workspace.FilesFolder))
+            sb.Append($"\nIts files are in the workspace folder \"{workspace.FilesFolder.Trim()}\": look there first, and save files you make for it there.");
+        var marking = ChatWorkspace.MarkingFor(settings, workspace);
+        if (marking.Length > 0)
+            sb.Append($"\nIts documents are marked \"{marking}\" (make_document adds the marking).");
+        return sb.ToString();
     }
 
     /// <summary>What the coordinator decided: who works on it (in order), and whether the reviewer checks it.</summary>
@@ -1197,6 +1215,10 @@ public sealed class ChatService(
         if (await projectContext.SoulAsync() is { } soul)
             system.AppendLine().AppendLine().AppendLine("Personality and voice (from SOUL.md — keep to it unless your role says otherwise):").AppendLine(soul);
 
+        // A program workspace: the chat's folder has its own instructions, files folder and document marking.
+        if (workspaces is not null && await workspaces.GetAsync(conv.Folder) is { } workspace)
+            system.AppendLine().AppendLine().Append(WorkspaceGuide(workspace, settings));
+
         if (settings.MemoryEnabled)
         {
             // Three layers: the profile (always), recent memories not yet folded into it (listed here), and long-term
@@ -1449,10 +1471,24 @@ public sealed class ChatService(
             await activity.AddAsync(new Activity(DateTimeOffset.Now, ActivityKind.Approval,
                 $"Allowed {tc.Name}", "Allowed earlier for this request, so it didn't ask again.", ctx.Bot?.Id, ctx.Conversation.Id, true));
         }
+        // What the call would change in a file, for the approval card. "Review changes to files" (Permissions) asks before
+        // any change to an existing file in a chat, even where files may change without asking.
+        var review = ctx.Settings.Tools.ReviewFileChanges && !ctx.Unattended && ctx.Depth == 0 && !PermissionCatalog.IsBlocked(tool, ctx.Settings);
+        var forcedReview = false;
+        if (tool is Tools.IChangePreview previewer && (needsOk || review))
+        {
+            try { tc.Changes = await previewer.PreviewAsync(args, ctx, ct).WaitAsync(TimeSpan.FromSeconds(30), ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { tc.Changes = null; }
+            if (review && !needsOk && tc.Changes is { NewFile: false, Count: > 0 })
+            {
+                needsOk = forcedReview = true;
+                tc.ApprovalReason ??= "Review changes to files is on, so here's what will change.";
+            }
+        }
         if (needsOk)
         {
             var forRequest = false;
-            if (AlwaysAllowable(tool.Name))
+            if (AlwaysAllowable(tool.Name) && !forcedReview)
             {
                 tc.AllowForRequest = () => { forRequest = true; ctx.AllowedThisRequest[tool.Name] = held; };
                 tc.AlwaysAllowFor = ctx.Bot?.Name ?? "Hearth";
@@ -1516,6 +1552,26 @@ public sealed class ChatService(
                 await onUpdate();
                 return;
             }
+            // The user kept only some of the changes: make just those.
+            if (tc.Changes is { Selectable: true, LeftOut.Count: > 0 } picked && tool is Tools.IChangePreview narrower)
+            {
+                JsonObject? narrowed = null;
+                string? why = null;
+                if (picked.LeftOut.Count < picked.Count)
+                    try { narrowed = await narrower.NarrowAsync(args, picked, picked.LeftOut.ToHashSet(), ctx, ct); }
+                    catch (InvalidOperationException ex) { why = ex.Message; }
+                if (narrowed is null)
+                {
+                    tc.Status = ToolCallStatus.Denied;
+                    tc.Result = why ?? (picked.LeftOut.Count >= picked.Count
+                        ? "The user turned down every one of these changes, so the file wasn't changed. Continue without them."
+                        : "Only some changes were allowed, and they couldn't be made on their own, so the file wasn't changed. Ask the user what to do.");
+                    await onUpdate();
+                    return;
+                }
+                args = narrowed;
+                tc.Result = null;
+            }
         }
 
         tc.Status = ToolCallStatus.Running;
@@ -1537,6 +1593,8 @@ public sealed class ChatService(
             tc.DurationMs = toolTimer.ElapsedMilliseconds;
             lock (ctx.Reply.Trace) ctx.Reply.Trace.Add(new TraceStep("tool", tc.Name, tc.DurationMs));
             tc.Result = Tools.Schema.Truncate(result.Text, MaxToolResultChars);
+            if (!result.IsError && tc.Changes is { LeftOut.Count: > 0 } kept)
+                tc.Result += $" The user left out {kept.LeftOut.Count} of the {kept.Count} changes, so those parts weren't changed.";
             if (ContentTrust.UntrustedSource(tool) is { } source && !result.IsError)
             {
                 ctx.TaintedBy ??= source;

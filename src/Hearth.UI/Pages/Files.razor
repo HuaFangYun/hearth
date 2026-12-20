@@ -4,6 +4,7 @@
 @inject ConversationStore Conversations
 @inject IJSRuntime JS
 @inject LinkedFolders Linked
+@inject SettingsStore Store
 
 <PageBar>
     <h2 class="topbar-title">Files</h2>
@@ -28,6 +29,37 @@
         }
         <MudButton Variant="Variant.Text" Color="Color.Primary" Size="MudBlazor.Size.Small" Href="documents" title="Link folders on this computer (Documents → Linked folders)"><Icon Name="folder" Size="14" /> @(_folders.Count == 0 ? "Browse a folder on this computer…" : "Link a folder")</MudButton>
     </div>
+    @if (_place is null)
+    {
+        <section class="templates-strip" aria-labelledby="templates-title">
+            <div class="templates-head">
+                <b id="templates-title">Company templates</b>
+                <span class="muted small grow">Word and PowerPoint files bots make start from these: your letterhead, styles, headers, footers and logo.</span>
+                <label class="btn ghost small file-btn"><Icon Name="upload" Size="14" /> Add a template…
+                    <InputFile OnChange="AddTemplate" accept=".dotx,.docx,.potx,.pptx" style="display:none" /></label>
+            </div>
+            <div class="templates-list">
+                @foreach (var (kind, path) in new[] { ("Word", State.Settings.Templates.WordTemplate), ("PowerPoint", State.Settings.Templates.PowerPointTemplate) })
+                {
+                    var k = kind;
+                    <span class="template-pick">
+                        <span class="muted small">@k:</span>
+                        @if (path.Length > 0)
+                        {
+                            <button type="button" class="link-btn" title="Show it" @onclick="() => ShowTemplate(path)">@path</button>
+                            @if (!TemplateExists(path)) { <span class="warn-text small">(not found: Hearth's own look is used)</span> }
+                            <button type="button" class="btn ghost small" aria-label="@($"Stop using the {k} template")" @onclick="@(() => SetTemplate(k, string.Empty))">Clear</button>
+                        }
+                        else
+                        {
+                            <span class="small">Hearth's own look</span>
+                        }
+                    </span>
+                }
+            </div>
+            @if (_templateMessage is not null) { <div class="@(_templateOk ? "ok-text" : "error-box") small" role="status">@_templateMessage</div> }
+        </section>
+    }
     @if (_place is not null && _cwd is not null)
     {
         <nav class="crumbs" aria-label="Folder">
@@ -92,6 +124,21 @@
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="MudBlazor.Size.Small" OnClick="Download"><Icon Name="download" Size="15" /> Download</MudButton>
                     @if (sel.Path is not null && InWorkspace(sel.Path)) { <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="MudBlazor.Size.Small" OnClick="Delete"><Icon Name="trash-2" Size="15" /> Delete</MudButton> }
                 </div>
+                @if (sel.Path is not null && InWorkspace(sel.Path) && TemplateKind(sel.Ext) is { } templateKind)
+                {
+                    var rel = Workspace.Relative(Computer.WorkspaceDirectory, sel.Path);
+                    <div class="row">
+                        @if (IsTemplate(templateKind, rel))
+                        {
+                            <span class="badge"><Icon Name="check" Size="13" /> Company @templateKind template</span>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="MudBlazor.Size.Small" OnClick="@(() => SetTemplate(templateKind, string.Empty))">Stop using it</MudButton>
+                        }
+                        else
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="MudBlazor.Size.Small" OnClick="@(() => UseAsTemplate(templateKind, sel.Path!))">Use as the company @templateKind template</MudButton>
+                        }
+                    </div>
+                }
                 <span class="muted small">@sel.Where@(sel.Path is null ? "" : InWorkspace(sel.Path) ? " · " + Relative(sel.Path)
                         : _place is not null ? " · " + System.IO.Path.GetRelativePath(_place.Path, sel.Path) : " · " + Display(sel.Path))</span>
                 @if (sel.Image is not null)
@@ -271,11 +318,12 @@
     }
 
     private IEnumerable<FileEntry> Visible() => _all
-        .Where(f => _filter.Length == 0 || f.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) || f.Where.Contains(_filter, StringComparison.OrdinalIgnoreCase))
+        .Where(f => _filter.Length == 0 || f.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) || f.Where.Contains(_filter, StringComparison.OrdinalIgnoreCase)
+            || f.Path is not null && InWorkspace(f.Path) && Relative(f.Path).Replace('\\', '/').Contains(_filter.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase))
         .Where(f => _kind switch
         {
             "Images" => f.Image is not null || IsImage(f.Ext),
-            "Documents" => f.Ext is ".md" or ".txt" or ".pdf" or ".docx" or ".pptx" or ".html" or ".htm" or ".rtf",
+            "Documents" => f.Ext is ".md" or ".txt" or ".pdf" or ".docx" or ".dotx" or ".pptx" or ".potx" or ".html" or ".htm" or ".rtf",
             "Data" => f.Ext is ".csv" or ".json" or ".xlsx" or ".tsv" or ".xml" or ".yaml" or ".yml",
             "Code" => f.Ext is ".py" or ".js" or ".ts" or ".cs" or ".sh" or ".sql" or ".css" or ".go" or ".rs",
             _ => true,
@@ -337,6 +385,106 @@
     }
 
     private string Relative(string path) => System.IO.Path.GetRelativePath(Computer.WorkspaceDirectory, path);
+
+    private string? _templateMessage;
+    private bool _templateOk;
+
+    private static string? TemplateKind(string ext) =>
+        Hearth.Core.Services.Office.WordWriter.TemplateExtensions.Contains(ext) ? "Word" : Hearth.Core.Services.Office.SlidesWriter.TemplateExtensions.Contains(ext) ? "PowerPoint" : null;
+
+    private bool IsTemplate(string kind, string rel) =>
+        string.Equals((kind == "Word" ? State.Settings.Templates.WordTemplate : State.Settings.Templates.PowerPointTemplate).Replace('\\', '/'), rel, StringComparison.OrdinalIgnoreCase);
+
+    private bool TemplateExists(string rel)
+    {
+        try { return File.Exists(Workspace.Resolve(Computer.WorkspaceDirectory, rel)); }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private async Task ShowTemplate(string rel)
+    {
+        string full;
+        try { full = Workspace.Resolve(Computer.WorkspaceDirectory, rel); }
+        catch (UnauthorizedAccessException) { return; }
+        if (_all.FirstOrDefault(f => string.Equals(f.Path, full, StringComparison.OrdinalIgnoreCase)) is { } file) await Select(file);
+    }
+
+    private async Task SetTemplate(string kind, string rel)
+    {
+        var s = await Store.GetAsync();
+        if (kind == "Word") s.Templates.WordTemplate = rel;
+        else s.Templates.PowerPointTemplate = rel;
+        await Store.SaveAsync(s);
+        _templateOk = true;
+        _templateMessage = rel.Length == 0 ? $"New {kind} files use Hearth's own look." : $"New {kind} files start from {rel}.";
+    }
+
+    /// <summary>Checks the file works as a template (a sample is made from it), then sets it.</summary>
+    private async Task UseAsTemplate(string kind, string full)
+    {
+        var notes = new List<string>();
+        var bytes = await File.ReadAllBytesAsync(full);
+        if (await Task.Run(() => OfficeFiles.TemplateProblem(full, bytes, notes)) is { } problem)
+        {
+            _templateOk = false;
+            _templateMessage = problem;
+            return;
+        }
+        await SetTemplate(kind, Workspace.Relative(Computer.WorkspaceDirectory, full));
+    }
+
+    /// <summary>Saves an uploaded template in the workspace's templates folder (never over another file) and uses it.</summary>
+    private async Task AddTemplate(InputFileChangeEventArgs e)
+    {
+        _templateMessage = null;
+        var name = string.Concat(System.IO.Path.GetFileName(e.File.Name).Split(System.IO.Path.GetInvalidFileNameChars())).Trim();
+        var ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
+        if (TemplateKind(ext) is not { } kind)
+        {
+            _templateOk = false;
+            _templateMessage = "Choose a Word template (.dotx or .docx) or a PowerPoint template (.potx or .pptx).";
+            return;
+        }
+        byte[] bytes;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 30L * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            bytes = ms.ToArray();
+        }
+        catch (IOException)
+        {
+            _templateOk = false;
+            _templateMessage = "That file is larger than 30 MB.";
+            return;
+        }
+        if (await Task.Run(() => OfficeFiles.TemplateProblem(name, bytes, [])) is { } problem)
+        {
+            _templateOk = false;
+            _templateMessage = problem;
+            return;
+        }
+        var dir = Workspace.Resolve(Computer.WorkspaceDirectory, OfficeFiles.TemplatesFolder);
+        Directory.CreateDirectory(dir);
+        var stem = System.IO.Path.GetFileNameWithoutExtension(name);
+        if (stem.Length == 0) stem = "template";
+        string? target = null;
+        for (var i = 1; i <= 200 && target is null; i++)
+        {
+            var candidate = System.IO.Path.Combine(dir, i == 1 ? stem + ext : $"{stem} ({i}){ext}");
+            if (!File.Exists(candidate)) { await File.WriteAllBytesAsync(candidate, bytes); target = candidate; }
+            else if ((await File.ReadAllBytesAsync(candidate)).AsSpan().SequenceEqual(bytes)) target = candidate;
+        }
+        if (target is null)
+        {
+            _templateOk = false;
+            _templateMessage = "There are too many templates with that name.";
+            return;
+        }
+        await SetTemplate(kind, Workspace.Relative(Computer.WorkspaceDirectory, target));
+        await LoadAsync();
+    }
 
     private static string CsvToMarkdown(string csv)
     {

@@ -29,7 +29,7 @@ public static partial class TextExtractor
         {
             ".pdf" => FromPdf(data),
             ".html" or ".htm" => FromHtml(Encoding.UTF8.GetString(data)).text,
-            ".docx" or ".xlsx" or ".pptx" => OfficePreview.ToMarkdown(ext, data) ?? "(This file couldn't be read: it may be damaged or password-protected.)",
+            ".docx" or ".dotx" or ".xlsx" or ".pptx" or ".potx" => OfficePreview.ToMarkdown(ext, data) ?? "(This file couldn't be read: it may be damaged or password-protected.)",
             _ => Encoding.UTF8.GetString(data),
         };
     }

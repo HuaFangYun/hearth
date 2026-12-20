@@ -79,7 +79,9 @@ public sealed record PendingApproval(
     string? AlwaysAllowFor = null,
     Func<Task>? AlwaysAllow = null,
     /// <summary>Stops asking for this tool until the current reply ends; null when it isn't offered.</summary>
-    Action? AllowForRequest = null);
+    Action? AllowForRequest = null,
+    /// <summary>What it would change in a file (the same object the chat shows), or null.</summary>
+    FileChanges? Changes = null);
 
 /// <summary>
 /// Every tool call waiting for approval, so the dashboard, the chat and Telegram/Discord can all answer it.
@@ -97,7 +99,7 @@ public sealed class ApprovalCenter
     public PendingApproval Register(Conversation conv, Bot? bot, ToolCall call, TaskCompletionSource<bool> decision)
     {
         var p = new PendingApproval(call.Id, DateTimeOffset.Now, conv.Id, conv.Title, bot?.Id, call.Name, call.ArgumentsJson, decision, call.ApprovalReason,
-            call.AlwaysAllow is null ? null : call.AlwaysAllowFor, call.AlwaysAllow, call.AllowForRequest);
+            call.AlwaysAllow is null ? null : call.AlwaysAllowFor, call.AlwaysAllow, call.AllowForRequest, call.Changes);
         _pending[p.Id] = p;
         decision.Task.ContinueWith(t =>
         {
@@ -111,6 +113,17 @@ public sealed class ApprovalCenter
     /// <summary>Answers a pending approval. Returns false if it was already answered or canceled.</summary>
     public bool Decide(string id, bool allow) =>
         _pending.TryGetValue(id, out var p) && p.Decision.TrySetResult(allow);
+
+    /// <summary>
+    /// Allows only some of a file's changes: the ones in <paramref name="leftOut"/> aren't made. False if already answered
+    /// or there are no changes to choose from.
+    /// </summary>
+    public bool AllowSome(string id, IReadOnlyCollection<int> leftOut)
+    {
+        if (!_pending.TryGetValue(id, out var p) || p.Decision.Task.IsCompleted || p.Changes is not { Selectable: true } changes) return false;
+        changes.LeftOut = leftOut.Count == 0 ? null : leftOut.Distinct().Order().ToList();
+        return p.Decision.TrySetResult(true);
+    }
 
     /// <summary>Allows it and stops asking for this tool and bot (where offered). False if already answered.</summary>
     public async Task<bool> AllowAlwaysAsync(string id)

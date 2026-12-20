@@ -71,6 +71,8 @@ Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push
 - Image attachments for vision models (llava, gemma3, qwen2.5vl, llama3.2-vision…), downscaled on device
 - Chat history saved as JSON on the device, search, pin, rename, folders (drag and drop), auto-titles, copy chat as
   Markdown
+- **Program workspaces**: a chat folder can have its own instructions, default bot, files folder, document templates and
+  document marking, used by every chat in it
 - Document search by meaning and by keyword together; each bot can be limited to the documents you pick
 - Download Ollama models from inside Hearth (Settings, or the start page when there are none)
 - Multiple server profiles (switch between your PC's Ollama, a GPU box's vLLM, etc.)
@@ -280,6 +282,10 @@ routines and tasks with no one to ask skip those actions and say so (a routine s
 instead). Inbox emails and event-triggered routines start
 out guarded.
 
+**Review changes to files** (off by default): before a bot in a chat changes a file that's already in the workspace,
+the approval card shows each change (lines removed and added). Text-file changes can be kept or left out one by one;
+Office and PDF changes are shown as before-and-after text and allowed as a whole.
+
 **Secrets at rest**: model-server API keys and MCP environment values/headers in `settings.json`, chat tokens and
 Google credentials are encrypted with a local key (`vault.key`, owner-only).
 
@@ -318,6 +324,10 @@ workbook) and change existing files while keeping their look: replace text, add 
 delete slides. Each file shows under the reply with **Preview** and **Download**, chat apps get it as an attachment, and
 **Undo** puts the earlier file back. Attach a Word, Excel, PowerPoint or PDF file and the bot can edit it. If a marking
 banner such as CUI is set, it goes at the top and bottom of every page.
+
+**Company templates** (Library → Files): Word and PowerPoint files start from your own `.dotx`/`.potx` (or `.docx`/`.pptx`)
+template, with its letterhead, styles, headers, footers, logo and slide layouts. Word templates can mark where content
+goes with `{{content}}` and fill in `{{title}}`, `{{date}}` and `{{marking}}`. Each program workspace can pick its own.
 
 ## Backup and moving machines
 **Settings → Backup and restore**: **Download backup** (a zip of chats, bots, memory, settings and keys; downloaded

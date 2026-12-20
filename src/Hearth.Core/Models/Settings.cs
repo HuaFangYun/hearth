@@ -88,6 +88,8 @@ public sealed class AppSettings
     public bool GetStartedHidden { get; set; }
     /// <summary>A marking banner across the top of the app and on exports (for example CUI).</summary>
     public MarkingSettings Marking { get; set; } = new();
+    /// <summary>The company templates bots' Word and PowerPoint files start from (Library → Files → Templates).</summary>
+    public TemplateSettings Templates { get; set; } = new();
     /// <summary>Text size, line spacing, font and link underlines, for easier reading (Settings → Appearance).</summary>
     public ReadingSettings Reading { get; set; } = new();
     /// <summary>Bots act on clear next steps without asking, schedule their own follow-ups and hand big jobs to tasks.</summary>
@@ -163,6 +165,15 @@ public sealed class MarkingSettings
     }
 }
 
+/// <summary>Default templates for the Word and PowerPoint files bots make (a program workspace can choose its own).</summary>
+public sealed class TemplateSettings
+{
+    /// <summary>Workspace path of a .dotx or .docx file; empty: Hearth's own look.</summary>
+    public string WordTemplate { get; set; } = "";
+    /// <summary>Workspace path of a .potx or .pptx file; empty: Hearth's own look.</summary>
+    public string PowerPointTemplate { get; set; } = "";
+}
+
 /// <summary>Settings → Appearance → Text and reading. Applies on every device, like the theme.</summary>
 public sealed class ReadingSettings
 {
@@ -213,6 +224,11 @@ public sealed class ToolSettings
 {
     /// <summary>After reading web pages, email and the like, ask before actions that change things.</summary>
     public bool GuardUntrustedContent { get; set; } = true;
+    /// <summary>
+    /// Before a bot changes a file that already exists (write_file, edit_document, make_document over a file), show the
+    /// changes and ask, even when files may change without asking. Chats only: routines and tasks aren't held up.
+    /// </summary>
+    public bool ReviewFileChanges { get; set; }
     /// <summary>Default state of the Tools toggle in the composer.</summary>
     public bool EnabledByDefault { get; set; } = true;
     public List<string> DisabledTools { get; set; } = [];

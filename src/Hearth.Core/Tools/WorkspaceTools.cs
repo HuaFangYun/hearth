@@ -68,7 +68,7 @@ public sealed class ReadFileTool(IBotComputer computer) : ITool
     }
 }
 
-public sealed class WriteFileTool(IBotComputer computer) : ITool
+public sealed class WriteFileTool(IBotComputer computer) : ITool, IChangePreview
 {
     public string Name => "write_file";
     public string DisplayName => "Write file";
@@ -98,6 +98,35 @@ public sealed class WriteFileTool(IBotComputer computer) : ITool
             }));
         }
         return new ToolResult($"Saved {Workspace.Relative(computer.WorkspaceDirectory, path)} ({content.Length:N0} chars).");
+    }
+
+    /// <summary>Text files only (up to 2 MB): each change can be kept or left out when the file is overwritten.</summary>
+    public async Task<Models.FileChanges?> PreviewAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
+    {
+        var path = Workspace.Resolve(computer.WorkspaceDirectory, args.Str("path"));
+        var rel = Workspace.Relative(computer.WorkspaceDirectory, path);
+        var content = args.Str("content") ?? "";
+        if (!File.Exists(path)) return LineDiff.Describe(rel, "", content, selectable: false, newFile: true);
+        if (new FileInfo(path).Length > 2_000_000) return null;
+        var bytes = await File.ReadAllBytesAsync(path, ct);
+        if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).Contains((byte)0)) return null;
+        var before = await File.ReadAllTextAsync(path, ct);
+        var append = args.Bool("append");
+        var changes = LineDiff.Describe(rel, before, append ? before + content : content, selectable: !append);
+        changes.BaseHash = UndoLog.Hash(bytes);
+        return changes;
+    }
+
+    public async Task<JsonObject?> NarrowAsync(JsonObject args, Models.FileChanges changes, IReadOnlySet<int> leftOut, ToolContext ctx, CancellationToken ct)
+    {
+        if (args.Bool("append")) return null;
+        var path = Workspace.Resolve(computer.WorkspaceDirectory, args.Str("path"));
+        if (!File.Exists(path) || UndoLog.Hash(await File.ReadAllBytesAsync(path, ct)) != changes.BaseHash)
+            throw new InvalidOperationException("The file changed after the user reviewed these changes, so it wasn't saved. Read it again and redo the change.");
+        var before = await File.ReadAllTextAsync(path, ct);
+        var narrowed = (JsonObject)args.DeepClone();
+        narrowed["content"] = LineDiff.Apply(before, args.Str("content") ?? "", leftOut);
+        return narrowed;
     }
 }
 

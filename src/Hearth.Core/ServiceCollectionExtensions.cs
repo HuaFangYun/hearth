@@ -106,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ChatRuns>();
         services.AddSingleton<FollowUpStore>();
         services.AddSingleton<FollowUpRunner>();
+        services.AddSingleton<WorkspaceStore>();
         services.AddSingleton<IToolProvider, ProactiveToolProvider>();
         services.AddSingleton<Services.Phone.PhoneStore>();
         services.AddSingleton<Services.Phone.PhoneService>();

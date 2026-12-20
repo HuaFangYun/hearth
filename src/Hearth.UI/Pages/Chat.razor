@@ -64,6 +64,10 @@
         }
     </div>
     <span class="spacer"></span>
+    @if (_conv is null && !IsCodeRoute && NewChatFolder is { } newFolder)
+    {
+        <a class="chip" href="@($"workspaces/{Uri.EscapeDataString(newFolder)}")" title="This chat goes in the folder and uses its workspace settings"><Icon Name="folder" Size="15" /><span class="only-desktop">@newFolder</span></a>
+    }
     @if (_conv is null && !IsCodeRoute)
     {
         <button type="button" class="chip temp-toggle @(_temporary ? "on" : "")" aria-pressed="@(_temporary ? "true" : "false")" title="@TemporaryHelp" @onclick="() => _temporary = !_temporary">
@@ -413,6 +417,10 @@
     [SupplyParameterFromQuery(Name = "draft")] public string? Draft { get; set; }
     /// <summary>Starts a new chat as a temporary one (?temporary=1).</summary>
     [SupplyParameterFromQuery(Name = "temporary")] public bool? StartTemporary { get; set; }
+    /// <summary>Starts a new chat in a chat folder, with its program workspace's settings (?folder=Program%20X).</summary>
+    [SupplyParameterFromQuery(Name = "folder")] public string? StartFolder { get; set; }
+    /// <summary>The folder a new chat goes in (not for temporary chats, which aren't kept).</summary>
+    private string? NewChatFolder => Id is null && !_temporary && !string.IsNullOrWhiteSpace(StartFolder) ? StartFolder.Trim() : null;
     private string? _draftApplied;
 
     private Conversation? _conv;
@@ -635,7 +643,7 @@
         }
         if (_conv is null)
         {
-            _conv = new Conversation { PersonaId = State.PersonaId, Model = State.SelectedModel, Temporary = _temporary, HasScreenContent = input.FromScreen };
+            _conv = new Conversation { PersonaId = State.PersonaId, Model = State.SelectedModel, Temporary = _temporary, HasScreenContent = input.FromScreen, Folder = NewChatFolder };
             _temporary = false;
             await Store.SaveAsync(_conv);
             Nav.NavigateTo($"c/{_conv.Id}");

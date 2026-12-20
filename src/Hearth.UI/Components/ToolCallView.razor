@@ -17,7 +17,15 @@
         }
     </summary>
     <div class="tool-body">
-        @if (Diff is { } diff)
+        @if (Call.Changes is { } changes)
+        {
+            <ChangeReview Changes="changes" Pending="@(Call.Status == ToolCallStatus.AwaitingApproval)" LeftOut="_leftOut" LeftOutChanged="StateHasChanged" />
+            <details class="tool-input">
+                <summary class="tool-label">Input</summary>
+                <pre>@PrettyArgs</pre>
+            </details>
+        }
+        else if (Diff is { } diff)
         {
             <div class="tool-label">@diff.path</div>
             <pre class="diff">@foreach (var (kind, line) in diff.lines)
@@ -66,7 +74,7 @@
             {
                 <MudButton Variant="Variant.Text" Color="Color.Primary" title="@($"Don't ask again for {Label} until this reply is finished")" OnClick="AllowForRequest">Allow for this request</MudButton>
             }
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Decide(true)">Allow</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => Decide(true)">@ChangeReview.AllowLabel(Call.Changes, _leftOut)</MudButton>
         </div>
     }
 </details>
@@ -226,7 +234,14 @@
         _ => "failed",
     };
 
-    private void Decide(bool allow) => Call.Approval?.TrySetResult(allow);
+    /// <summary>File changes the user cleared on the card (text files only).</summary>
+    private readonly HashSet<int> _leftOut = [];
+
+    private void Decide(bool allow)
+    {
+        if (allow && Call.Changes is { Selectable: true } changes) changes.LeftOut = _leftOut.Count == 0 ? null : _leftOut.Order().ToList();
+        Call.Approval?.TrySetResult(allow);
+    }
 
     private UndoEntry? _undo;
     private string? _undoLoadedFor;

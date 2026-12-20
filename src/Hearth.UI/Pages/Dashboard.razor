@@ -41,7 +41,14 @@
                             {
                             <span>@if (bot is not null) { <b>@bot.Name</b> } else { <b>Hearth</b> } wants to run <b>@ToolCallView.LabelFor(pending.ToolName)</b></span>
                             <span class="muted small"> · @Ago(pending.Since) · @if (flow is not null) { <a href="@($"workflows/{flow.WorkflowId}?run={flow.Id}")">@($"Workflow \"{flow.WorkflowName}\"")</a> } else { <a href="c/@pending.ConversationId">@pending.ConversationTitle</a> }</span>
-                            <code class="args">@Clip(pending.ArgumentsJson, 220)</code>
+                            @if (pending.Changes is { } changes)
+                            {
+                                <ChangeReview Changes="changes" Pending="true" LeftOut="LeftOutFor(pending.Id)" LeftOutChanged="StateHasChanged" />
+                            }
+                            else
+                            {
+                                <code class="args">@Clip(pending.ArgumentsJson, 220)</code>
+                            }
                             }
                             @if (pending.Reason is not null) { <span class="reason"><Icon Name="circle-alert" Size="14" /> @pending.Reason</span> }
                         </span>
@@ -55,7 +62,7 @@
                             {
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Don't ask again for this tool until this reply is finished" OnClick="() => Approvals.AllowForRequest(pending.Id)">For this request</MudButton>
                             }
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(pending.Id, true)">Allow</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Allow(pending)">@ChangeReview.AllowLabel(pending.Changes, LeftOutFor(pending.Id))</MudButton>
                         </span>
                     </div>
                 }
@@ -212,6 +219,17 @@
     }
 
     private void OnApprovals(PendingApproval _) => InvokeAsync(StateHasChanged);
+
+    /// <summary>File changes cleared on each approval (text files only), by approval id.</summary>
+    private readonly Dictionary<string, HashSet<int>> _leftOut = [];
+    private HashSet<int> LeftOutFor(string id) => _leftOut.TryGetValue(id, out var set) ? set : _leftOut[id] = [];
+
+    private void Allow(PendingApproval pending)
+    {
+        if (pending.Changes is { Selectable: true } && LeftOutFor(pending.Id) is { Count: > 0 } leftOut) Approvals.AllowSome(pending.Id, leftOut);
+        else Approvals.Decide(pending.Id, true);
+        _leftOut.Remove(pending.Id);
+    }
     private void OnResolved(PendingApproval _, bool __) => InvokeAsync(StateHasChanged);
     private void OnActivity(Activity a) => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
 

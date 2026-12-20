@@ -739,6 +739,7 @@ public sealed class ChannelHub : IDisposable
             var asking = await _conversations.GetAsync(p.ConversationId);
             var keepHere = Mail.OutlookPrivacy.KeepsLocal(await _settings.GetAsync(), asking);
             var args = keepHere ? $"🔒 The details use {PrivateSource(asking!)}, so they stay in Hearth. Open Hearth to read them."
+                : p.Changes is { } changes ? LineDiff.Brief(changes, 24)
                 : p.ArgumentsJson.Length > 600 ? p.ArgumentsJson[..600] + "…" : p.ArgumentsJson;
             var text = p.ToolName == Workflows.WorkflowRunner.ApprovalTool && Workflows.WorkflowRunner.ReadApproval(p.ArgumentsJson) is { } ask
                 ? $"✋ Workflow \"{ask.Workflow}\" asks you (step \"{ask.Step}\"):\n" +

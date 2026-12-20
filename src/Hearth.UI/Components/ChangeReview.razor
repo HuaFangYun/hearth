@@ -1,0 +1,86 @@
+@* What a tool call would change in a file: each change with a little of the text around it. While it waits for
+   approval, text-file changes can be kept or left out one by one. *@
+
+<div class="change-review" role="group" aria-label="@($"Changes to {Changes.Path}")">
+    <div class="change-head">
+        <span class="grow"><b>@Changes.Path</b> <span class="muted">· @Changes.Summary</span></span>
+        @if (Choosing && Changes.Hunks.Count > 1)
+        {
+            <button type="button" class="btn ghost small" @onclick="KeepAll">Keep all</button>
+            <button type="button" class="btn ghost small" @onclick="LeaveAll">Leave all out</button>
+        }
+    </div>
+    @if (Choosing)
+    {
+        <div class="muted small">Clear a change to leave it out. The rest are saved when you allow it.</div>
+    }
+    @foreach (var h in Changes.Hunks)
+    {
+        var hunk = h;
+        var left = Choosing ? LeftOut.Contains(hunk.Id) : Changes.LeftOut?.Contains(hunk.Id) == true;
+        <div class="hunk @(left ? "left-out" : "")">
+            <div class="hunk-head">
+                @if (Choosing)
+                {
+                    <label><input type="checkbox" checked="@(!left)" @onchange="e => Toggle(hunk.Id, e.Value is true)" /> Keep change @hunk.Id</label>
+                }
+                else
+                {
+                    <span>Change @hunk.Id</span>
+                }
+                <span class="muted small">at line @hunk.Line@(left ? " · left out" : "")</span>
+            </div>
+            <pre class="diff">@foreach (var l in hunk.Before)
+{<span class="ctx">  @l
+</span>}@foreach (var l in hunk.Removed)
+{<del class="del"><span class="visually-hidden">Removed: </span>− @l
+</del>}@foreach (var l in hunk.Added)
+{<ins class="add"><span class="visually-hidden">Added: </span>+ @l
+</ins>}@if (hunk.MoreLines > 0)
+{<span class="ctx">… @hunk.MoreLines more changed line@(hunk.MoreLines == 1 ? "" : "s") not shown
+</span>}@foreach (var l in hunk.After)
+{<span class="ctx">  @l
+</span>}</pre>
+        </div>
+    }
+    @if (Changes.Hidden > 0)
+    {
+        <div class="muted small">@Changes.Hidden more change@(Changes.Hidden == 1 ? " isn't" : "s aren't") shown@(Choosing ? "; allowing makes them too" : "").</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FileChanges Changes { get; set; } = default!;
+    /// <summary>It's waiting for approval: changes can be left out (text files only).</summary>
+    [Parameter] public bool Pending { get; set; }
+    /// <summary>The changes the user cleared (by id); the parent reads it when they allow.</summary>
+    [Parameter] public HashSet<int> LeftOut { get; set; } = [];
+    [Parameter] public EventCallback LeftOutChanged { get; set; }
+
+    private bool Choosing => Pending && Changes.Selectable && Changes.Hunks.Count > 0;
+
+    private Task Toggle(int id, bool keep)
+    {
+        if (keep) LeftOut.Remove(id);
+        else LeftOut.Add(id);
+        return LeftOutChanged.InvokeAsync();
+    }
+
+    private Task KeepAll()
+    {
+        LeftOut.Clear();
+        return LeftOutChanged.InvokeAsync();
+    }
+
+    private Task LeaveAll()
+    {
+        foreach (var h in Changes.Hunks) LeftOut.Add(h.Id);
+        return LeftOutChanged.InvokeAsync();
+    }
+
+    /// <summary>The Allow button's words: "Allow", "Allow 3 of 5 changes" or "Leave all out".</summary>
+    public static string AllowLabel(FileChanges? changes, IReadOnlyCollection<int> leftOut) =>
+        changes is not { Selectable: true } || leftOut.Count == 0 ? "Allow"
+        : leftOut.Count >= changes.Count ? "Save nothing"
+        : $"Allow {changes.Count - leftOut.Count} of {changes.Count} changes";
+}

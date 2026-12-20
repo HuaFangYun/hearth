@@ -208,6 +208,25 @@ first, with the reason shown**, even where it normally wouldn't.
 - Routines and tasks with no one to ask skip those actions.
 - Inbox emails and event-triggered routines start out guarded.
 
+## Review changes to files
+
+**Off by default.** Turn on **Review changes to files** (Settings → Permissions) and, before a bot in a chat changes a
+file that's already in the workspace, Hearth shows what will change and waits for you, even where files may change
+without asking. It covers text files (`write_file`) and Word, Excel, PowerPoint and PDF files (`edit_document`, and
+`make_document` over an existing file).
+
+- The approval card shows each change: the lines removed, the lines added and a little of the text around them. Screen
+  readers hear "Removed" and "Added" before each line.
+- **Text files:** clear a change to leave it out; **Allow 3 of 5 changes** saves only the ones kept. If the file changed
+  after you looked, nothing is saved and the bot is told to read it again.
+- **Word, Excel, PowerPoint and PDF files:** the change is shown as the file's text before and after, and you allow or
+  deny it as a whole.
+- The same review shows on the **Inbox**. Chat apps (Telegram, Discord, Slack) get a short summary; picking single
+  changes is done in Hearth.
+- Routines and tasks aren't held up by it. When a card shows only because of this setting, **Always allow** and
+  **Allow for this request** aren't offered.
+- Even with this off, any approval card for these tools shows the changes.
+
 ## Marking banner
 
 **Settings → Appearance → Marking banner** shows a marking, for example *CUI*, in a colored bar across the top of every
