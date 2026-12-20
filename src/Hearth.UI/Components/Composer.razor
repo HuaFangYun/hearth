@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject IVoiceInput Voice
 @inject DocumentStore Documents
+@inject IBotComputer Computer
 @inject ContextReferences References
 @inject PromptStore Prompts
 
@@ -102,9 +103,9 @@
             <button type="button" class="suggest-key" title="Use this suggestion (Tab)" aria-label="Use the suggested message: @ShownSuggestion" @onclick="UseSuggestion">Tab</button>
         }
         <div class="composer-bar">
-            <label class="chip add-files" title="Add images, documents or audio (PDF, text, code…)">
+            <label class="chip add-files" title="Add images, documents or audio (PDF, Word, Excel, PowerPoint, text, code…)">
                 <Icon Name="plus" Size="18" />
-                <InputFile OnChange="OnFiles" aria-label="Add files" accept="image/*,audio/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.pdf,.txt,.md,.csv,.json,.html,.htm,.xml,.yaml,.yml,.cs,.js,.ts,.py,.java,.go,.rs,.cpp,.c,.h,.sql,.log" multiple class="hidden-file" />
+                <InputFile OnChange="OnFiles" aria-label="Add files" accept="image/*,audio/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.json,.html,.htm,.xml,.yaml,.yml,.cs,.js,.ts,.py,.java,.go,.rs,.cpp,.c,.h,.sql,.log" multiple class="hidden-file" />
             </label>
             <div class="options-wrap">
                 <button class="chip options-btn @(_optionsOpen ? "on" : "")" title="Options" aria-haspopup="menu" aria-expanded="@((_optionsOpen) ? "true" : "false")" @onclick="() => _optionsOpen = !_optionsOpen">
@@ -627,6 +628,13 @@
                     try { if (await Ocr.ScannedPdfTextAsync(bytes, text) is { Length: > 0 } scanned) text = scanned; }
                     catch { /* keep what the text layer had */ }
                 }
+                // Word, Excel, PowerPoint and PDF files: a copy in the workspace, so a bot can change it (not in temporary chats).
+                string? saved = null;
+                if (!Temporary && State.Settings.Computer.Enabled && Hearth.Core.Tools.OfficeFiles.Handles(file.Name))
+                {
+                    try { saved = await Hearth.Core.Tools.OfficeFiles.SaveAttachmentAsync(Computer.WorkspaceDirectory, file.Name, bytes); }
+                    catch { /* the text still goes with the message */ }
+                }
                 var limit = State.Settings.Documents.InlineLimit;
                 if (text.Length <= limit || Temporary)
                 {
@@ -635,13 +643,13 @@
                         text = text[..limit];
                         _error = $"Only the start of {file.Name} was added: temporary chats don't add files to your Documents.";
                     }
-                    _docs.Add(new AttachedDoc(file.Name, text, Indexed: false));
+                    _docs.Add(new AttachedDoc(file.Name, text, Indexed: false, SavedAs: saved));
                 }
                 else
                 {
                     var progress = new Progress<string>(m => { _status = $"{file.Name}: {m}"; InvokeAsync(StateHasChanged); });
                     await Documents.AddAsync(file.Name, text, progress);
-                    _docs.Add(new AttachedDoc(file.Name, null, Indexed: true));
+                    _docs.Add(new AttachedDoc(file.Name, null, Indexed: true, SavedAs: saved));
                 }
             }
             catch (Exception ex)

@@ -1938,3 +1938,8 @@ kbd { font: 600 .75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; back
 .hide-surface img { display: block; max-width: 100%; max-height: 68vh; border-radius: 8px; pointer-events: none; }
 .hide-box { position: absolute; background: #000; outline: 2px solid var(--accent); outline-offset: -1px; pointer-events: none; }
 .hide-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; padding: .6rem 1.1rem .9rem; border-top: 1px solid var(--line); }
+/* Word, Excel, PowerPoint and PDF files a bot made in a reply. */
+.made-docs { display: flex; flex-direction: column; gap: .4rem; margin-bottom: .7rem; max-width: 34rem; }
+.made-doc { display: flex; align-items: center; gap: .55rem; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: .45rem .5rem .45rem .7rem; }
+.made-doc-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.made-doc-name b, .made-doc-name .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

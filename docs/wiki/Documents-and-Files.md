@@ -50,7 +50,43 @@ bot that searches only HR files).
 preview them, **Download**, **Delete**, or **Open chat** to see where a file came from.
 
 Word (`.docx`) files preview with their headings, lists, bold and italic, and tables. Excel (`.xlsx`) files show each
-sheet's first 200 rows. Previews are read-only and leave out pictures, charts and formatting.
+sheet's first 200 rows. PowerPoint (`.pptx`) files show each slide's title, text, tables and speaker notes. PDFs show
+their text. Previews are read-only and leave out pictures, charts and formatting.
 
 The **workspace folder** is a sandbox bots can read and write with the **Files** ability (`list_files`, `read_file`,
-`write_file`). Browser downloads land in `workspace/downloads`. It's inside Hearth's data folder.
+`write_file`, `make_document`, `edit_document`). Browser downloads land in `workspace/downloads`. It's inside Hearth's
+data folder.
+
+## Word, Excel, PowerPoint and PDF files
+
+Bots with the **Files** ability make and change real Office files and PDFs on this computer. Nothing is sent to
+Microsoft or anywhere else, and no Office license is needed. Ask in plain words, for example:
+
+- "Make a two-page Word memo on the site readiness review, with a cost table."
+- "Turn these numbers into an Excel workbook with a total row."
+- "Build a 6-slide PowerPoint deck from this report, with speaker notes."
+- "Make a PDF of `reports/q3-review.docx`."
+- "In the attached deck, change *FY2026* to *FY2027* and delete slide 4."
+
+| Kind | What a bot can make | What a bot can change |
+|---|---|---|
+| Word (`.docx`) | Headings, paragraphs, **bold**/*italic*, links, bullet, numbered and check lists, quotes, code, tables with a repeating header row, pictures, page breaks. Letter size, 1" margins, page numbers. | Replace text (including headers and footers); add content at the end in the file's own styles. |
+| Excel (`.xlsx`) | A sheet per table. Numbers, dollar amounts, percents, dates and TRUE/FALSE become real values; `=SUM(B2:B9)` becomes a formula; codes with leading zeros stay as typed. Bold, frozen header row with filters; *Total* rows are bold. | Write cells from a starting cell; add rows under the last row; add a sheet; replace text. |
+| PowerPoint (`.pptx`) | 16:9 slides: a title slide, a slide per heading, bullets, tables, pictures, speaker notes (lines after *Notes:*). Long text and tables continue on extra slides. | Replace text (slides and notes); add slides in the deck's own layouts; delete a slide. |
+| PDF | The same content as Word, with bookmarks for headings and clickable links. A table wider than 6 columns turns the pages sideways (landscape). | Add pages at the end. To change text, convert it to Word, edit, then make the PDF again. |
+
+Good to know:
+
+- **Where files go.** Files are saved in the workspace and show under the bot's reply with **Preview** (opens Library → Files)
+  and **Download**. In chat apps (Telegram, Discord, Slack, Signal, iMessage) the file comes back as an attachment, up to 20 MB.
+- **Converting.** A bot can make one kind from another: a deck to a Word handout, a PDF's text to Word, a CSV to a
+  workbook, a workbook to a PDF. Pictures aren't carried over from Word or PowerPoint files, and a PDF's layout isn't kept.
+- **Pictures** must be PNG or JPEG files in the workspace (for example a chart a bot made with Python). Pictures from the
+  web aren't fetched.
+- **Attachments.** Attach a `.docx`, `.xlsx`, `.pptx` or `.pdf` file in a chat (or send one in a chat app) and a copy is kept
+  in `workspace/attachments` so the bot can edit it. Temporary chats don't keep copies.
+- **Undo.** **Undo** on the reply puts back the file as it was (or removes a new one), unless it changed again since.
+- **Marking.** If a marking banner such as CUI is set (Settings or `HEARTH_MARKING`), it's printed at the top and bottom of
+  every page, slide and printed sheet. Marking a file doesn't make it safe to share; follow your organization's rules.
+- **Fonts.** Files use Calibri; PDFs use Helvetica, so a few symbols are swapped for plain text (→ becomes ->).
+- **Not included:** charts drawn inside Excel or PowerPoint, tracked changes, comments, and editing existing slide layouts.

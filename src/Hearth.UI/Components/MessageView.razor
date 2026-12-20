@@ -3,6 +3,7 @@
 @inject ISpeechOutput Speech
 @inject ChatService Chat
 @inject LearningLoop Loop
+@inject IBotComputer Computer
 
 <div class="msg @(Message.Role == ChatRole.User ? "user" : "assistant")">
     @if (Message.Role == ChatRole.User)
@@ -136,6 +137,20 @@
                     <a class="source" href="@SafeUrl(s.Url)" target="_blank" rel="noopener" title="@s.Snippet">
                         <span class="num">@(i + 1)</span> @Host(s.Url)
                     </a>
+                }
+            </div>
+        }
+        @if (!Message.IsStreaming && MadeDocuments() is { Count: > 0 } made)
+        {
+            <div class="made-docs">
+                @foreach (var doc in made)
+                {
+                    <div class="made-doc">
+                        <Icon Name="@DocIcon(doc)" Size="18" />
+                        <span class="made-doc-name"><b>@System.IO.Path.GetFileName(doc)</b><span class="muted small">@OfficeFiles.KindName(doc) · @doc</span></span>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Href="@($"files?open={Uri.EscapeDataString(doc)}")">Preview</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => DownloadDocument(doc)"><Icon Name="download" Size="15" /> Download</MudButton>
+                    </div>
                 }
             </div>
         }
@@ -445,6 +460,43 @@
 
     private async Task Copy() => await JS.InvokeVoidAsync("hearth.copy", Message.Content);
     private async Task Download(ImageAttachment img) => await JS.InvokeVoidAsync("hearth.downloadImage", img.DataUrl, img.FileName);
+
+    /// <summary>Workspace paths of the Word, Excel, PowerPoint and PDF files this reply made or changed and that are still there.</summary>
+    private List<string> MadeDocuments()
+    {
+        var paths = new List<string>();
+        foreach (var call in Message.ToolCalls)
+        {
+            if (call.Name is not ("make_document" or "edit_document") || call.Status != ToolCallStatus.Done) continue;
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(call.ArgumentsJson)?["path"]?.ToString() is not { Length: > 0 } rel) continue;
+                var full = Workspace.Resolve(Computer.WorkspaceDirectory, rel);
+                var shown = Workspace.Relative(Computer.WorkspaceDirectory, full).Replace('\\', '/');
+                if (File.Exists(full) && !paths.Contains(shown, StringComparer.OrdinalIgnoreCase)) paths.Add(shown);
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or UnauthorizedAccessException or ArgumentException) { }
+        }
+        return paths;
+    }
+
+    private static string DocIcon(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".xlsx" => "sheet",
+        ".pptx" => "layout-dashboard",
+        _ => "file-text",
+    };
+
+    private async Task DownloadDocument(string rel)
+    {
+        try
+        {
+            var full = Workspace.Resolve(Computer.WorkspaceDirectory, rel);
+            var bytes = await File.ReadAllBytesAsync(full);
+            await JS.InvokeVoidAsync("hearth.downloadImage", $"data:{OfficeFiles.Mime(full)};base64,{Convert.ToBase64String(bytes)}", System.IO.Path.GetFileName(full));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 
     private async Task ToggleSpeak()
     {

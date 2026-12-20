@@ -72,7 +72,7 @@ public sealed class BotAbilities
         "web_search" or "fetch_url" => nameof(WebSearch),
         _ when tool.StartsWith("browser_") => nameof(Browser),
         _ when tool.StartsWith("desktop_") => nameof(ComputerUse),
-        "list_files" or "read_file" or "write_file" => nameof(Files),
+        "list_files" or "read_file" or "write_file" or "make_document" or "edit_document" => nameof(Files),
         "edit_project_file" or "write_project_file" or "undo_project_change" or "list_project_changes" => nameof(Files),
         "run_in_project" or "run_tools_script" => nameof(Code),
         "glob" or "grep" or "read" or "edit" or "write" or "bash" or "todo_write" or "undo_edit" => nameof(Code),

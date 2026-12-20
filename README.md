@@ -305,7 +305,16 @@ step-by-step trace (each model call and tool, with time and tokens).
 
 ## Files
 **Library → Files** collects everything bots made: files in the workspace and images from chats, with filters,
-previews (Word and Excel included) and downloads. In chat, `html`/`svg` code blocks get a **Preview** (sandboxed) and `csv` blocks a **Table**.
+previews (Word, Excel, PowerPoint and PDF included) and downloads. In chat, `html`/`svg` code blocks get a **Preview** (sandboxed) and `csv` blocks a **Table**.
+
+## Word, Excel, PowerPoint and PDF
+With the **Files** ability, bots make real `.docx`, `.xlsx`, `.pptx` and `.pdf` files on this computer (no Microsoft 365
+needed): reports and memos with headings, tables and pictures; workbooks with real numbers, dates and formulas; slide
+decks with speaker notes; and PDFs with bookmarks. They also convert between them (a deck to a Word handout, a CSV to a
+workbook) and change existing files while keeping their look: replace text, add pages or slides, write cells, add sheets,
+delete slides. Each file shows under the reply with **Preview** and **Download**, chat apps get it as an attachment, and
+**Undo** puts the earlier file back. Attach a Word, Excel, PowerPoint or PDF file and the bot can edit it. If a marking
+banner such as CUI is set, it goes at the top and bottom of every page.
 
 ## Backup and moving machines
 **Settings → Backup and restore**: **Download backup** (a zip of chats, bots, memory, settings and keys; downloaded

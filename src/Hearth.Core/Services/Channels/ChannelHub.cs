@@ -265,8 +265,14 @@ public sealed class ChannelHub : IDisposable
                         await _documents.AddAsync(f.Name, extracted);
                         attachmentText.Append($"\n[{f.Name} was added to the document library; use search_documents to read it]\n");
                     }
+                    // Word, Excel, PowerPoint and PDF files: a copy in the workspace, so the bot can change it and send it back.
+                    if (settings.Computer.Enabled && Tools.OfficeFiles.Handles(f.Name))
+                    {
+                        try { attachmentText.Append(Tools.OfficeFiles.AttachmentNote(f.Name, await Tools.OfficeFiles.SaveAttachmentAsync(_computer.WorkspaceDirectory, f.Name, f.Data))).Append('\n'); }
+                        catch (IOException) { /* the text still goes with the message */ }
+                    }
                 }
-                else await a.SendTextAsync(m.ChatId, $"I can't read {f.Name} ({f.MimeType}) yet — send a PDF, text or image.");
+                else await a.SendTextAsync(m.ChatId, $"I can't read {f.Name} ({f.MimeType}) yet — send a PDF, Word, Excel or PowerPoint file, text or an image.");
             }
             catch (Exception ex) { await a.SendTextAsync(m.ChatId, $"⚠ Couldn't use {f.Name}: {ex.Message}"); }
         }

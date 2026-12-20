@@ -65,7 +65,7 @@ public static class PermissionCatalog
             "desktop_screenshot" => ("desktop", false),
             _ when n.StartsWith("desktop_") => ("desktop", true),
             "list_files" or "read_file" => ("files", false),
-            "write_file" => ("files", true),
+            "write_file" or "make_document" or "edit_document" => ("files", true),
             "run_python" or "run_command" => ("code", true),
             "sheets_find" or "sheets_info" or "sheets_read" => ("sheets", false),
             _ when n.StartsWith("sheets_") => ("sheets", true),
@@ -142,7 +142,7 @@ public static class ContentTrust
         if (tool is Tools.IContextualApproval c && !c.RequiresApprovalFor(ctx) && (tool.Name.StartsWith("desktop_") || tool.Name is "run_python" or "run_command")) return false;
         // Files in Hearth's own workspace: nothing runs, nothing leaves, and the user can see and undo them. Asking
         // about these after every web search was most of the approval prompts people saw.
-        if (tool.Name == "write_file") return false;
+        if (tool.Name is "write_file" or "make_document" or "edit_document") return false;
         var (area, write) = PermissionCatalog.Classify(tool);
         return write && area is not null && area is not ("images" or "teamwork");
     }

@@ -43,6 +43,8 @@ public sealed class BuiltInToolProvider(
             (new ListFilesTool(computer), s.Computer.Enabled ? null : "Computer is off"),
             (new ReadFileTool(computer), s.Computer.Enabled ? null : "Computer is off"),
             (new WriteFileTool(computer), s.Computer.Enabled ? null : "Computer is off"),
+            (new MakeDocumentTool(computer), s.Computer.Enabled ? null : "Computer is off"),
+            (new EditDocumentTool(computer), s.Computer.Enabled ? null : "Computer is off"),
             (new RunCommandTool(computer, sandbox),
                 platform.ComputerProblem ?? (!s.Computer.AllowCommands ? "Turned off" : null)),
             (new RunRemoteTool(s.RemoteHosts),

@@ -3,7 +3,8 @@ using Hearth.Core.Models;
 namespace Hearth.UI.State;
 
 /// <param name="FromScreen">The text read from a picture of the screen.</param>
-public sealed record AttachedDoc(string Name, string? Text, bool Indexed, bool FromScreen = false);
+/// <param name="SavedAs">Where a copy of the file is in the workspace (Word, Excel, PowerPoint and PDF files), for bots to edit.</param>
+public sealed record AttachedDoc(string Name, string? Text, bool Indexed, bool FromScreen = false, string? SavedAs = null);
 
 /// <summary>A part of a picture to cover before it's sent, as fractions (0–1) of the picture's width and height.</summary>
 public sealed record HideBox(double X, double Y, double W, double H);
