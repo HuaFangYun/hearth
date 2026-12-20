@@ -80,6 +80,9 @@ var password = Setting(app.Configuration, "Password");
 var accounts = app.Services.GetRequiredService<AccountStore>();
 var passwordsOn = microsoft?.PasswordSignIn ?? true;
 var cookieValue = string.IsNullOrEmpty(password) ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hearth-session:" + password)));
+// On the computer running Hearth, sign-in is skipped and the owner's Hearth opens; phones and other computers still sign
+// in. Hearth:SignInOnThisComputer = true asks there too (for a computer several people use). See LocalRequest.
+var skipOnThisComputer = !(bool.TryParse(Setting(app.Configuration, "SignInOnThisComputer"), out var askHere) && askHere);
 if (microsoft is not null || sso is not null)
     app.UseAuthentication(); // answers Microsoft's redirect back to /signin-oidc and single sign-on's under /login/sso
 if (microsoft is not null)
@@ -118,16 +121,20 @@ app.Use(async (ctx, next) =>
     else if (!signedIn && passwordsOn && password is { Length: > 0 })
         signedIn = ctx.Request.Cookies.TryGetValue("hearth_auth", out var c)
                    && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c), Encoding.UTF8.GetBytes(cookieValue));
+    // The computer running Hearth: no sign-in needed (as the owner, when there are separate accounts).
+    var here = !signedIn && skipOnThisComputer && Hearth.Web.LocalRequest.IsThisComputer(ctx);
+    if (here && accounts.Enabled && accounts.Owner is { } owner) ctx.User = Hearth.Web.CurrentAccount.Principal(owner);
     // With single sign-on, nobody gets in before the owner has signed in (the sign-in pages stay open).
     var noSignIn = !accounts.Enabled && password is not { Length: > 0 } && microsoft is null && sso is null;
-    if (open || signedIn || noSignIn) { await next(); return; }
+    if (open || signedIn || here || noSignIn) { await next(); return; }
     if (HttpMethods.IsGet(ctx.Request.Method) && !path.StartsWith("/_")) ctx.Response.Redirect("/login");
     else ctx.Response.StatusCode = 401;
 });
 app.MapGet("/login", (HttpRequest req) => accounts.Enabled || password is { Length: > 0 } || microsoft is not null || sso is not null
     ? Results.Content(LoginPage(new(req.Query.ContainsKey("wrong"), accounts.Enabled, req.Query.ContainsKey("wait"),
         Passwords: passwordsOn && (accounts.Enabled || password is { Length: > 0 }), Microsoft: microsoft is not null,
-        Denied: req.Query.ContainsKey("denied"), MicrosoftFailed: req.Query.ContainsKey("msfail"), SsoButton: sso?.LoginButton())), "text/html")
+        Denied: req.Query.ContainsKey("denied"), MicrosoftFailed: req.Query.ContainsKey("msfail"), SsoButton: sso?.LoginButton(),
+        ThisComputer: skipOnThisComputer && Hearth.Web.LocalRequest.IsThisComputer(req.HttpContext))), "text/html")
     : Results.Redirect("/"));
 app.MapGet("/login/microsoft", (HttpContext ctx) => microsoft is null
     ? Results.Redirect("/login")
@@ -350,9 +357,11 @@ static string LoginPage(LoginState s) => $$"""
       .ms:focus-visible,.sso:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
       .or{display:flex;align-items:center;gap:.6rem;color:#8a8a8a;font-size:.85rem}.or::before,.or::after{content:"";flex:1;border-top:1px solid #2a2a2a}
       .err{color:#ff6b6b;font-size:.9rem}
+      .here{margin:0;color:#c8c8c8;font-size:.9rem;line-height:1.4}.here a{color:#8ab4ff}
       .sso{display:block;text-align:center;padding:.65rem;border-radius:10px;background:#2563eb;color:#fff;font-family:inherit;font-weight:600;font-size:1rem;text-decoration:none}
     </style></head><body>
     <form method="post" action="/login"><h1>◎ Hearth</h1>
+      {{(s.ThisComputer ? "<p class=\"here\">You're on the computer running Hearth, so you don't need to sign in here. <a href=\"/\">Open Hearth</a></p>" : "")}}
       {{(s.Wrong ? $"<div class=\"err\" role=\"alert\">Wrong {(s.WithName ? "name or password" : "password")}.</div>" : "")}}
       {{(s.Wait ? "<div class=\"err\" role=\"alert\">Too many wrong tries. Wait a few minutes and try again.</div>" : "")}}
       {{(s.Denied ? "<div class=\"err\" role=\"alert\">That Microsoft account isn't allowed to use this Hearth. Ask whoever runs it to add you.</div>" : "")}}
@@ -366,7 +375,8 @@ static string LoginPage(LoginState s) => $$"""
     """;
 
 /// <summary>What the sign-in page shows.</summary>
-record LoginState(bool Wrong, bool WithName, bool Wait, bool Passwords, bool Microsoft, bool Denied, bool MicrosoftFailed, string? SsoButton = null)
+record LoginState(bool Wrong, bool WithName, bool Wait, bool Passwords, bool Microsoft, bool Denied, bool MicrosoftFailed, string? SsoButton = null,
+    bool ThisComputer = false)
 {
     /// <summary>A Microsoft or single sign-on button is shown.</summary>
     public bool Buttons => Microsoft || SsoButton is not null;

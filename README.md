@@ -235,6 +235,9 @@ uptime monitors.
   `ClientId`, `ClientSecret` and `OwnerUser`. Each person gets their own account, and the owner's first sign-in turns
   accounts on ([setup](docs/wiki/Admin-Security-and-Permissions.md#single-sign-on-with-other-providers)).
 
+On the computer running Hearth, a browser at `http://localhost:…` goes straight in without signing in. Requests through
+a proxy or tunnel (Cloudflare, Tailscale, nginx) still sign in. Set `Hearth:SignInOnThisComputer=true` to ask there too
+([details](docs/wiki/Admin-Security-and-Permissions.md#no-sign-in-on-the-servers-own-computer)).
 `/health` and the token-protected `/hooks/…` webhooks stay open.
 
 ## Other AI agents (Bots → Other agents)
