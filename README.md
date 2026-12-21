@@ -39,8 +39,9 @@ Run it again any time to update after pulling new code or to change how Hearth r
 **Just want the desktop app?** Download it for Windows, macOS or Linux from
 [Releases](https://github.com/finepointcgi/hearth/releases/latest). It needs no .NET install.
 
-Maintainers: to publish a release, add `docs/release-notes/vX.Y.Z.md`, then push the tag `vX.Y.Z`
-(`.github/workflows/release.yml` builds and publishes it).
+Maintainers: to publish a release, set `<VersionPrefix>` in `Directory.Build.props` to `X.Y.Z`, add
+`docs/release-notes/vX.Y.Z.md`, then push the tag `vX.Y.Z` (`.github/workflows/release.yml` checks they match, then
+builds and publishes it).
 
 ## Features
 - **One top bar on every page**: the page's title and buttons, **Search** (Ctrl+K: pages, settings, chats and what

@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- Hearth's version. Copies built from source show it in Settings → About and updates. Raise it before pushing the
+         tag vX.Y.Z for a release: the release workflow stops if the two don't match. -->
+    <VersionPrefix>1.2.0</VersionPrefix>
+  </PropertyGroup>
+</Project>
