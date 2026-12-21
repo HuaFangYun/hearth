@@ -28,10 +28,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Set the version and check the release notes exist
+      - name: Set the version and check it and the release notes
         run: |
           echo "HEARTH_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           test -s "docs/release-notes/$GITHUB_REF_NAME.md"
+          # Copies built from source take their version from Directory.Build.props, so it must match the tag
+          # (without a pre-release part such as -rc1).
+          tag="${GITHUB_REF_NAME#v}"
+          prefix=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)
+          if [ "${tag%%-*}" != "$prefix" ]; then
+            echo "::error file=Directory.Build.props::VersionPrefix is '$prefix' but the tag is $GITHUB_REF_NAME. Set it to ${tag%%-*} before tagging."
+            exit 1
+          fi
       - name: Build (Windows, Linux)
         if: runner.os != 'macOS'
         run: |

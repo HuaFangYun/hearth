@@ -45,7 +45,7 @@ public sealed class UpdateService(SettingsStore settingsStore, IHttpClientFactor
 
     public event Action? Changed;
 
-    /// <summary>This copy's version (from the release it was built for; "1.0.0" when built from source).</summary>
+    /// <summary>This copy's version (from the release tag; from Directory.Build.props when built from source).</summary>
     public static string CurrentVersion { get; } = ReadVersion();
 
     /// <summary>Built by the release workflow (rather than from source), so it can replace itself with a newer release.</summary>

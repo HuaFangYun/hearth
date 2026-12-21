@@ -14,7 +14,8 @@
         <ol class="setup-steps">
             @foreach (var (n, label) in new[] { (1, "Model"), (2, "Bots"), (3, "Phone") })
             {
-                <li class="@(_step == n ? "on" : _step > n ? "done" : "")">@if (_step > n) { <Icon Name="check" Size="14" /> } else { @n } @label</li>
+                @* The number and word are one piece of text: Blazor drops whitespace between separate pieces. *@
+                <li class="@(_step == n ? "on" : _step > n ? "done" : "")" aria-current="@(_step == n ? "step" : null)">@if (_step > n) { <Icon Name="check" Size="14" /><span class="visually-hidden">Done: </span>@label } else { @($"{n} {label}") }</li>
             }
         </ol>
     </div>
