@@ -1,0 +1,473 @@
+@* The dock at the top middle of the screen (Windows desktop app, Settings → Desktop app): a window of its own, showing
+   a thin strip, a small bar, or a panel with the bots, what needs the user, what's running, notifications and a chat.
+   It never shows what a message says until it's opened, and keeps private chats' alerts to "Open Hearth to see more". *@
+@inherits StatefulComponent
+@using Hearth.Core.Services.Workflows
+@using Hearth.Core.Services.Mail
+@inject IDesktopShell Shell
+@inject SettingsStore SettingsStore
+@inject ConversationStore Store
+@inject NotificationCenter Center
+@inject ApprovalCenter Approvals
+@inject ChatRuns Runs
+@inject ChatService ChatSvc
+@inject TaskRunner Tasks
+@inject TaskStore TaskStore
+@inject UsageStore UsageLog
+@inject NavigationManager Nav
+@inject INavigationInterception Links
+@inject IJSRuntime JS
+
+<MudThemeProvider Theme="HearthMudTheme.Theme" IsDarkMode="_dark" />
+<MudPopoverProvider />
+
+<div class="dock @_view.ToString().ToLowerInvariant()" @onmouseenter="Enter" @onmouseleave="Leave" @onkeydown="Key">
+    @if (_view == DockView.Tucked)
+    {
+        <button type="button" class="dock-strip" aria-label="Show the Hearth dock" @onclick="() => Go(DockView.Bar)"></button>
+    }
+    else if (_view == DockView.Bar)
+    {
+        <button type="button" class="dock-bar" aria-expanded="false" aria-label="@($"Hearth: {Summary}. {Pages.Usage.Tokens(_usage[0].Tokens)} tokens today. Open the dock")" @onclick="() => Go(DockView.Open)">
+            <img src="_content/Hearth.UI/hearth-flame.png" alt="" />
+            @foreach (var bot in Busy.Take(3)) { <BotAvatar @key="bot.Id" Bot="bot" Size="sm" Working="@Working(bot)" /> }
+            <span class="dock-summary">@Summary</span>
+            <span class="dock-today" title="Tokens used today">@Pages.Usage.Tokens(_usage[0].Tokens) tokens</span>
+            @if (Waiting > 0) { <span class="count-badge" aria-hidden="true">@Waiting</span> }
+        </button>
+    }
+    @* Kept while the dock is folded, so a half-written message isn't lost. *@
+    @if (_opened)
+    {
+        <section class="dock-panel" aria-label="Hearth dock" hidden="@(_view != DockView.Open)">
+            <header class="dock-head">
+                @if (_bot is { } open)
+                {
+                    <button type="button" class="dock-btn" title="Back to all bots" aria-label="Back to all bots" @onclick="Back"><Icon Name="chevron-left" Size="18" /></button>
+                    <BotAvatar Bot="open" Size="sm" Working="@Working(open)" />
+                    <span class="dock-title"><b>@open.Name</b><span class="muted small">@Status(open)</span></span>
+                }
+                else
+                {
+                    <img src="_content/Hearth.UI/hearth-flame.png" alt="" />
+                    <span class="dock-title"><b>Hearth</b><span class="muted small">@Summary</span></span>
+                }
+                <button type="button" class="dock-btn" title="Open in the Hearth window" aria-label="Open in the Hearth window" @onclick="@(() => ShowPage(_conv is null ? "" : $"c/{_conv.Id}"))"><Icon Name="external-link" Size="16" /></button>
+                <button type="button" class="dock-btn @(_pinned ? "on" : "")" title="Keep the dock open while you use other apps" aria-label="Keep the dock open" aria-pressed="@(_pinned ? "true" : "false")" @onclick="() => _pinned = !_pinned"><Icon Name="pin" Size="16" /></button>
+                <button type="button" class="dock-btn" title="Fold up (Esc)" aria-label="Fold up the dock" @onclick="() => Go(DockView.Bar)"><Icon Name="x" Size="18" /></button>
+            </header>
+            <MarkingBanner />
+            @if (State.ModelError is { } problem)
+            {
+                <div class="dock-problem" role="status"><Icon Name="circle-alert" Size="15" /> <span>@problem</span></div>
+            }
+            @if (_bot is not null)
+            {
+                <div class="dock-chat" @ref="_scroller">
+                    @if (Messages.Count == 0) { <p class="dock-empty">@($"Say hello to {_bot.Name}.")</p> }
+                    @foreach (var m in Messages)
+                    {
+                        <MessageView @key="m.Id" Message="m" Conv="_conv" Busy="Running" />
+                    }
+                </div>
+                <Composer @key="_bot.Id" Busy="Running" CanQueue="true" OnSend="Send" OnStop="() => Runs.Stop(_conv?.Id)" Members="[_bot]" />
+            }
+            else
+            {
+                <div class="dock-body">
+                    @if (Approvals.Pending is { Count: > 0 } pending)
+                    {
+                        <h2>Needs your OK</h2>
+                        @foreach (var p in pending)
+                        {
+                            var ask = p;
+                            <div class="dock-card" @key="ask.Id">
+                                @if (ask.ToolName == WorkflowRunner.ApprovalTool && WorkflowRunner.ReadApproval(ask.ArgumentsJson) is { } question)
+                                {
+                                    <span><b>@question.Workflow</b> asks you, at step @($"\"{question.Step}\"")</span>
+                                    <span class="wf-question">@question.Question</span>
+                                }
+                                else
+                                {
+                                    <span><b>@(State.BotById(ask.BotId)?.Name ?? "Hearth")</b> wants to run <b>@ask.ToolName.Replace('_', ' ')</b></span>
+                                    @if (ask.Reason is not null) { <span class="muted small">@ask.Reason</span> }
+                                    @if (CanDecideHere(ask)) { <pre tabindex="0" aria-label="What it will do">@ask.ArgumentsJson</pre> }
+                                }
+                                <span class="dock-actions">
+                                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(ask.Id, false)">Deny</MudButton>
+                                    @* File changes and private chats are reviewed in Hearth, where all of it shows. *@
+                                    @if (CanDecideHere(ask))
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => Approvals.Decide(ask.Id, true)">Allow</MudButton>
+                                    }
+                                    else
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="@(() => ShowPage($"c/{ask.ConversationId}"))">Review</MudButton>
+                                    }
+                                </span>
+                            </div>
+                        }
+                    }
+                    <h2>Bots</h2>
+                    @if (State.Bots.Count == 0) { <p class="muted small">No bots yet. Open Hearth to make one.</p> }
+                    <div class="dock-bots">
+                        @foreach (var b in State.Bots)
+                        {
+                            var bot = b;
+                            <button type="button" class="dock-bot" @key="bot.Id" @onclick="() => Open(bot)">
+                                <BotAvatar Bot="bot" Size="sm" Working="@Working(bot)" />
+                                <span class="dock-title"><b>@bot.Name</b><span class="small dock-status @StatusClass(bot)">@Status(bot)</span></span>
+                            </button>
+                        }
+                    </div>
+                    <h2>Usage</h2>
+                    <button type="button" class="dock-usage" title="Open Usage in Hearth" @onclick="@(() => ShowPage("usage"))">
+                        @foreach (var u in _usage)
+                        {
+                            <span><span class="muted small">@u.Label</span><b>@Pages.Usage.Tokens(u.Tokens)</b><span class="muted small">tokens · @Pages.Usage.Money(u.Cost)</span></span>
+                        }
+                    </button>
+                    <h2>Notifications</h2>
+                    @if (_notices.Count == 0) { <p class="muted small">Nothing yet. Approvals, finished tasks, follow-ups and problems show up here.</p> }
+                    @foreach (var n in _notices)
+                    {
+                        var notice = n;
+                        <button type="button" class="dock-notice" @key="notice.Item.Id" @onclick="() => ShowNotice(notice.Item)">
+                            <span class="notif-icon"><Icon Name="@KindIcon(notice.Item.Kind)" Size="15" /></span>
+                            <span class="dock-title">
+                                <span class="notif-title">@notice.Item.Title @if (notice.New) { <span class="dock-new">New</span> }</span>
+                                <span class="muted small dock-detail">@(notice.Private ? "Open Hearth to see more." : notice.Item.Detail)</span>
+                                <span class="notif-time">@Ago(notice.Item.Time)</span>
+                            </span>
+                        </button>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private sealed record Notice(HearthNotification Item, bool New, bool Private);
+
+    private DockView _view = DockView.Bar;
+    private bool _opened, _pinned, _over, _sawNotices;
+    private List<Notice> _notices = [];
+    private (string Label, long Tokens, decimal Cost)[] _usage = [("Today", 0, 0), ("7 days", 0, 0), ("30 days", 0, 0)];
+    /// <summary>Bots with a chat reply or task in progress.</summary>
+    private HashSet<string> _working = [];
+    /// <summary>Chats whose contents stay on this computer.</summary>
+    private HashSet<string> _private = [];
+    private int _refreshing;
+    private CancellationTokenSource? _tucking;
+
+    // ---- status
+
+    private bool Working(Bot bot) => _working.Contains(bot.Id);
+    private bool NeedsOk(Bot bot) => Approvals.Pending.Any(p => p.BotId == bot.Id);
+    private bool HasNew(Bot bot) => State.Conversations.Any(c => c.Unread && c.BotIds.Contains(bot.Id));
+
+    private string Status(Bot bot) => NeedsOk(bot) ? "Needs your OK" : Working(bot) ? "Working…" : HasNew(bot) ? "New message" : State.ModelError is null ? "Ready" : "Can't answer now";
+    private string StatusClass(Bot bot) => NeedsOk(bot) ? "warn" : Working(bot) || HasNew(bot) ? "live" : "";
+
+    private IEnumerable<Bot> Busy => State.Bots.Where(b => NeedsOk(b) || Working(b));
+    private int NewNotices => _notices.Count(n => n.New);
+    private int Waiting => Approvals.Pending.Count + NewNotices;
+
+    private string Summary
+    {
+        get
+        {
+            if (Approvals.Pending.Count is > 0 and var asks) return asks == 1 ? "1 needs your OK" : $"{asks} need your OK";
+            if (Busy.ToList() is { Count: > 0 } busy) return busy.Count == 1 ? $"{busy[0].Name} is working" : $"{busy.Count} bots working";
+            if (Runs.RunningIds.Count > 0) return "Working on a reply";
+            if (NewNotices is > 0 and var fresh) return fresh == 1 ? "1 new notification" : $"{fresh} new notifications";
+            return State.ModelError is null ? "All quiet" : "Model server problem";
+        }
+    }
+
+    /// <summary>Whether everything the approval covers can be shown here.</summary>
+    private bool CanDecideHere(PendingApproval p) => p.Changes is null && !_private.Contains(p.ConversationId);
+
+    // ---- opening, folding and tucking away
+
+    private async Task Go(DockView view)
+    {
+        if (view == _view) return;
+        var was = _view;
+        _view = view;
+        if (view == DockView.Open)
+        {
+            _opened = _force = true;
+            _sawNotices = _bot is null;
+            await LoadUsageAsync(); // the day may have changed
+        }
+        Shell.SetDock(view);
+        // Looking at the list once is enough: what was new isn't the next time.
+        if (was == DockView.Open && _sawNotices) { _sawNotices = false; await Center.SetSeenAsync(DateTimeOffset.Now); }
+        StateHasChanged();
+        TuckLater();
+    }
+
+    private async Task Enter()
+    {
+        _over = true;
+        if (_view == DockView.Tucked) await Go(DockView.Bar);
+    }
+
+    private void Leave() { _over = false; TuckLater(); }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _view == DockView.Open) await Go(DockView.Bar);
+    }
+
+    private bool CanTuck => _view == DockView.Bar && !_over && Waiting == 0 && Runs.RunningIds.Count == 0 && State.Settings.Desktop.DockTucks;
+
+    private void TuckLater()
+    {
+        _tucking?.Cancel();
+        if (!CanTuck) return;
+        var cts = _tucking = new CancellationTokenSource();
+        _ = InvokeAsync(async () =>
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(4), cts.Token); } catch (OperationCanceledException) { return; }
+            if (CanTuck) await Go(DockView.Tucked);
+        });
+    }
+
+    private void OnAsked(DockView view) => InvokeAsync(async () =>
+    {
+        if (view == DockView.Open || (_view == DockView.Open && !_pinned)) await Go(view);
+    });
+
+    private void ShowPage(string page)
+    {
+        Shell.ShowPage(page);
+        if (!_pinned) _ = Go(DockView.Bar);
+    }
+
+    private void ShowNotice(HearthNotification n) => ShowPage(n.ConversationId is { } chat ? $"c/{chat}" : n.Link ?? "inbox");
+
+    // ---- chatting with a bot
+
+    private Bot? _bot;
+    private Conversation? _conv;
+    private ElementReference _scroller;
+    private bool _force;
+    private DateTime _lastRender;
+    private bool _renderScheduled;
+
+    private bool Running => Runs.IsRunning(_conv?.Id);
+    private IReadOnlyList<ChatMessage> Messages => _conv is null ? [] : _conv.Messages.ToArray().Where(m => !m.Behind).TakeLast(20).ToList();
+
+    private async Task Open(Bot bot)
+    {
+        _bot = bot;
+        _conv = null;
+        await LoadChatAsync();
+        _force = true;
+    }
+
+    private async Task LoadChatAsync()
+    {
+        if (_bot is null) return;
+        var conv = await Store.FindDirectAsync(_bot);
+        _conv = conv is null ? null : Runs.Live(conv.Id) ?? conv;
+        if (_conv is { Unread: true } && !Running)
+        {
+            _conv.Unread = false;
+            await Store.SaveAsync(_conv);
+        }
+    }
+
+    private void Back() { _bot = null; _conv = null; _sawNotices = true; }
+
+    private async Task Send(ComposerInput input)
+    {
+        if (_bot is null) return;
+        if (_conv is null || !Running)
+        {
+            // As it is now: the main window may have added to it.
+            _conv = await Store.GetOrCreateDirectAsync(_bot);
+            _conv = Runs.Live(_conv.Id) ?? _conv;
+        }
+        var conv = _conv;
+        _force = true;
+        var options = new SendOptions(conv.Model is { } m && State.Models.Any(x => x.Id == m) ? m : State.SelectedModel ?? "",
+            State.Think, State.DeepSearch && State.CanSearch, State.UseTools);
+        if (Running) { Runs.Enqueue(conv, input.ToMessage(), options); return; }
+        var message = input.ToMessage();
+        conv.Messages.Add(message);
+        try
+        {
+            if (input.Text.StartsWith("/imagine", StringComparison.OrdinalIgnoreCase) && State.CanImagine)
+                await Runs.StartAsync(conv, (update, ct) => ChatSvc.ImagineAsync(conv, input.Text["/imagine".Length..].Trim(), update, ct));
+            else await Runs.ReplyAsync(conv, options);
+        }
+        catch (InvalidOperationException)
+        {
+            // The main window started one at the same moment: this waits its turn.
+            conv.Messages.Remove(message);
+            Runs.Enqueue(Runs.Live(conv.Id) ?? conv, message, options);
+        }
+    }
+
+    private void OnRunUpdated(string id)
+    {
+        if (_conv is null || id != _conv.Id) return;
+        if (Runs.Live(id) is { } live) _conv = live;
+        // At most every 50 ms, and always once more after the last update.
+        if (_renderScheduled) return;
+        _renderScheduled = true;
+        var wait = Math.Clamp(50 - (DateTime.UtcNow - _lastRender).TotalMilliseconds, 0, 50);
+        _ = Task.Delay((int)wait).ContinueWith(_ => InvokeAsync(() => { _renderScheduled = false; _lastRender = DateTime.UtcNow; StateHasChanged(); }));
+    }
+
+    private void OnSaved(Conversation saved) => InvokeAsync(async () =>
+    {
+        if (_bot is null || ReferenceEquals(saved, _conv) || Running || (_conv is not null && saved.Id != _conv.Id)
+            || (_conv is null && !(saved.BotIds.Count == 1 && saved.BotIds[0] == _bot.Id))) return;
+        _conv = await Store.FindDirectAsync(_bot);
+        StateHasChanged();
+    });
+
+    // ---- keeping up
+
+    protected override async Task OnInitializedAsync()
+    {
+        Shell.DockAsked += OnAsked;
+        Center.Changed += OnChanged;
+        Approvals.Requested += OnApproval;
+        Approvals.Resolved += OnResolved;
+        Runs.RunsChanged += OnChanged;
+        Runs.Updated += OnRunUpdated;
+        State.Changed += OnChanged;
+        TaskStore.Saved += OnTask;
+        Store.Saved += OnSaved;
+        UsageLog.Recorded += OnUsage;
+        Nav.LocationChanged += OnLink;
+        await State.EnsureInitializedAsync();
+        // The history from before the dock was first turned on isn't news.
+        if (await Center.SeenAsync() is null) await Center.SetSeenAsync(DateTimeOffset.Now);
+        await RefreshAsync();
+        await LoadUsageAsync();
+        TuckLater();
+    }
+
+    private async Task RefreshAsync()
+    {
+        var working = new HashSet<string>();
+        foreach (var id in Runs.RunningIds)
+            foreach (var bot in Runs.Live(id)?.BotIds ?? []) working.Add(bot);
+        if (Tasks.CurrentTaskId is { } taskId && (await TaskStore.GetAsync(taskId))?.BotId is { } busy) working.Add(busy);
+        _working = working;
+
+        var seen = await Center.SeenAsync() ?? DateTimeOffset.Now;
+        var waiting = Approvals.Pending;
+        var recent = (await Center.ListAsync()).Where(n => n.ApprovalId is null || waiting.All(p => p.Id != n.ApprovalId)).Take(30).ToList();
+        var settings = await SettingsStore.GetAsync();
+        var held = new HashSet<string>();
+        foreach (var chat in recent.Select(n => n.ConversationId).Concat(waiting.Select(p => p.ConversationId)).OfType<string>().Distinct())
+            if (OutlookPrivacy.KeepsLocal(settings, Runs.Live(chat) ?? await Store.GetAsync(chat))) held.Add(chat);
+        _private = held;
+        _notices = recent.Select(n => new Notice(n, n.Time > seen, n.ConversationId is { } c && held.Contains(c))).ToList();
+    }
+
+    /// <summary>The same numbers as the Usage page: today, and the last 7 and 30 days with today.</summary>
+    private async Task LoadUsageAsync()
+    {
+        var rows = await UsageLog.SinceAsync(new DateTimeOffset(DateTime.Today.AddDays(-29)));
+        (string, long, decimal) Since(string label, int days)
+        {
+            var start = new DateTimeOffset(DateTime.Today.AddDays(1 - days));
+            var some = rows.Where(r => r.Time >= start).ToList();
+            return (label, some.Sum(r => (long)r.InputTokens + r.OutputTokens), some.Sum(r => r.Cost ?? 0));
+        }
+        _usage = [Since("Today", 1), Since("7 days", 7), Since("30 days", 30)];
+    }
+
+    private void OnUsage() => _ = InvokeAsync(async () => { await LoadUsageAsync(); StateHasChanged(); });
+
+    // Many changes can arrive together: one refresh for each burst.
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
+        await Task.Delay(150);
+        Interlocked.Exchange(ref _refreshing, 0); // what changes from here on gets its own refresh
+        try { await RefreshAsync(); } catch (IOException) { /* a file in use: the next change tries again */ }
+        if (_view == DockView.Tucked && (Waiting > 0 || Runs.RunningIds.Count > 0)) await Go(DockView.Bar);
+        else TuckLater();
+        StateHasChanged();
+    });
+
+    private void OnApproval(PendingApproval _) => OnChanged();
+    private void OnResolved(PendingApproval _, bool __) => OnChanged();
+    private void OnTask(AgentTask _) => OnChanged();
+
+    /// <summary>A link in a message, such as one to a document: it opens in the main window, and the dock stays where it is.</summary>
+    private void OnLink(object? sender, LocationChangedEventArgs e)
+    {
+        var page = Nav.ToBaseRelativePath(e.Location);
+        if (page.Length == 0) return;
+        InvokeAsync(() => { Nav.NavigateTo("", replace: true); ShowPage(page); });
+    }
+
+    private string? _themeKey, _readingKey;
+    private bool _dark = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Links.EnableNavigationInterceptionAsync();
+        // The look from Settings → Appearance, as in the main window.
+        var settings = await SettingsStore.GetAsync();
+        if (settings.Reading.Key != _readingKey)
+        {
+            _readingKey = settings.Reading.Key;
+            await JS.InvokeVoidAsync("hearth.applyReading", settings.Reading.ForJs());
+        }
+        if (ThemeCatalog.Key(settings.Theme) is var key && key != _themeKey)
+        {
+            _themeKey = key;
+            await JS.InvokeVoidAsync("hearth.applyTheme", ThemeCatalog.ForJs(settings.Theme));
+            var dark = await JS.InvokeAsync<bool>("hearth.isDark");
+            if (dark != _dark) { _dark = dark; StateHasChanged(); }
+        }
+        if (_bot is not null && _view == DockView.Open)
+        {
+            var force = _force;
+            _force = false;
+            await JS.InvokeVoidAsync("hearth.afterRender", _scroller, force);
+        }
+    }
+
+    private static string KindIcon(string kind) => kind switch
+    {
+        "approvals" => "shield", "heartbeat" => "heart-pulse", "tasks" => "target", "followups" => "clock", "routines" => "timer",
+        "recap" => "brain", "problems" => "circle-alert", "update" => "download", _ => "info",
+    };
+
+    private static string Ago(DateTimeOffset when)
+    {
+        var ago = DateTimeOffset.Now - when;
+        return ago < TimeSpan.FromMinutes(1) ? "Just now" : ago < TimeSpan.FromHours(1) ? $"{(int)ago.TotalMinutes} min ago"
+            : ago < TimeSpan.FromDays(1) ? $"{(int)ago.TotalHours} hr ago" : when.LocalDateTime.ToString("MMM d, h:mm tt");
+    }
+
+    public override void Dispose()
+    {
+        _tucking?.Cancel();
+        Shell.DockAsked -= OnAsked;
+        Center.Changed -= OnChanged;
+        Approvals.Requested -= OnApproval;
+        Approvals.Resolved -= OnResolved;
+        Runs.RunsChanged -= OnChanged;
+        Runs.Updated -= OnRunUpdated;
+        State.Changed -= OnChanged;
+        TaskStore.Saved -= OnTask;
+        Store.Saved -= OnSaved;
+        UsageLog.Recorded -= OnUsage;
+        Nav.LocationChanged -= OnLink;
+        base.Dispose();
+    }
+}

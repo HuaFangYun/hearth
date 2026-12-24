@@ -32,6 +32,16 @@ In Docker, requests come from the Docker network rather than the computer's own 
 To ask for sign-in on that computer too (for example a server several people log on to), set
 `Hearth:SignInOnThisComputer` to `true` (env `Hearth__SignInOnThisComputer=true`) and restart Hearth.
 
+### Behind a reverse proxy
+
+A reverse proxy (Caddy, nginx, IIS) adds HTTPS and tells Hearth who is connecting and how. Hearth believes a proxy on
+its own computer. For one anywhere else, list its address in `Hearth:TrustedProxies` (env `Hearth__TrustedProxies`):
+addresses or networks, separated by commas, for example `10.0.0.5, 10.0.8.0/24`. In a container, `docker` means the
+container's own networks, which `docker-compose.https.yml` sets for you.
+
+List only proxies you run: Hearth takes a listed one's word for each visitor's address and for HTTPS. If they aren't listed,
+sign-in cookies aren't marked HTTPS-only. A value Hearth can't read stops it from starting, rather than being ignored.
+
 ### Single password
 
 Set `Hearth:Password` (env `Hearth__Password`, or `HEARTH_PASSWORD` for the install scripts and Docker). Everyone signs
@@ -98,7 +108,7 @@ Good to know:
 - Hearth asks Microsoft only for the person's name and sign-in address (`openid` and `profile`), not for mail or
   files. Connecting Microsoft 365 for bots is separate (**Settings → Microsoft 365 and Outlook**).
 - Microsoft accepts plain `http` redirect addresses only for `localhost`, so serve Hearth over HTTPS. Run the HTTPS
-  proxy on the same computer (for example `tailscale serve`): Hearth trusts forwarded headers from this computer only.
+  proxy on the same computer (for example `tailscale serve`): Hearth trusts forwarded headers from this computer, and from [proxies you list](#behind-a-reverse-proxy).
 - A setup that can't work (a missing value, `common`, or a malformed tenant) stops Hearth from starting, so the server
   is never left open by mistake.
 - Before setting `PasswordSignIn` to `false`, link the owner's Microsoft address, or the owner can't sign in (Hearth

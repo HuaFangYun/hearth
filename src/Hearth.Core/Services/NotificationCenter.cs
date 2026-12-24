@@ -34,7 +34,12 @@ public sealed class NotificationCenter(IAppPaths paths)
         public List<HearthNotification> Items { get; set; } = [];
         /// <summary>When the last daily summary went out (it covers what came in since).</summary>
         public DateTimeOffset? SummarySent { get; set; }
+        /// <summary>When the user last looked at the list (in the dock at the top of the screen).</summary>
+        public DateTimeOffset? Seen { get; set; }
     }
+
+    /// <summary>One was added, or the list was looked at.</summary>
+    public event Action? Changed;
 
     private string FilePath => Path.Combine(paths.DataDirectory, "notifications.json");
 
@@ -57,6 +62,7 @@ public sealed class NotificationCenter(IAppPaths paths)
             s.Items.Add(n);
             if (s.Items.Count > Keep) s.Items.RemoveRange(0, s.Items.Count - Keep);
         });
+        RaiseChanged();
         return n;
     }
 
@@ -79,6 +85,25 @@ public sealed class NotificationCenter(IAppPaths paths)
     }
 
     public Task SetSummarySentAsync(DateTimeOffset when) => ChangeAsync(s => s.SummarySent = when);
+
+    /// <summary>When the user last looked at the list; null if never.</summary>
+    public async Task<DateTimeOffset?> SeenAsync()
+    {
+        await _lock.WaitAsync();
+        try { return (await LoadAsync()).Seen; }
+        finally { _lock.Release(); }
+    }
+
+    public async Task SetSeenAsync(DateTimeOffset when)
+    {
+        await ChangeAsync(s => s.Seen = when);
+        RaiseChanged();
+    }
+
+    private void RaiseChanged()
+    {
+        try { Changed?.Invoke(); } catch { /* a closed window */ }
+    }
 
     private async Task ChangeAsync(Action<Saved> change)
     {

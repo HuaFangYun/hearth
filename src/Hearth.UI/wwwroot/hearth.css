@@ -1977,3 +1977,47 @@ kbd { font: 600 .75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; back
 .folder-act:hover { background: var(--bg-2); color: var(--text); }
 @media (hover: none) { .folder-act { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .folder-act { transition: none; } }
+
+/* The dock at the top of the screen (Windows desktop app): a window of its own, so it fills the page. */
+/* Flat against the edge of the screen, rounded below. DockWindow cuts the window to the same shape. */
+.dock { height: 100vh; overflow: hidden; background: var(--bg-2); border: 1px solid var(--line-strong); border-top: 0; border-radius: 0 0 16px 16px; }
+.dock.bar { border-radius: 0 0 12px 12px; }
+.dock.tucked { border: 0; border-radius: 0 0 4px 4px; }
+.dock button { font: inherit; color: inherit; }
+.dock img { width: 20px; height: 20px; flex: none; }
+.dock-strip { display: block; width: 100%; height: 100%; border: 0; padding: 0; background: var(--brand); cursor: pointer; }
+.dock-bar { display: flex; align-items: center; justify-content: center; gap: .45rem; width: 100%; height: 100%; padding: 0 .9rem; border: 0; background: var(--bg-2); cursor: pointer; font-size: .85rem; }
+.dock-bar:hover, .dock-bot:hover, .dock-notice:hover, .dock-btn:hover { background: var(--bg-3); }
+.dock-bar:focus-visible, .dock-strip:focus-visible, .dock-panel button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.dock-summary { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-panel { display: flex; flex-direction: column; height: 100%; }
+.dock-panel[hidden] { display: none; }
+.dock-head { display: flex; align-items: center; gap: .5rem; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+.dock-title { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; line-height: 1.3; }
+.dock-title > b, .dock-title > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-title > .dock-detail { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dock-btn { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.dock-btn.on { background: var(--accent-soft); color: var(--brand); }
+.dock-problem { display: flex; gap: .4rem; align-items: center; padding: .45rem .8rem; font-size: .8rem; color: var(--warn); border-bottom: 1px solid var(--line); }
+.dock-problem span { min-width: 0; overflow-wrap: anywhere; }
+.dock-body { flex: 1; min-height: 0; overflow-y: auto; padding: .25rem .8rem .8rem; }
+.dock-body h2 { margin: .9rem 0 .4rem; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.dock-bots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+.dock-bot, .dock-notice { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; font-size: .85rem; }
+.dock-today { flex: none; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.dock-today::before { content: "·"; margin-right: .45rem; }
+.dock-usage { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; width: 100%; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; text-align: left; cursor: pointer; }
+.dock-usage:hover { background: var(--bg-3); }
+.dock-usage > span { display: flex; flex-direction: column; line-height: 1.35; }
+.dock-notice { align-items: flex-start; border-color: transparent; padding: .45rem .3rem; }
+.dock-status { color: var(--muted); }
+.dock-status.warn { color: var(--warn); }
+.dock-status.live { color: var(--brand); }
+.dock-new { margin-left: .3rem; padding: 0 .4rem; border-radius: 99px; background: var(--accent); color: var(--accent-text); font-size: .68rem; }
+.dock-card { display: flex; flex-direction: column; gap: .35rem; padding: .6rem .7rem; margin-bottom: .4rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-size: .85rem; }
+.dock-card pre { margin: 0; padding: .4rem .5rem; max-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .74rem; background: var(--bg); border-radius: var(--radius-sm); }
+.dock-actions { display: flex; justify-content: flex-end; gap: .4rem; }
+.dock-chat { flex: 1; min-height: 0; overflow-y: auto; padding: .8rem; }
+.dock-chat .msg-tools { display: none; } /* copy, edit, branch…: in the main window */
+.dock-empty { margin: 30% 0 0; text-align: center; color: var(--muted); }
+.dock-panel .composer-wrap { flex: none; padding: 0 .6rem .6rem; }

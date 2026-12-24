@@ -79,6 +79,35 @@ HEARTH_PASSWORD=pick-one HEARTH_PORT=5290 scripts/install-service-macos.sh
 **To update** after pulling new code, run the same install script again. Your data is not touched by install, update
 or uninstall.
 
+### Windows service (servers)
+
+The logon task above runs as you, once you sign in. On a server, install a Windows service instead: it starts with the
+computer, before anyone signs in. In PowerShell opened with **Run as administrator**:
+
+```powershell
+.\scripts\install-service-windows.ps1 -Service -DryRun          # show the steps, change nothing
+.\scripts\install-service-windows.ps1 -Service -Password (Read-Host "Hearth password") -OpenFirewall
+.\scripts\install-service-windows.ps1 -Service                  # update, keeping its settings
+.\scripts\install-service-windows.ps1 -Service -Uninstall       # remove; the data stays
+```
+
+| | |
+|---|---|
+| Runs as | `NT SERVICE\Hearth`, a low-privilege account Windows manages. It restarts after a failure. |
+| App | `C:\Program Files\Hearth Server` |
+| Data | `C:\ProgramData\Hearth\data` |
+| Settings | `C:\ProgramData\Hearth\server.json`, readable only by the service and administrators. Restart the service after a change. |
+| Logs | Event Viewer → **Windows Logs → Application**, source **Hearth** |
+
+- `-OpenFirewall` lets other computers reach the port. Without `-Password`, only the server itself can connect.
+- The service asks for the password on the server's own screen too, as several people may sign in to a server.
+- It has no desktop, so bots can't use Outlook (classic), the screen or the microphone. Use the logon task or the
+  desktop app for those.
+- It starts with empty data. Bring yours over with [Backup and restore](Admin-Backup-and-Restore.md), then remove the
+  logon task: two copies with the same data run every routine twice.
+- The port has no encryption of its own. For HTTPS, put a reverse proxy in front (see
+  [Behind a reverse proxy](Admin-Security-and-Permissions.md#behind-a-reverse-proxy)).
+
 ## Docker
 
 The easiest way to run Hearth on a server or NAS, next to your models.
@@ -107,6 +136,29 @@ Optional companion services in the same `docker-compose.yml`, enabled with profi
 docker compose --profile voice --profile ntfy up -d
 ```
 
+Other settings from the [configuration reference](#configuration-reference) go in a file named `hearth.env` next to
+`docker-compose.yml`, one `NAME=value` per line.
+
+### HTTPS with Docker
+
+`docker-compose.https.yml` puts [Caddy](https://caddyserver.com) in front of Hearth on ports 80 and 443. Port 8080 then
+answers only on the server itself. In a file named `.env` next to it:
+
+```bash
+HEARTH_DOMAIN=hearth.example.com     # the name people type; it must point to this server
+HEARTH_PASSWORD=pick-one
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+| Certificate | In `.env` |
+|---|---|
+| Caddy makes its own. Browsers warn until each computer trusts Caddy's root certificate. | leave `HEARTH_TLS` out |
+| One from your IT department, in a `certs` folder next to the file | `HEARTH_TLS=tls /certs/hearth.crt /certs/hearth.key` |
+| A free public one, for a server the internet can reach on ports 80 and 443 | `HEARTH_TLS=` (empty) |
+
 ## Native apps (MAUI)
 
 Install the workload once:
@@ -127,6 +179,30 @@ A phone app talking straight to a model server on your PC needs that server to l
 `http://10.0.2.2:11434`). In LM Studio, turn on *Serve on local network*. Cleartext HTTP is allowed so LAN servers
 work; use HTTPS beyond your LAN.
 
+### Sharing the Android app
+
+Android installs only signed apps, and updates only from the same key.
+
+1. Make a key once, and keep the file and its password safe and out of the repository:
+   ```bash
+   keytool -genkeypair -v -keystore hearth-upload.jks -alias hearth -keyalg RSA -keysize 4096 -validity 10000
+   ```
+2. Raise `ApplicationVersion` in `src/Hearth.App/Hearth.App.csproj` for every release.
+3. Put the password in the `HEARTH_KEY_PASS` environment variable for this window only, then build:
+   ```bash
+   dotnet publish src/Hearth.App -f net10.0-android -c Release -p:AndroidKeyStore=true \
+     -p:AndroidSigningKeyStore=/full/path/hearth-upload.jks -p:AndroidSigningKeyAlias=hearth \
+     -p:AndroidSigningKeyPass=env:HEARTH_KEY_PASS -p:AndroidSigningStorePass=env:HEARTH_KEY_PASS
+   ```
+
+Upload the signed `.aab` to Google Play, or share the signed `.apk` directly. Ways to distribute it:
+
+| Way | Cost | Who gets it |
+|---|---|---|
+| [Private app in managed Google Play](https://support.google.com/googleplay/work/answer/9146439), from a device manager such as Intune | No registration fee | Your organization's managed devices |
+| Public Google Play listing | [$25, once](https://support.google.com/googleplay/android-developer/answer/6112435) | Everyone |
+| Install Hearth from the phone's browser ([Phone access](Phone-and-Notifications.md#hearth-on-your-phone-phone-access)) | Free, nothing to sign | Anyone who can reach your Hearth server |
+
 ## Configuration reference
 
 | Setting | How to set it | Meaning |
@@ -134,6 +210,8 @@ work; use HTTPS beyond your LAN.
 | `Hearth:Password` | env `Hearth__Password`, or `HEARTH_PASSWORD` for the scripts / compose | Single sign-in password for the web UI |
 | `Hearth:Microsoft:*` | env `Hearth__Microsoft__TenantId`, `…__ClientId`, `…__ClientSecret`, `…__AllowedUsers`, `…__PasswordSignIn` | [Sign in with Microsoft](Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id) (Entra ID) on the web host |
 | `Hearth:AllowLocalProcesses` | `--Hearth:AllowLocalProcesses=true` or env `Hearth__AllowLocalProcesses=true` | Enables local tools on the web host <a id="local-access"></a> |
+| `Hearth:TrustedProxies` | env `Hearth__TrustedProxies` | Reverse proxies on other computers or in Docker to believe ([Behind a reverse proxy](Admin-Security-and-Permissions.md#behind-a-reverse-proxy)) |
+| `HEARTH_CONFIG` | env | A JSON file with any of these `Hearth:` settings. Environment variables and the command line win over it. The Windows service uses one |
 | `HEARTH_DATA_DIR` | env | Where data is stored (overrides the default) |
 | `--data-dir <folder>` | desktop app command line | The same, for one copy of the desktop app |
 | `--urls` | command line, or `ASPNETCORE_URLS` | Address and port to listen on |

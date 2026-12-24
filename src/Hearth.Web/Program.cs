@@ -8,6 +8,7 @@ using Hearth.Core.Models;
 using Hearth.Core.Services;
 using Hearth.Computer;
 using Hearth.Web.Components;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
 // `Hearth.Web --install-browser` downloads Chromium (+ its Linux libraries) for the bot computer and exits.
 // Used when building the Docker image.
@@ -17,7 +18,21 @@ if (args.Contains("--install-browser"))
 // A restore staged on the Backup page is applied before anything opens the data folder.
 BackupService.ApplyPendingRestore(new DefaultAppPaths().DataDirectory);
 
-var builder = WebApplication.CreateBuilder(args);
+// As a Windows service (scripts/install-service-windows.ps1 -Service), Windows starts Hearth in its own folder, so the
+// app's folder has to be named. AddWindowsService does nothing when Hearth isn't run as a service.
+var isWindowsService = WindowsServiceHelpers.IsWindowsService();
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = isWindowsService ? AppContext.BaseDirectory : null,
+});
+builder.Services.AddWindowsService(o => o.ServiceName = "Hearth");
+if (OperatingSystem.IsWindows() && isWindowsService)
+    builder.Services.Configure<Microsoft.Extensions.Logging.EventLog.EventLogSettings>(o => { if (OperatingSystem.IsWindows()) o.SourceName = "Hearth"; });
+// HEARTH_CONFIG: a JSON file with settings, for ones that shouldn't be where every user of the computer can read them
+// (the password). Environment variables and the command line still win.
+if (LegacyNames.Env("CONFIG") is { Length: > 0 } configFile)
+    builder.Configuration.AddJsonFile(Path.GetFullPath(configFile), optional: false).AddEnvironmentVariables().AddCommandLine(args);
 // HttpClient's request logs include full URLs — Telegram puts the bot token in the URL — so keep them out of logs.
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
 
@@ -63,11 +78,10 @@ builder.Services.AddScoped<Hearth.Web.CurrentAccount>();
 builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<Hearth.Web.CurrentAccount>());
 
 var app = builder.Build();
-// Behind "tailscale serve" (or another local HTTPS proxy): honor its X-Forwarded-* headers. Only loopback proxies are trusted.
-app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
-{
-    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
-});
+// Behind "tailscale serve" or another HTTPS proxy: honor its X-Forwarded-* headers. Proxies on this computer are trusted;
+// Hearth:TrustedProxies names others (needed in Docker, where a proxy is never on "this computer").
+app.UseForwardedHeaders(Hearth.Web.TrustedProxies.Options(Setting(app.Configuration, "TrustedProxies"), inContainer: File.Exists("/.dockerenv")
+    || app.Configuration["DOTNET_RUNNING_IN_CONTAINER"] == "true"));
 
 if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/error", createScopeForErrors: true);
 
@@ -384,10 +398,15 @@ record LoginState(bool Wrong, bool WithName, bool Wait, bool Passwords, bool Mic
 
 /// <summary>Where this server listens, for the "Phone access" card.</summary>
 /// <summary>Stops the server; the background service (launchd/systemd/Docker) starts it again.</summary>
-sealed class WebRestarter(IHostApplicationLifetime lifetime) : IAppRestarter
+sealed class WebRestarter(IHostApplicationLifetime lifetime, IHostLifetime? host = null) : IAppRestarter
 {
     public bool CanRestart => LegacyNames.Env("SERVICE") == "1" || File.Exists("/.dockerenv");
-    public void Restart() => _ = Task.Delay(500).ContinueWith(_ => lifetime.StopApplication());
+    public void Restart() => _ = Task.Delay(500).ContinueWith(_ =>
+    {
+        // Windows starts a service again only when it ends with an error.
+        if (OperatingSystem.IsWindows() && host is WindowsServiceLifetime service) service.ExitCode = 1;
+        lifetime.StopApplication();
+    });
 }
 
 sealed class ServerAccessInfo(Microsoft.AspNetCore.Hosting.Server.IServer server, bool passwordSet, Func<bool> accountsOn,

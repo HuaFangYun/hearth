@@ -1,0 +1,5 @@
+# Used by docker-compose.https.yml.
+{$HEARTH_DOMAIN} {
+	{$HEARTH_TLS}
+	reverse_proxy hearth:8080
+}

@@ -177,8 +177,8 @@
         return v.Count == 0 ? 0 : v.Count % 2 == 1 ? v[v.Count / 2] : (v[v.Count / 2 - 1] + v[v.Count / 2]) / 2;
     }
 
-    private static string Money(decimal v) => v == 0 ? "$0" : v < 0.01m ? "<$0.01" : v.ToString("$#,0.00");
-    private static string Tokens(long t) => t >= 1_000_000 ? $"{t / 1_000_000.0:0.#}M" : t >= 1000 ? $"{t / 1000.0:0.#}k" : t.ToString();
+    internal static string Money(decimal v) => v == 0 ? "$0" : v < 0.01m ? "<$0.01" : v.ToString("$#,0.00");
+    internal static string Tokens(long t) => t >= 1_000_000 ? $"{t / 1_000_000.0:0.#}M" : t >= 1000 ? $"{t / 1000.0:0.#}k" : t.ToString();
     private static string Duration(long ms) => ms >= 3_600_000 ? $"{ms / 3_600_000.0:0.#} h" : ms >= 60_000 ? $"{ms / 60_000.0:0.#} min" : $"{ms / 1000.0:0.#} s";
 
     private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }

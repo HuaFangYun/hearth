@@ -129,6 +129,23 @@ too.
 **Start Hearth when you sign in to Windows** starts it behind the flame, without opening the window, so routines run
 from the moment you sign in.
 
+## The dock at the top of the screen (Windows desktop app)
+
+Turn it on in **Settings → Desktop app → Show the dock**. A small bar sits at the top middle of your main screen, above
+other apps, and says what's going on: *All quiet*, *Rhea is working*, *1 needs your OK*, next to the tokens used today. Click it to:
+
+- **answer approvals**, seeing exactly what the bot wants to do. File changes and private chats say **Review**, which
+  opens them in Hearth;
+- **see each bot's status**, and click one to chat with it. It's the same chat as in Hearth, showing the latest 20
+  messages;
+- **see your usage**: tokens and estimated cost for today, 7 days and 30 days. Click it for the full **Usage** page;
+- **catch up on notifications**. Click one to open it in Hearth.
+
+The dock folds up when you click another app or press **Esc**; the pin keeps it open. With nothing waiting, it tucks
+into a thin strip until you point at it (turn that off with **Tuck it away when nothing needs you**). It hides while an
+app or a presentation fills the screen. Notifications from chats with Outlook content or a picture of the screen say only
+*Open Hearth to see more*.
+
 ## Keyboard
 
 | Keys | Does |

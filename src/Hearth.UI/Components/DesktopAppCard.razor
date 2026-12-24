@@ -21,6 +21,17 @@
 </MudPaper>
 
 <MudPaper Class="card" Elevation="0">
+    <h3>Dock at the top of the screen</h3>
+    <MudSwitch T="bool" Color="Color.Primary" Value="@_d.Dock" ValueChanged="(bool v) => Set(d => d.Dock = v)" Class="check" Label="Show the dock" />
+    <p class="muted small">A small bar at the top middle of your screen, above other apps. Click it to see what each bot is doing, chat with one, answer approvals and catch up on notifications. It hides while an app or a presentation fills the screen.</p>
+    @if (_d.Dock)
+    {
+        <MudSwitch T="bool" Color="Color.Primary" Value="@_d.DockTucks" ValueChanged="(bool v) => Set(d => d.DockTucks = v)" Class="check" Label="Tuck it away when nothing needs you" />
+        <p class="muted small">It shrinks to a thin strip at the edge of the screen. Point at the strip to bring it back.</p>
+    }
+</MudPaper>
+
+<MudPaper Class="card" Elevation="0">
     <h3>Ask about your screen</h3>
     <p class="muted small">From any app, press the shortcut, drag over part of the screen and ask about it. Nothing is captured until you press it, and nothing is sent until you press Send.</p>
     <MudSwitch T="bool" Color="Color.Primary" Value="@_d.AskAboutScreen" ValueChanged="(bool v) => Set(d => d.AskAboutScreen = v)" Class="check" Label="Use a shortcut to ask about the screen" />

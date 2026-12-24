@@ -65,6 +65,22 @@ internal static class Native
     [DllImport("user32.dll")] public static extern nint SetThreadDpiAwarenessContext(nint context);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
 
+    // The dock at the top of the screen.
+    public const int GWL_EXSTYLE = -20, GWL_STYLE = -16;
+    public const nint WS_CAPTION = 0x00C00000;
+    public const uint GA_ROOTOWNER = 3, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20, SWP_SHOWWINDOW = 0x40;
+    public const nint HWND_TOPMOST = -1;
+    [DllImport("user32.dll")] public static extern nint GetWindowLongPtrW(nint hwnd, int index);
+    [DllImport("user32.dll")] public static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(nint hwnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern nint GetAncestor(nint hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(nint hwnd, [Out] char[] name, int max);
+    [DllImport("user32.dll")] public static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
+    [DllImport("gdi32.dll")] public static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+
     [DllImport("user32.dll")] public static extern bool ShowWindow(nint hwnd, int show);
     [DllImport("user32.dll")] public static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint hwnd);
