@@ -486,3 +486,7 @@ eval/answers/
 
 # Docs site build output (docs/wiki → GitHub Pages)
 _site/
+
+# Server settings and certificates (docker-compose.yml, docker-compose.https.yml): secrets stay on the server
+/hearth.env
+/certs/

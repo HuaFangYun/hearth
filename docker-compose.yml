@@ -1,4 +1,5 @@
 # Always-on Hearth. Start: `HEARTH_PASSWORD=pick-something docker compose up -d`, then open http://<this machine>:8080
+# With HTTPS: see docker-compose.https.yml.
 services:
   hearth:
     build: .
@@ -9,6 +10,9 @@ services:
       - "8080:8080"
     volumes:
       - hearth-data:/data            # chats, bots, memory, settings, browser sign-ins
+    env_file:
+      - path: hearth.env             # optional: more settings, one per line, e.g. Hearth__Microsoft__TenantId=...
+        required: false
     environment:
       # Strongly recommended: the container is reachable from your network.
       Hearth__Password: "${HEARTH_PASSWORD:-}"

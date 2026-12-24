@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- Sign-in with Microsoft work accounts (Entra ID) and optional single sign-on; see MicrosoftSignIn.cs and HearthSso.cs. MIT. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
+    <!-- Runs as a Windows service (scripts/install-service-windows.ps1 -Service). MIT. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Hearth.UI\Hearth.UI.csproj" />

@@ -638,7 +638,7 @@
         {
             // Typed while it's answering: sent when the reply finishes (pictures to draw wait in the message box).
             if (imagine || _conv is null) { await SetDraft(input.Text); return; }
-            Runs.Enqueue(_conv, NewMessage(input), Options(_conv));
+            Runs.Enqueue(_conv, input.ToMessage(), Options(_conv));
             return;
         }
         if (_conv is null)
@@ -649,7 +649,7 @@
             Nav.NavigateTo($"c/{_conv.Id}");
         }
         _conv.PersonaId = State.PersonaId;
-        _conv.Messages.Add(NewMessage(input));
+        _conv.Messages.Add(input.ToMessage());
         _forceScroll = true;
 
         if (imagine)
@@ -660,20 +660,6 @@
             return;
         }
         await Generate();
-    }
-
-    private ChatMessage NewMessage(ComposerInput input)
-    {
-        var message = new ChatMessage { Role = ChatRole.User, Content = input.Text, Images = input.Images, UntrustedSource = input.UntrustedSource };
-        foreach (var doc in input.Docs)
-        {
-            message.AttachedFiles.Add(doc.Name);
-            message.AttachmentText += doc.Indexed
-                ? $"\n[{doc.Name} was added to the document library; use search_documents to read it]\n"
-                : $"\n--- {doc.Name} ---\n{doc.Text}\n";
-            if (doc.SavedAs is { } saved) message.AttachmentText += Hearth.Core.Tools.OfficeFiles.AttachmentNote(doc.Name, saved) + "\n";
-        }
-        return message;
     }
 
     /// <summary>How to reply, from the options in the message box (code sessions always work with tools).</summary>

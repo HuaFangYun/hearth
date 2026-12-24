@@ -53,7 +53,7 @@
         State.Changed += OnChanged;
         Nav.LocationChanged += OnLocationChanged;
         Shell.PictureReady += OnPictureReady;
-        Shell.OpenChat += OnOpenChat;
+        Shell.OpenPage += OnOpenPage;
         Updates.Changed += OnChanged;
         // Just updated: say how it went, once.
         if (Updates.LastResult is { } result && !Updates.ResultShown)
@@ -124,9 +124,9 @@
         State.NotifyChanged();
     });
 
-    private void OnOpenChat(string id) => InvokeAsync(() => Nav.NavigateTo($"c/{id}"));
+    private void OnOpenPage(string page) => InvokeAsync(() => Nav.NavigateTo(page));
 
     private void CloseSidebar() { State.SidebarOpen = false; State.NotifyChanged(); }
     private void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() { State.Changed -= OnChanged; Nav.LocationChanged -= OnLocationChanged; Shell.PictureReady -= OnPictureReady; Shell.OpenChat -= OnOpenChat; Updates.Changed -= OnChanged; }
+    public void Dispose() { State.Changed -= OnChanged; Nav.LocationChanged -= OnLocationChanged; Shell.PictureReady -= OnPictureReady; Shell.OpenPage -= OnOpenPage; Updates.Changed -= OnChanged; }
 }

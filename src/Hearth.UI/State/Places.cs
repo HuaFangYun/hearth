@@ -30,7 +30,7 @@ public static class Places
         new("voice", "Voice", "mic", "settings?tab=voice", "Everyday", "voice speech dictation read aloud transcription kokoro"),
         new("notes", "Notes and meetings", "book-open", "settings?tab=notes", "Everyday", "notes obsidian meetings recording transcripts"),
         new("appearance", "Appearance", "palette", "settings?tab=appearance", "Everyday", "appearance theme dark light color accent font marking banner cui"),
-        new("desktop", "Desktop app", "laptop", "settings?tab=desktop", "Everyday", "desktop app tray start at sign-in alerts shortcut ask about your screen"),
+        new("desktop", "Desktop app", "laptop", "settings?tab=desktop", "Everyday", "desktop app tray start at sign-in alerts shortcut ask about your screen dock top of screen bar notifications"),
         new("data", "Data", "hard-drive-download", "settings?tab=data", "Data and account", "data delete chats export folder"),
         new("backup", "Backup and restore", "archive-restore", "backup", "Data and account", "backup restore daily copies"),
         new("usage", "Usage and cost", "chart-bar", "usage", "Data and account", "usage cost tokens spending models bots"),

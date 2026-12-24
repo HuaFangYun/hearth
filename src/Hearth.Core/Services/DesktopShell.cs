@@ -5,6 +5,9 @@ namespace Hearth.Core.Services;
 /// <param name="FullSize">A PNG at full size, for reading small text on this computer (<see cref="Ocr"/>).</param>
 public sealed record ScreenPicture(string FileName, byte[] Jpeg, byte[] FullSize);
 
+/// <summary>How much of the dock at the top of the screen shows: a thin strip, the bar, or the open panel.</summary>
+public enum DockView { Tucked, Bar, Open }
+
 /// <summary>
 /// What the desktop app adds around its window: an icon by the clock that keeps Hearth running when the window is
 /// closed, and a shortcut that works in any app to ask about part of the screen. Only the Windows desktop app has one;
@@ -29,8 +32,17 @@ public interface IDesktopShell
     /// <summary>Lets the user pick part of the screen now, as the shortcut does.</summary>
     void AskAboutScreen();
 
-    /// <summary>The user clicked an alert by the clock about this chat: show it.</summary>
-    event Action<string>? OpenChat;
+    /// <summary>Shows a page (for example c/{chat}) in the main window, which comes to the front.</summary>
+    void ShowPage(string page);
+
+    /// <summary>The main window should show this page: <see cref="ShowPage"/>, or the user clicked an alert by the clock.</summary>
+    event Action<string>? OpenPage;
+
+    /// <summary>The dock at the top of the screen wants this much room.</summary>
+    void SetDock(DockView view);
+
+    /// <summary>The dock should open (from the menu by the clock) or fold up (the user went to another app).</summary>
+    event Action<DockView>? DockAsked;
 
     /// <summary>Whether Hearth starts when the user signs in to the computer; null where that can't be set.</summary>
     bool? StartsAtSignIn { get; }
@@ -50,7 +62,10 @@ public sealed class NoDesktopShell : IDesktopShell
     public event Action? PictureReady { add { } remove { } }
     public ScreenPicture? TakePicture() => null;
     public void AskAboutScreen() { }
-    public event Action<string>? OpenChat { add { } remove { } }
+    public void ShowPage(string page) { }
+    public event Action<string>? OpenPage { add { } remove { } }
+    public void SetDock(DockView view) { }
+    public event Action<DockView>? DockAsked { add { } remove { } }
     public bool? StartsAtSignIn => null;
     public string? SetStartAtSignIn(bool on) => "Not available here.";
     public void Quit() { }

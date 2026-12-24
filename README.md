@@ -47,6 +47,8 @@ builds and publishes it).
 - **One top bar on every page**: the page's title and buttons, **Search** (Ctrl+K: pages, settings, chats and what
   was said in them, bots, workflows, documents, files and actions), and what's **running now** with Stop buttons
 - **Quiet hours** and a **daily summary** for phone and desktop alerts (Settings → Notifications)
+- **A dock at the top of the screen** (Windows, optional): bot status, quick chats, approvals, usage and notifications without
+  opening Hearth (Settings → Desktop app)
 - Settings, bots and workflows **save themselves**; the top bar says Saving…, Saved or Couldn't save
 - Optional **marking banner** such as CUI across every page and on chats copied as Markdown (Settings → Appearance,
   or `HEARTH_MARKING` set by IT)
@@ -208,11 +210,14 @@ network can reach it (and must sign in).
 scripts/install-service-macos.sh                 # macOS LaunchAgent  (--uninstall, --dry-run)
 scripts/install-service-linux.sh                 # systemd user unit  (--uninstall, --dry-run)
 .\scripts\install-service-windows.ps1            # Windows logon task (-Uninstall)
+.\scripts\install-service-windows.ps1 -Service   # Windows service, for servers (as administrator; -DryRun)
 HEARTH_PASSWORD=pick-one HEARTH_PORT=5290 scripts/install-service-macos.sh
 ```
 **Docker** — the easiest way to run Hearth on a server or NAS, next to your models:
 ```bash
 HEARTH_PASSWORD=pick-one docker compose up -d     # → http://<server>:8080
+# with HTTPS, after setting HEARTH_DOMAIN and HEARTH_PASSWORD in .env:
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 ```
 The image includes Chromium (bot browser) and Python (Code ability); data lives in the `hearth-data` volume
 (`HEARTH_DATA_DIR=/data`). Model servers on the Docker host are reachable at `http://host.docker.internal:<port>`.

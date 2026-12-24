@@ -77,6 +77,9 @@ server needs one, is stored encrypted.
   it at**. For example: *Today in Hearth: 3 routine results and 1 problem.* It gives counts only, never titles or
   details. Approvals still come right away.
 
+On Windows, the [dock at the top of the screen](Tour-of-the-Interface.md#the-dock-at-the-top-of-the-screen-windows-desktop-app)
+lists recent notifications, too. Quiet hours don't change it: it makes no sound and shows no pop-ups.
+
 Chat apps have their own quiet hours, per chat (see [Chat apps](Chat-Apps.md)).
 
 ## Phone calls (Twilio)

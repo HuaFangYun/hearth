@@ -463,6 +463,10 @@ public sealed class DesktopAppSettings
     public bool KeepRunningExplained { get; set; }
     /// <summary>While the window is closed or behind other apps: approvals, problems, tasks and follow-ups by the clock.</summary>
     public bool Alerts { get; set; } = true;
+    /// <summary>A small dock at the top middle of the screen, above other apps: bots, alerts and quick chats.</summary>
+    public bool Dock { get; set; }
+    /// <summary>The dock shrinks to a thin strip while nothing needs the user.</summary>
+    public bool DockTucks { get; set; } = true;
     /// <summary>The shortcut to ask about part of the screen is on.</summary>
     public bool AskAboutScreen { get; set; } = true;
     public string Shortcut { get; set; } = DefaultShortcut;

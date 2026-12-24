@@ -6,3 +6,8 @@ tests/
 **/*.user
 src/Hearth.App/
 src/Hearth.Desktop/
+
+# Server settings and certificates (docker-compose.yml, docker-compose.https.yml): secrets stay on the server
+/hearth.env
+/certs/
+/.env

@@ -325,13 +325,20 @@ public sealed class ConversationStore(IAppPaths paths)
     /// </summary>
     public async Task<Conversation> GetOrCreateDirectAsync(Bot bot)
     {
+        if (await FindDirectAsync(bot) is { } found) return found;
+        var conv = new Conversation { Title = bot.Name, BotIds = [bot.Id] };
+        await SaveAsync(conv);
+        return conv;
+    }
+
+    /// <summary>The bot's main 1:1 chat, or null when there isn't one yet.</summary>
+    public async Task<Conversation?> FindDirectAsync(Bot bot)
+    {
         foreach (var existing in (await ListAsync())
             .Where(c => c.BotIds.Count == 1 && c.BotIds[0] == bot.Id && c.Project is null) // code sessions live in the Code tab
             .OrderByDescending(c => c.UpdatedAt))
             if (await GetAsync(existing.Id) is { HasScreenContent: false } found) return found;
-        var conv = new Conversation { Title = bot.Name, BotIds = [bot.Id] };
-        await SaveAsync(conv);
-        return conv;
+        return null;
     }
 
     /// <summary>

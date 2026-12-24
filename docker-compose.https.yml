@@ -1,0 +1,38 @@
+# HTTPS for Hearth in Docker. Caddy answers on port 443 and passes requests to Hearth; port 8080 then works only on the
+# server itself. Set these in a file named .env next to this one, then start both files together:
+#
+#   HEARTH_DOMAIN=hearth.example.com      the name people type; it must point to this server
+#   HEARTH_PASSWORD=pick-something
+#   HEARTH_TLS=...                        optional, see below
+#
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#
+# HEARTH_TLS chooses the certificate:
+#   (not set)                                 Caddy makes its own. Browsers warn until each computer trusts its root certificate.
+#   tls /certs/hearth.crt /certs/hearth.key   one from your IT department, in the certs folder next to this file
+#   (set but empty: HEARTH_TLS=)              a free public one, for a server the internet can reach on ports 80 and 443
+services:
+  hearth:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+    environment:
+      Hearth__TrustedProxies: docker   # believe Caddy when it says who is connecting and that they used HTTPS
+
+  caddy:
+    image: caddy:2
+    container_name: hearth-caddy
+    restart: unless-stopped
+    depends_on: [hearth]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      HEARTH_DOMAIN: "${HEARTH_DOMAIN:?Set HEARTH_DOMAIN in .env to the name people type, for example hearth.example.com}"
+      HEARTH_TLS: "${HEARTH_TLS-tls internal}"
+    volumes:
+      - ./scripts/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy-data:/data               # certificates; keep it
+
+volumes:
+  caddy-data:

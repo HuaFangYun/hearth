@@ -16,7 +16,8 @@ namespace Hearth.Desktop.Windows;
 /// loop, so it stays responsive while the window is busy.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, ConversationStore conversations, IAppPaths paths)
+internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, ConversationStore conversations, IAppPaths paths,
+    IServiceProvider services)
     : IDesktopShell, IDisposable
 {
     /// <summary>Alerts worth interrupting for. Finished routines and the weekly recap wait in Hearth.</summary>
@@ -25,7 +26,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
 
     private const uint TrayMessage = WM_APP + 1, RunMessage = WM_APP + 2;
     private const int HotkeyId = 1, AskTimer = 1;
-    private const int MenuOpen = 1, MenuAsk = 2, MenuQuit = 3;
+    private const int MenuOpen = 1, MenuAsk = 2, MenuQuit = 3, MenuDock = 4;
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _work = new();
     private readonly ManualResetEventSlim _ready = new();
@@ -36,6 +37,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
     private volatile bool _iconShown, _quitting;
     private volatile DesktopAppSettings _now = new();
     private string? _registered;
+    private DockWindow? _dock;
     private ScreenPicture? _picture;
     /// <summary>The chat the last alert was about, opened when it's clicked.</summary>
     private volatile string? _alertChat;
@@ -44,7 +46,16 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
     public string? ShortcutProblem { get; private set; }
     public event Action? Changed;
     public event Action? PictureReady;
-    public event Action<string>? OpenChat;
+    public event Action<string>? OpenPage;
+    public event Action<DockView>? DockAsked;
+
+    public void SetDock(DockView view) => _dock?.Show(view);
+
+    public void ShowPage(string page)
+    {
+        OpenPage?.Invoke(page);
+        Run(ShowWindow);
+    }
 
     public ScreenPicture? TakePicture() => Interlocked.Exchange(ref _picture, null);
     public void AskAboutScreen() => Run(Pick);
@@ -62,6 +73,10 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
         {
             _main = window.WindowHandle;
             if (background && _iconShown) Native.ShowWindow(_main, SW_HIDE);
+            _dock = new DockWindow(services, window);
+            _dock.LostFocus += () => DockAsked?.Invoke(DockView.Bar);
+            // From another thread: the dock is made once the window's own loop is running.
+            if (_now.Dock) _ = Task.Run(() => _dock.Turn(true));
         });
         window.RegisterWindowClosingHandler((_, _) => StayBehindIcon());
         instance.Listen(() => Run(ShowWindow), Quit);
@@ -78,7 +93,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
     private bool StayBehindIcon()
     {
         // Without its icon there'd be no way back to the window, so then it just closes.
-        if (_quitting || !_iconShown || !_now.KeepRunning) return false;
+        if (_quitting || !_iconShown || !_now.KeepRunning) { _dock?.Quit(); return false; }
         Native.ShowWindow(_main, SW_HIDE);
         if (!_now.KeepRunningExplained)
         {
@@ -115,6 +130,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
     {
         _now = (await settings.GetAsync()).Desktop;
         Run(ApplyShortcut);
+        _dock?.Turn(_now.Dock);
     });
 
     // ------------------------------------------------------------------ the tray thread
@@ -169,7 +185,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
                         case NIN_SELECT or NIN_KEYSELECT: ShowWindow(); break;
                         case NIN_BALLOONUSERCLICK:
                             ShowWindow();
-                            if (_alertChat is { } chat) OpenChat?.Invoke(chat);
+                            if (_alertChat is { } chat) OpenPage?.Invoke($"c/{chat}");
                             break;
                         case WM_CONTEXTMENU: Menu(Native.Coordinates(w)); break;
                     }
@@ -220,6 +236,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
         {
             AppendMenuW(menu, 0, MenuOpen, "&Open Hearth");
             AppendMenuW(menu, 0, MenuAsk, "&Ask about the screen" + (_registered is null ? "" : "\t" + _registered));
+            if (_now.Dock) AppendMenuW(menu, 0, MenuDock, "Open the &dock");
             AppendMenuW(menu, 0x800, 0, null);
             AppendMenuW(menu, 0, MenuQuit, "&Quit Hearth");
             SetMenuDefaultItem(menu, MenuOpen, 0);
@@ -228,6 +245,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
             PostMessageW(_tray, WM_NULL, 0, 0);
             if (picked == MenuOpen) ShowWindow();
             else if (picked == MenuAsk) SetTimer(_tray, AskTimer, 250, 0); // once the menu has faded from the screen
+            else if (picked == MenuDock) { DockAsked?.Invoke(DockView.Open); _dock?.Show(DockView.Open, focus: true); }
             else if (picked == MenuQuit) Quit();
         }
         finally { DestroyMenu(menu); }
@@ -333,6 +351,7 @@ internal sealed class WindowsShell(SettingsStore settings, PushNotifier alerts, 
 
     public void Dispose()
     {
+        _dock?.Dispose();
         alerts.Alerted -= OnAlert;
         settings.Changed -= OnSettingsChanged;
         if (_tray != 0) PostMessageW(_tray, WM_CLOSE, 0, 0); // takes the icon away
