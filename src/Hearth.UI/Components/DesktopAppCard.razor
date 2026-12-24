@@ -28,6 +28,24 @@
     {
         <MudSwitch T="bool" Color="Color.Primary" Value="@_d.DockTucks" ValueChanged="(bool v) => Set(d => d.DockTucks = v)" Class="check" Label="Tuck it away when nothing needs you" />
         <p class="muted small">It shrinks to a thin strip at the edge of the screen. Point at the strip to bring it back.</p>
+        @if (_d.DockTucks)
+        {
+            <div class="row" role="group" aria-label="Strip color">
+                <span class="small">Strip color</span>
+                <button type="button" class="accent-chip @(_d.DockStripColor is null ? "on" : "")" style="background:var(--brand)" title="Your theme's color" aria-label="Your theme's color"
+                        aria-pressed="@(_d.DockStripColor is null ? "true" : "false")" @onclick="() => Set(d => d.DockStripColor = null)"></button>
+                @foreach (var (name, hex) in StripColors)
+                {
+                    var on = string.Equals(_d.DockStripColor, hex, StringComparison.OrdinalIgnoreCase);
+                    <button type="button" class="accent-chip @(on ? "on" : "")" style="background:@hex" title="@name" aria-label="@name" aria-pressed="@(on ? "true" : "false")"
+                            @onclick="() => Set(d => d.DockStripColor = hex)"></button>
+                }
+                <label class="accent-custom" title="Pick any color">
+                    <input type="color" value="@(_d.DockStripColor ?? "#000000")" @onchange="e => Set(d => d.DockStripColor = ThemeCatalog.IsHex(e.Value?.ToString()) ? e.Value!.ToString() : null)" aria-label="Custom strip color" />
+                    Custom…
+                </label>
+            </div>
+        }
     }
 </MudPaper>
 
@@ -70,6 +88,7 @@
 </MudPaper>
 
 @code {
+    private static readonly (string Name, string Hex)[] StripColors = [("Black", "#000000"), ("Gray", "#808080"), ("White", "#ffffff")];
     private DesktopAppSettings _d = new();
     private bool _listening;
     private string? _problem;

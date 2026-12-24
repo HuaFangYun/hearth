@@ -142,7 +142,7 @@ other apps, and says what's going on: *All quiet*, *Rhea is working*, *1 needs y
 - **catch up on notifications**. Click one to open it in Hearth.
 
 The dock folds up when you click another app or press **Esc**; the pin keeps it open. With nothing waiting, it tucks
-into a thin strip until you point at it (turn that off with **Tuck it away when nothing needs you**). It hides while an
+into a thin strip until you point at it (turn that off with **Tuck it away when nothing needs you**, or pick the strip's color under it, for example black). It hides while an
 app or a presentation fills the screen. Notifications from chats with Outlook content or a picture of the screen say only
 *Open Hearth to see more*.
 

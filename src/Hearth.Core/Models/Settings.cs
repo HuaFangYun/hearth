@@ -467,6 +467,8 @@ public sealed class DesktopAppSettings
     public bool Dock { get; set; }
     /// <summary>The dock shrinks to a thin strip while nothing needs the user.</summary>
     public bool DockTucks { get; set; } = true;
+    /// <summary>The strip's color (#rrggbb); null for the theme's.</summary>
+    public string? DockStripColor { get; set; }
     /// <summary>The shortcut to ask about part of the screen is on.</summary>
     public bool AskAboutScreen { get; set; } = true;
     public string Shortcut { get; set; } = DefaultShortcut;

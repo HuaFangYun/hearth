@@ -24,7 +24,7 @@
 <div class="dock @_view.ToString().ToLowerInvariant()" @onmouseenter="Enter" @onmouseleave="Leave" @onkeydown="Key">
     @if (_view == DockView.Tucked)
     {
-        <button type="button" class="dock-strip" aria-label="Show the Hearth dock" @onclick="() => Go(DockView.Bar)"></button>
+        <button type="button" class="dock-strip" style="@StripStyle" aria-label="Show the Hearth dock" @onclick="() => Go(DockView.Bar)"></button>
     }
     else if (_view == DockView.Bar)
     {
@@ -160,6 +160,8 @@
     private HashSet<string> _private = [];
     private int _refreshing;
     private CancellationTokenSource? _tucking;
+
+    private string? StripStyle => State.Settings.Desktop.DockStripColor is { } color && ThemeCatalog.IsHex(color) ? $"background:{color}" : null;
 
     // ---- status
 
