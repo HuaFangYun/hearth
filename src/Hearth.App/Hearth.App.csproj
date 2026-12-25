@@ -33,11 +33,11 @@
         <!-- Display name -->
         <ApplicationTitle>Hearth</ApplicationTitle>
 
-        <!-- App Identifier -->
-        <ApplicationId>com.hearth.chat</ApplicationId>
+        <!-- App Identifier. Google Play and the App Store never let it change once the app is published. -->
+        <ApplicationId>com.finepointcgi.hearth</ApplicationId>
 
-        <!-- Versions -->
-        <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+        <!-- Versions: the one people see, and a number that must go up with every upload to a store -->
+        <ApplicationDisplayVersion>$(VersionPrefix)</ApplicationDisplayVersion>
         <ApplicationVersion>1</ApplicationVersion>
 
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
